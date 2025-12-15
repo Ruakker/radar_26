@@ -1,0 +1,7 @@
+#!/bin/bash
+
+cd src/camera_detector
+PYTHON_EXEC=~/miniconda3/envs/radar/bin/python
+
+export QT_QPA_PLATFORM_PLUGIN_PATH=/home/hero/miniconda3/envs/radar/plugins/platforms
+$PYTHON_EXEC main.py --config config/params.yaml --device_config config/device.yaml

@@ -1,0 +1,56 @@
+training_workspace/
+
+# 系统 / 缓存
+/.cache
+__pycache__
+
+# ROS / Catkin 构建目录
+build/
+devel/
+install/
+build_isolated/
+devel_isolated/
+
+# 日志和数据文件
+log/
+logs/
+*.db3
+*.log
+bag/
+save/
+/data
+
+# 自动生成的消息 / 服务 / 动作
+msg_gen/
+srv_gen/
+msg/*Action*.msg
+msg/*Feedback.msg
+msg/*Goal.msg
+msg/*Result.msg
+msg/_*.py
+srv/_*.py
+
+# 动态生成配置文件
+*.cfgc
+cfg/cpp/
+cfg/*.py
+
+# 文档 / 视频 / 静态库 / CSV
+*.dox
+*.wikidoc
+*.avi
+*.a
+*.csv
+
+# IDE / 编辑器文件
+.vscode/
+.project
+.cproject
+CMakeLists.txt.user
+qtcreator-*
+*.user
+*~
+.#*
+
+# Catkin 忽略文件
+CATKIN_IGNORE
