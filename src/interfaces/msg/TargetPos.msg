@@ -1,4 +1,2 @@
-std_msgs/Header header
-
-float64 x
-float64 y
+uint16 x  # cm
+uint16 y  # cm

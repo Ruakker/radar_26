@@ -6,7 +6,7 @@ Copyright (c) 2025 香港科技大学ENTERPRIZE战队（HKUST ENTERPRIZE Team）
 Licensed under the MIT License. See LICENSE file in the project root for license information.
 """
 
-from driver.referee.referee_comm import RefereeCommManager
+from driver.referee.referee_ros import RefereeRosClient
 from utils.config import (
     load_cfg_from_cfg_file,
     merge_cfg_from_list,
@@ -73,9 +73,7 @@ if __name__ == "__main__":
 
         camera = SimpleHikCamera(args)
 
-    referee = RefereeCommManager(
-        port=yaml_config["referee"]["port"], baudrate=yaml_config["referee"]["baudrate"]
-    )
+    referee = RefereeRosClient()
     referee.start()
 
     event_loop = MainEventLoop(camera=camera, referee=referee)

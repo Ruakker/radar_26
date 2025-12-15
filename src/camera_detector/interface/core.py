@@ -44,7 +44,7 @@ from PyQt5.QtWidgets import (
 from .interfactive_display import ZoomableDraggableLabel
 import numpy as np
 import cv2
-from driver.referee.referee_comm import RefereeCommManager
+from driver.referee.referee_ros import RefereeRosClient
 
 logging.basicConfig(
     level=logging.INFO,
@@ -84,7 +84,7 @@ class RadarStationMainWindow(QMainWindow):
             from driver.hik_camera.hik import SimpleHikCamera
         self.camera = SimpleHikCamera._instance
         
-        self.referee = RefereeCommManager._instance
+        self.referee = RefereeRosClient._instance
         assert (
             self.referee is not None
         ), "Referee Comm Manager instance is not initialized."

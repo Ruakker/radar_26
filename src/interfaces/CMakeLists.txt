@@ -10,9 +10,16 @@ find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
 
-rosidl_generate_interfaces(custom_interfaces
+rosidl_generate_interfaces(interfaces
+  "msg/DartStatus.msg"
+  "msg/RadarClientCmd.msg"
+  "msg/RadarCustomCmd.msg"
+  "msg/RadarDecision.msg"
+  "msg/RadarDecisionCmd.msg"
+  "msg/RadarMarkProgress.msg"
+  "msg/RobotStatus.msg"
+  "msg/SentryInfo.msg"
   "msg/TargetPos.msg"
-  "msg/MultiTargetPos.msg"
 
   DEPENDENCIES std_msgs
 )

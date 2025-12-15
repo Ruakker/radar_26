@@ -5,8 +5,8 @@ Copyright (c) 2025 香港科技大学ENTERPRIZE战队（HKUST ENTERPRIZE Team）
 
 Licensed under the MIT License. See LICENSE file in the project root for license information.
 """
-from driver.referee.serial_protocol import *
-from driver.referee.referee_comm import RefereeCommManager, FACTION
+from driver.referee.referee_ros import *
+from driver.referee.referee_ros import RefereeRosClient, FACTION
 import yaml
 from transform.ray_renderer import PixelToWorld
 from threading import Thread, Event
@@ -31,7 +31,7 @@ class MainEventLoop:
     
     _instance = None
 
-    def __init__(self, camera, referee: RefereeCommManager):
+    def __init__(self, camera, referee: RefereeRosClient):
         # print(f"In initializer: {calibrated_R}, {calibrated_T}")
         self.config = yaml.safe_load(open("config/params.yaml", "r"))
         self.camera = camera
