@@ -127,7 +127,7 @@ class SimpleHikCamera(Node):
         return True
         
     def get_fps(self):
-        return 30.0
+        return 0.0
 
     def close(self):
         rclpy.shutdown()

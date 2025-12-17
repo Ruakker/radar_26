@@ -12,7 +12,7 @@ import numpy as np
 import cv2
 import time
 from .type import BotIdTrack
-from driver.referee.referee_comm import FACTION
+from driver.referee.referee_ros import FACTION
 from transform.solidwork2uwb import solidwork2uwb
 
 
@@ -38,7 +38,7 @@ class CascadeMatchTracker(BaseDetector):
         self.last = time.time()
         self.bot_id_trajectories = {}  
         self.point_guesser = PointGuesser(config["tracker"]["point_guesser_config_path"])
-        self.faction = FACTION.UNKONWN  # 默认阵营为红方
+        self.faction = FACTION.UNKNOWN  # 默认阵营为红方
 
     def nms(
         self, detections: List[SingleDetectionResult], iou_threshold: float = 0.5

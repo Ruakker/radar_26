@@ -285,13 +285,11 @@ class RadarStationMainWindow(QMainWindow):
         layout = QVBoxLayout(panel)
 
         # 连接状态指示器
-        self.referee_status = StatusIndicator("裁判系统rx")
-        self.sentry_received = StatusIndicator("裁判系统tx")
-        self.sentry_status = StatusIndicator("哨兵通讯")
+        self.referee_status = StatusIndicator("裁判系统接收")
+        self.sentry_status = StatusIndicator("哨兵通讯接收")
         self.camera_status = StatusIndicator("相机连接")
 
         layout.addWidget(self.referee_status)
-        layout.addWidget(self.sentry_received)
         layout.addWidget(self.sentry_status)
         layout.addWidget(self.camera_status)
 
@@ -603,27 +601,23 @@ class RadarStationMainWindow(QMainWindow):
             self.update_robot_indicator_status(robot_id, is_marked)
     def update_status(self):
         """更新设备状态"""
-        if hasattr(self.camera, "is_connected"):
+        if self.camera and hasattr(self.camera, "is_connected"):
             camera_connected = self.camera.is_connected()
             self.camera_status.update_status(camera_connected)
             if camera_connected:
                 self.get_camera_fps()
 
-        if hasattr(self.referee, "is_connected"):
-            referee_connected = self.referee.is_connected()
+        if self.referee and hasattr(self.referee, "is_referee_connected"):
+            referee_connected = self.referee.is_referee_connected()
             self.referee_status.update_status(referee_connected)
 
-        if hasattr(self.referee, "is_sentry_connected"):
-            sentry_connected = self.referee.is_sentry_connected
+        if self.referee and hasattr(self.referee, "is_sentry_connected"):
+            sentry_connected = self.referee.is_sentry_connected()
             self.sentry_status.update_status(sentry_connected)
 
-        if hasattr(self.referee, "sentry_received_flag"):
-            sentry_received = self.referee.sentry_received_flag
-            self.sentry_received.update_status(sentry_received)
+        from driver.referee.referee_ros import FACTION
 
-        from driver.referee.referee_comm import FACTION
-
-        if hasattr(self.referee, "get_faction"):
+        if self.referee and hasattr(self.referee, "get_faction"):
             match self.referee.get_faction():
                 case FACTION.BLUE:
                     self.team_label.setStyleSheet("color: blue; font-size: 12px")
@@ -633,11 +627,11 @@ class RadarStationMainWindow(QMainWindow):
                     self.team_label.setText("当前阵营：红方")
 
         # 新增：更新双倍易伤状态
-        if hasattr(self.referee, "is_double_vulnerability"):
+        if self.referee and hasattr(self.referee, "is_double_vulnerability"):
             self.update_double_damage_status(self.referee.is_double_vulnerability)
 
         # 新增：更新双倍易伤触发次数
-        if hasattr(self.referee, "double_vulnerability_count"):
+        if self.referee and hasattr(self.referee, "double_vulnerability_count"):
             total_count = 2
             used_count = self.referee.double_vulnerability_count
             self.update_double_damage_count(used_count, total_count)
@@ -660,7 +654,7 @@ class RadarStationMainWindow(QMainWindow):
         
     def on_reset_referee(self):
         """重置裁判系统状态"""
-        if hasattr(self.referee, "reset_double_trigger_state"):
+        if self.referee and hasattr(self.referee, "reset_double_trigger_state"):
             self.referee.reset_double_trigger_state()
             self.log_text.append("已重置裁判系统状态")
             print("Request count:", self.referee.request_count)
@@ -673,7 +667,7 @@ class RadarStationMainWindow(QMainWindow):
             exposure_value = self.exposure_input.value()
 
             # 设置相机曝光
-            if hasattr(self.camera, "set_exposure"):
+            if self.camera and hasattr(self.camera, "set_exposure"):
                 success = self.camera.set_exposure(exposure_value)
 
                 if success:
@@ -722,7 +716,7 @@ class RadarStationMainWindow(QMainWindow):
             gain_value = self.gain_input.value()
 
             # 设置相机增益
-            if hasattr(self.camera, "set_gain"):
+            if self.camera and hasattr(self.camera, "set_gain"):
                 success = self.camera.set_gain(gain_value)
 
                 if success:
@@ -1131,7 +1125,7 @@ class FieldProjectionWidget(QWidget):
         self.update()  # 触发重绘
 
     def should_flip_field(self):
-        from driver.referee.referee_comm import FACTION
+        from driver.referee.referee_ros import FACTION
 
         if self.faction is None:
             return False
@@ -1139,7 +1133,7 @@ class FieldProjectionWidget(QWidget):
             return True
         elif self.faction == FACTION.RED:
             return False
-        elif self.faction == FACTION.UNKONWN:
+        elif self.faction == FACTION.UNKNOWN:
             return False
 
     def draw_field(self, painter):

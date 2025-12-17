@@ -28,7 +28,7 @@ class RefereeDivision2dPosition:
 
 
 class MainEventLoop:
-    
+
     _instance = None
 
     def __init__(self, camera, referee: RefereeRosClient):
@@ -47,23 +47,24 @@ class MainEventLoop:
         self.divisions_pos = [
             RefereeDivision2dPosition(-1, -1, False) for _ in range(10)
         ]
-        
+
         # Load weight to the cuda during the initialization
-        self.dummy_pixel_world_transform = PixelToWorld.build_from_config(
-            self.config
-        )
+        self.dummy_pixel_world_transform = PixelToWorld.build_from_config(self.config)
         from tracker.CascadeMatchTracker.tracker import CascadeMatchTracker
+
         self.tracker = CascadeMatchTracker(
-            self.config, pixel_world_transform=self.dummy_pixel_world_transform, visualize=True
+            self.config,
+            pixel_world_transform=self.dummy_pixel_world_transform,
+            visualize=True,
         )
-        
+
         # warm up
         self.tracker.warmup(warmup_num=20)
-        
+
         self.__class__._instance = self
 
         ## Update the reference of the visualization image
-    
+
     def set_calibrated_param(self, calibrated_R, calibrated_T):
         """Set the calibrated parameters for the pixel to world transformation."""
         self.pixel_world_transform = PixelToWorld.build_from_config_and_extrinsics(
@@ -72,7 +73,6 @@ class MainEventLoop:
         self.calibrated_R = calibrated_R
         self.calibrated_T = calibrated_T
         self.tracker.pixel_world_transform = self.pixel_world_transform
-
 
     def run(self):
         """Run the main event loop for the tracker."""
@@ -91,208 +91,138 @@ class MainEventLoop:
         self.set_event.set()
         self.thread.join()
 
-    def pack_radar2sentrymsg(self) -> Radar2SentryMessage:
-        if self.faction == FACTION.RED or self.faction == FACTION.UNKONWN:  # Sending red target if blue
-            is_blue = False
-            hero_x = (
-                self.divisions_pos[0].x / 100.0
-                if self.divisions_pos[0].is_valid
-                else -8888
-            )
-            hero_y = (
-                self.divisions_pos[0].y / 100.0
-                if self.divisions_pos[0].is_valid
-                else -8888
-            )
-            engineer_x = (
-                self.divisions_pos[1].x / 100.0
-                if self.divisions_pos[1].is_valid
-                else -8888
-            )
-            engineer_y = (
-                self.divisions_pos[1].y / 100.0
-                if self.divisions_pos[1].is_valid
-                else -8888
-            )
-            standard_3_x = (
-                self.divisions_pos[2].x / 100.0
-                if self.divisions_pos[2].is_valid
-                else -8888
-            )
-            standard_3_y = (
-                self.divisions_pos[2].y / 100.0
-                if self.divisions_pos[2].is_valid
-                else -8888
-            )
-            standard_4_x = (
-                self.divisions_pos[3].x / 100.0
-                if self.divisions_pos[3].is_valid
-                else -8888
-            )
-            standard_4_y = (
-                self.divisions_pos[3].y / 100.0
-                if self.divisions_pos[3].is_valid
-                else -8888
-            )
-            sentry_x = (
-                self.divisions_pos[4].x / 100.0
-                if self.divisions_pos[4].is_valid
-                else -8888
-            )
-            sentry_y = (
-                self.divisions_pos[4].y / 100.0
-                if self.divisions_pos[4].is_valid
-                else -8888
-            )
-        else:
-            is_blue = True
-            hero_x = (
-                self.divisions_pos[5].x / 100.0
-                if self.divisions_pos[5].is_valid
-                else -8888
-            )
-            hero_y = (
-                self.divisions_pos[5].y / 100.0
-                if self.divisions_pos[5].is_valid
-                else -8888
-            )
-            engineer_x = (
-                self.divisions_pos[6].x / 100.0
-                if self.divisions_pos[6].is_valid
-                else -8888
-            )
-            engineer_y = (
-                self.divisions_pos[6].y / 100.0
-                if self.divisions_pos[6].is_valid
-                else -8888
-            )
-            standard_3_x = (
-                self.divisions_pos[7].x / 100.0
-                if self.divisions_pos[7].is_valid
-                else -8888
-            )
-            standard_3_y = (
-                self.divisions_pos[7].y / 100.0
-                if self.divisions_pos[7].is_valid
-                else -8888
-            )
-            standard_4_x = (
-                self.divisions_pos[8].x / 100.0
-                if self.divisions_pos[8].is_valid
-                else -8888
-            )
-            standard_4_y = (
-                self.divisions_pos[8].y / 100.0
-                if self.divisions_pos[8].is_valid
-                else -8888
-            )
-            sentry_x = (
-                self.divisions_pos[9].x / 100.0
-                if self.divisions_pos[9].is_valid
-                else -8888
-            )
-            sentry_y = (
-                self.divisions_pos[9].y / 100.0
-                if self.divisions_pos[9].is_valid
-                else -8888
-            )
-        return Radar2SentryMessage(
-            is_blue=is_blue,
-            hero_x=hero_x,
-            hero_y=hero_y,
-            engineer_x=engineer_x,
-            engineer_y=engineer_y,
-            standard_3_x=standard_3_x,
-            standard_3_y=standard_3_y,
-            standard_4_x=standard_4_x,
-            standard_4_y=standard_4_y,
-            sentry_x=sentry_x,
-            sentry_y=sentry_y,  # 40
-            suggested_target=0,  # No target suggested
-            flags=0,  # No flags set
+    def pack_radar_custom_cmd_msg(self, time_stamp) -> RadarCustomCmdMessage:
+        return RadarCustomCmdMessage(
+            time_stamp=time_stamp,
+            b1_hero_x=(
+                self.divisions_pos[0].x if self.divisions_pos[0].is_valid else 0
+            ),
+            b1_hero_y=(
+                self.divisions_pos[0].y if self.divisions_pos[0].is_valid else 0
+            ),
+            b2_engineer_x=(
+                self.divisions_pos[1].x if self.divisions_pos[1].is_valid else 0
+            ),
+            b2_engineer_y=(
+                self.divisions_pos[1].y if self.divisions_pos[1].is_valid else 0
+            ),
+            b3_infantry_x=(
+                self.divisions_pos[2].x if self.divisions_pos[2].is_valid else 0
+            ),
+            b3_infantry_y=(
+                self.divisions_pos[2].y if self.divisions_pos[2].is_valid else 0
+            ),
+            b4_infantry_x=(
+                self.divisions_pos[3].x if self.divisions_pos[3].is_valid else 0
+            ),
+            b4_infantry_y=(
+                self.divisions_pos[3].y if self.divisions_pos[3].is_valid else 0
+            ),
+            b7_sentry_x=(
+                self.divisions_pos[4].x if self.divisions_pos[4].is_valid else 0
+            ),
+            b7_sentry_y=(
+                self.divisions_pos[4].y if self.divisions_pos[4].is_valid else 0
+            ),
+            r1_hero_x=(
+                self.divisions_pos[5].x if self.divisions_pos[5].is_valid else 0
+            ),
+            r1_hero_y=(
+                self.divisions_pos[5].y if self.divisions_pos[5].is_valid else 0
+            ),
+            r2_engineer_x=(
+                self.divisions_pos[6].x if self.divisions_pos[6].is_valid else 0
+            ),
+            r2_engineer_y=(
+                self.divisions_pos[6].y if self.divisions_pos[6].is_valid else 0
+            ),
+            r3_infantry_x=(
+                self.divisions_pos[7].x if self.divisions_pos[7].is_valid else 0
+            ),
+            r3_infantry_y=(
+                self.divisions_pos[7].y if self.divisions_pos[7].is_valid else 0
+            ),
+            r4_infantry_x=(
+                self.divisions_pos[8].x if self.divisions_pos[8].is_valid else 0
+            ),
+            r4_infantry_y=(
+                self.divisions_pos[8].y if self.divisions_pos[8].is_valid else 0
+            ),
+            r7_sentry_x=(
+                self.divisions_pos[9].x if self.divisions_pos[9].is_valid else 0
+            ),
+            r7_sentry_y=(
+                self.divisions_pos[9].y if self.divisions_pos[9].is_valid else 0
+            ),
+            dart_warning=0,
         )
 
-    def pack_radar2clientmsg(self) -> Radar2ClientMessage:
-
-        if self.faction == FACTION.RED or self.faction == FACTION.UNKONWN:
-            hero_x = (
-                int(self.divisions_pos[0].x) if self.divisions_pos[0].is_valid else 0
-            )
-            hero_y = (
-                int(self.divisions_pos[0].y) if self.divisions_pos[0].is_valid else 0
-            )
-            engineer_x = (
-                int(self.divisions_pos[1].x) if self.divisions_pos[1].is_valid else 0
-            )
-            engineer_y = (
-                int(self.divisions_pos[1].y) if self.divisions_pos[1].is_valid else 0
-            )
-            standard_3_x = (
-                int(self.divisions_pos[2].x) if self.divisions_pos[2].is_valid else 0
-            )
-            standard_3_y = (
-                int(self.divisions_pos[2].y) if self.divisions_pos[2].is_valid else 0
-            )
-            standard_4_x = (
-                int(self.divisions_pos[3].x) if self.divisions_pos[3].is_valid else 0
-            )
-            standard_4_y = (
-                int(self.divisions_pos[3].y) if self.divisions_pos[3].is_valid else 0
-            )
-            sentry_x = (
-                int(self.divisions_pos[4].x) if self.divisions_pos[4].is_valid else 0
-            )
-            sentry_y = (
-                int(self.divisions_pos[4].y) if self.divisions_pos[4].is_valid else 0
-            )
-        else:
-            hero_x = (
-                int(self.divisions_pos[5].x) if self.divisions_pos[5].is_valid else 0
-            )
-            hero_y = (
-                int(self.divisions_pos[5].y) if self.divisions_pos[5].is_valid else 0
-            )
-            engineer_x = (
-                int(self.divisions_pos[6].x) if self.divisions_pos[6].is_valid else 0
-            )
-            engineer_y = (
-                int(self.divisions_pos[6].y) if self.divisions_pos[6].is_valid else 0
-            )
-            standard_3_x = (
-                int(self.divisions_pos[7].x) if self.divisions_pos[7].is_valid else 0
-            )
-            standard_3_y = (
-                int(self.divisions_pos[7].y) if self.divisions_pos[7].is_valid else 0
-            )
-            standard_4_x = (
-                int(self.divisions_pos[8].x) if self.divisions_pos[8].is_valid else 0
-            )
-            standard_4_y = (
-                int(self.divisions_pos[8].y) if self.divisions_pos[8].is_valid else 0
-            )
-            sentry_x = (
-                int(self.divisions_pos[9].x) if self.divisions_pos[9].is_valid else 0
-            )
-            sentry_y = (
-                int(self.divisions_pos[9].y) if self.divisions_pos[9].is_valid else 0
-            )
-        return Radar2ClientMessage(
-            hero_x=hero_x,
-            hero_y=hero_y,
-            engineer_x=engineer_x,
-            engineer_y=engineer_y,
-            standard_3_x=standard_3_x,
-            standard_3_y=standard_3_y,
-            standard_4_x=standard_4_x,
-            standard_4_y=standard_4_y,
-            standard_5_x=0,  # No standard 5 position
-            standard_5_y=0,  # No standard 5 position
-            sentry_x=sentry_x,
-            sentry_y=sentry_y,  # 40
+    def pack_radar_client_cmd_msg(self, time_stamp) -> RadarClientCmdMessage:
+        return RadarClientCmdMessage(
+            time_stamp=time_stamp,
+            b1_hero_x=(
+                self.divisions_pos[0].x if self.divisions_pos[0].is_valid else 0
+            ),
+            b1_hero_y=(
+                self.divisions_pos[0].y if self.divisions_pos[0].is_valid else 0
+            ),
+            b2_engineer_x=(
+                self.divisions_pos[1].x if self.divisions_pos[1].is_valid else 0
+            ),
+            b2_engineer_y=(
+                self.divisions_pos[1].y if self.divisions_pos[1].is_valid else 0
+            ),
+            b3_infantry_x=(
+                self.divisions_pos[2].x if self.divisions_pos[2].is_valid else 0
+            ),
+            b3_infantry_y=(
+                self.divisions_pos[2].y if self.divisions_pos[2].is_valid else 0
+            ),
+            b4_infantry_x=(
+                self.divisions_pos[3].x if self.divisions_pos[3].is_valid else 0
+            ),
+            b4_infantry_y=(
+                self.divisions_pos[3].y if self.divisions_pos[3].is_valid else 0
+            ),
+            b7_sentry_x=(
+                self.divisions_pos[4].x if self.divisions_pos[4].is_valid else 0
+            ),
+            b7_sentry_y=(
+                self.divisions_pos[4].y if self.divisions_pos[4].is_valid else 0
+            ),
+            r1_hero_x=(
+                self.divisions_pos[5].x if self.divisions_pos[5].is_valid else 0
+            ),
+            r1_hero_y=(
+                self.divisions_pos[5].y if self.divisions_pos[5].is_valid else 0
+            ),
+            r2_engineer_x=(
+                self.divisions_pos[6].x if self.divisions_pos[6].is_valid else 0
+            ),
+            r2_engineer_y=(
+                self.divisions_pos[6].y if self.divisions_pos[6].is_valid else 0
+            ),
+            r3_infantry_x=(
+                self.divisions_pos[7].x if self.divisions_pos[7].is_valid else 0
+            ),
+            r3_infantry_y=(
+                self.divisions_pos[7].y if self.divisions_pos[7].is_valid else 0
+            ),
+            r4_infantry_x=(
+                self.divisions_pos[8].x if self.divisions_pos[8].is_valid else 0
+            ),
+            r4_infantry_y=(
+                self.divisions_pos[8].y if self.divisions_pos[8].is_valid else 0
+            ),
+            r7_sentry_x=(
+                self.divisions_pos[9].x if self.divisions_pos[9].is_valid else 0
+            ),
+            r7_sentry_y=(
+                self.divisions_pos[9].y if self.divisions_pos[9].is_valid else 0
+            ),
         )
 
     def main_loop_thread(self):
-
         logger.info(
             "Tracker initialized and the model weights are loaded, starting main loop."
         )
@@ -316,18 +246,18 @@ class MainEventLoop:
 
                 # Get faction of the image
                 for track in self.tracks:
-                    if track.is_active:                      
+                    if track.is_active:
                         self.divisions_pos[track.class_id] = RefereeDivision2dPosition(
-                            x = int(track.pos_2d_uwb[0] * 100),
-                            y = int(track.pos_2d_uwb[1] * 100),
-                            is_valid=True
+                            x=int(track.pos_2d_uwb[0] * 100),
+                            y=int(track.pos_2d_uwb[1] * 100),
+                            is_valid=True,
                         )
-                    
+
                     elif track.is_start_guess:
                         self.divisions_pos[track.class_id] = RefereeDivision2dPosition(
                             x=int(track.guess_point[0] * 100),
                             y=int(track.guess_point[1] * 100),
-                            is_valid=True
+                            is_valid=True,
                         )
 
                     else:
@@ -335,9 +265,9 @@ class MainEventLoop:
                             x=-1, y=-1, is_valid=False
                         )
                 ## send the message to the sentry and the referee
-                self.referee.radar2sentry_msg = self.pack_radar2sentrymsg()
-                self.referee.radar2client_msg = self.pack_radar2clientmsg()
-            
+                self.referee.radar_custom_cmd_msg = self.pack_radar_custom_cmd_msg(time_stamp=time_stamp)
+                self.referee.radar_client_cmd_msg = self.pack_radar_client_cmd_msg(time_stamp=time_stamp)
+
             except Exception as e:
                 import traceback
 

@@ -1,4 +1,4 @@
-from driver.referee.referee_comm import FACTION
+from driver.referee.referee_ros import FACTION
 from typing import List
 
 
@@ -6,7 +6,7 @@ def solidwork2uwb(pos_3d: List[float], faction: FACTION = FACTION.RED) -> List[f
     x, y, z = pos_3d
     if (
         faction == FACTION.RED
-        or faction == FACTION.UNKONWN
+        or faction == FACTION.UNKNOWN
     ):
         pos_x = (-z + 14.0)
         pos_y = (-x + 7.5)

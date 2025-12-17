@@ -1,33 +1,35 @@
 import threading
 import time
 from enum import Enum
+
 import rclpy
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import QoSProfile
+from std_msgs.msg import Header
+from builtin_interfaces.msg import Time
 from dataclasses import dataclass
 
-# Placeholder for ROS messages
-# User should ensure these messages are defined in interfaces/msg
-# and the package is built and sourced.
 try:
     from interfaces.msg import (
-        RobotStatus,
+        TargetPos,
         DartStatus,
-        RadarMarkProgress,
         RadarDecision,
+        RadarMarkProgress,
+        RobotStatus,
         SentryInfo,
-        RadarSentryCmd,
         RadarClientCmd,
-        RadarDecisionCmd
+        RadarCustomCmd,
+        RadarDecisionCmd,
     )
 except ImportError:
     # Fallback or warning
-    RobotStatus = None
     DartStatus = None
-    RadarMarkProgress = None
     RadarDecision = None
+    RadarMarkProgress = None
+    RobotStatus = None
     SentryInfo = None
-    RadarSentryCmd = None
+    RadarCustomCmd = None
     RadarClientCmd = None
     RadarDecisionCmd = None
 
@@ -35,134 +37,192 @@ except ImportError:
 class FACTION(Enum):
     RED = 0
     BLUE = 1
-    UNKONWN = 2 # Keep typo for compatibility
+    UNKNOWN = 2
 
 
 class RadarTriggerState(Enum):
     IDLE = 0
     TRIGGERING = 1
 
+
 # --- Data Structures (Decoupled from serial_protocol.py) ---
 # These classes mimic the structure of serial_protocol classes but without ctypes/packing logic.
 # They are used to hold data internally and interface with MainEventLoop.
 
-class Radar2SentryMessage:
-    def __init__(self, is_blue=True, **kwargs):
-        self.hero_x = kwargs.get('hero_x', 0.0)
-        self.hero_y = kwargs.get('hero_y', 0.0)
-        self.engineer_x = kwargs.get('engineer_x', 0.0)
-        self.engineer_y = kwargs.get('engineer_y', 0.0)
-        self.standard_3_x = kwargs.get('standard_3_x', 0.0)
-        self.standard_3_y = kwargs.get('standard_3_y', 0.0)
-        self.standard_4_x = kwargs.get('standard_4_x', 0.0)
-        self.standard_4_y = kwargs.get('standard_4_y', 0.0)
-        self.sentry_x = kwargs.get('sentry_x', 0.0)
-        self.sentry_y = kwargs.get('sentry_y', 0.0)
-        self.suggested_target = kwargs.get('suggested_target', 0)
-        self.flags = kwargs.get('flags', 0)
-        # Compatibility fields
-        self.is_blue = is_blue
 
-    def pack(self):
-        # ROS implementation does not need packing bytes.
-        # This method exists for compatibility if called.
-        return b''
+class RadarCustomCmdMessage:
+    """
+    向其他机器人发送的双方机器人坐标与飞镖预警信息
+    """
 
-class Radar2ClientMessage:
     def __init__(self, **kwargs):
-        self.hero_x = kwargs.get('hero_x', 0)
-        self.hero_y = kwargs.get('hero_y', 0)
-        self.engineer_x = kwargs.get('engineer_x', 0)
-        self.engineer_y = kwargs.get('engineer_y', 0)
-        self.standard_3_x = kwargs.get('standard_3_x', 0)
-        self.standard_3_y = kwargs.get('standard_3_y', 0)
-        self.standard_4_x = kwargs.get('standard_4_x', 0)
-        self.standard_4_y = kwargs.get('standard_4_y', 0)
-        self.standard_5_x = kwargs.get('standard_5_x', 0)
-        self.standard_5_y = kwargs.get('standard_5_y', 0)
-        self.sentry_x = kwargs.get('sentry_x', 0)
-        self.sentry_y = kwargs.get('sentry_y', 0)
+        self.time_stamp = kwargs.get("time_stamp", 0.0)
 
-    def pack(self):
-        return b''
+        self.b1_hero_x = kwargs.get("b1_hero_x", 0)
+        self.b1_hero_y = kwargs.get("b1_hero_y", 0)
+        self.b2_engineer_x = kwargs.get("b2_engineer_x", 0)
+        self.b2_engineer_y = kwargs.get("b2_engineer_y", 0)
+        self.b3_infantry_x = kwargs.get("b3_infantry_x", 0)
+        self.b3_infantry_y = kwargs.get("b3_infantry_y", 0)
+        self.b4_infantry_x = kwargs.get("b4_infantry_x", 0)
+        self.b4_infantry_y = kwargs.get("b4_infantry_y", 0)
+        self.b6_aerial_x = kwargs.get("b6_aerial_x", 0)
+        self.b6_aerial_y = kwargs.get("b6_aerial_y", 0)
+        self.b7_sentry_x = kwargs.get("b7_sentry_x", 0)
+        self.b7_sentry_y = kwargs.get("b7_sentry_y", 0)
 
-class Sentry2RadarMessage:
-    def __init__(self, is_blue=True, **kwargs):
-        self.hero_x = kwargs.get('hero_x', 0.0)
-        self.hero_y = kwargs.get('hero_y', 0.0)
-        self.engineer_x = kwargs.get('engineer_x', 0.0)
-        self.engineer_y = kwargs.get('engineer_y', 0.0)
-        self.standard_3_x = kwargs.get('standard_3_x', 0.0)
-        self.standard_3_y = kwargs.get('standard_3_y', 0.0)
-        self.standard_4_x = kwargs.get('standard_4_x', 0.0)
-        self.standard_4_y = kwargs.get('standard_4_y', 0.0)
-        self.sentry_x = kwargs.get('sentry_x', 0.0)
-        self.sentry_y = kwargs.get('sentry_y', 0.0)
-        self.flag = kwargs.get('flag', 0)
-        self.is_blue = is_blue
+        self.r1_hero_x = kwargs.get("r1_hero_x", 0)
+        self.r1_hero_y = kwargs.get("r1_hero_y", 0)
+        self.r2_engineer_x = kwargs.get("r2_engineer_x", 0)
+        self.r2_engineer_y = kwargs.get("r2_engineer_y", 0)
+        self.r3_infantry_x = kwargs.get("r3_infantry_x", 0)
+        self.r3_infantry_y = kwargs.get("r3_infantry_y", 0)
+        self.r4_infantry_x = kwargs.get("r4_infantry_x", 0)
+        self.r4_infantry_y = kwargs.get("r4_infantry_y", 0)
+        self.r6_aerial_x = kwargs.get("r6_aerial_x", 0)
+        self.r6_aerial_y = kwargs.get("r6_aerial_y", 0)
+        self.r7_sentry_x = kwargs.get("r7_sentry_x", 0)
+        self.r7_sentry_y = kwargs.get("r7_sentry_y", 0)
 
-    @classmethod
-    def from_bytes(cls, data):
-        # Not used in ROS mode
-        return cls()
+        self.dart_warning = kwargs.get("dart_warning", 0)
+
+
+class RadarClientCmdMessage:
+    """
+    向裁判系统发送的双方机器人定位信息
+    """
+
+    def __init__(self, **kwargs):
+        self.time_stamp = kwargs.get("time_stamp", 0.0)
+
+        self.b1_hero_x = kwargs.get("b1_hero_x", 0)
+        self.b1_hero_y = kwargs.get("b1_hero_y", 0)
+        self.b2_engineer_x = kwargs.get("b2_engineer_x", 0)
+        self.b2_engineer_y = kwargs.get("b2_engineer_y", 0)
+        self.b3_infantry_x = kwargs.get("b3_infantry_x", 0)
+        self.b3_infantry_y = kwargs.get("b3_infantry_y", 0)
+        self.b4_infantry_x = kwargs.get("b4_infantry_x", 0)
+        self.b4_infantry_y = kwargs.get("b4_infantry_y", 0)
+        self.b6_aerial_x = kwargs.get("b6_aerial_x", 0)
+        self.b6_aerial_y = kwargs.get("b6_aerial_y", 0)
+        self.b7_sentry_x = kwargs.get("b7_sentry_x", 0)
+        self.b7_sentry_y = kwargs.get("b7_sentry_y", 0)
+
+        self.r1_hero_x = kwargs.get("r1_hero_x", 0)
+        self.r1_hero_y = kwargs.get("r1_hero_y", 0)
+        self.r2_engineer_x = kwargs.get("r2_engineer_x", 0)
+        self.r2_engineer_y = kwargs.get("r2_engineer_y", 0)
+        self.r3_infantry_x = kwargs.get("r3_infantry_x", 0)
+        self.r3_infantry_y = kwargs.get("r3_infantry_y", 0)
+        self.r4_infantry_x = kwargs.get("r4_infantry_x", 0)
+        self.r4_infantry_y = kwargs.get("r4_infantry_y", 0)
+        self.r6_aerial_x = kwargs.get("r6_aerial_x", 0)
+        self.r6_aerial_y = kwargs.get("r6_aerial_y", 0)
+        self.r7_sentry_x = kwargs.get("r7_sentry_x", 0)
+        self.r7_sentry_y = kwargs.get("r7_sentry_y", 0)
+
+
+class SentryInfoMessage:
+    """
+    从哨兵机器人接收的我方机器人定位信息
+    """
+
+    def __init__(self, **kwargs):
+        self.f1_hero_x = kwargs.get("f1_hero_x", 0)
+        self.f1_hero_y = kwargs.get("f1_hero_y", 0)
+        self.f2_engineer_x = kwargs.get("f2_engineer_x", 0)
+        self.f2_engineer_y = kwargs.get("f2_engineer_y", 0)
+        self.f3_infantry_x = kwargs.get("f3_infantry_x", 0)
+        self.f3_infantry_y = kwargs.get("f3_infantry_y", 0)
+        self.f4_infantry_x = kwargs.get("f4_infantry_x", 0)
+        self.f4_infantry_y = kwargs.get("f4_infantry_y", 0)
+        self.f7_sentry_x = kwargs.get("f7_sentry_x", 0)
+        self.f7_sentry_y = kwargs.get("f7_sentry_y", 0)
+
 
 class DartStatusMessage:
+    """
+    我方飞镖状态信息
+    """
+
     def __init__(self, **kwargs):
-        self.dart_remaining_time = kwargs.get('dart_remaining_time', 0)
-        self.recent_hit_target = kwargs.get('recent_hit_target', 0)
-        self.accumulated_hit_count = kwargs.get('accumulated_hit_count', 0)
-        self.selected_target = kwargs.get('selected_target', 0)
-        self.reserve = kwargs.get('reserve', 0)
+        self.dart_remaining_time = kwargs.get("dart_remaining_time", 0)
+        self.recent_hit_target = kwargs.get("recent_hit_target", 0)
+        self.accumulated_hit_count = kwargs.get("accumulated_hit_count", 0)
+        self.selected_target = kwargs.get("selected_target", 0)
 
-    @classmethod
-    def from_bytes(cls, data):
-        return cls()
 
-class RadarMarkMessage:
+class RadarMarkProgressMessage:
+    """
+    雷达标记进度信息
+    """
+
     def __init__(self, **kwargs):
-        self.enemy_hero = kwargs.get('enemy_hero', 0)
-        self.enemy_engineer = kwargs.get('enemy_engineer', 0)
-        self.enemy_standard_3 = kwargs.get('enemy_standard_3', 0)
-        self.enemy_standard_4 = kwargs.get('enemy_standard_4', 0)
-        self.enemy_sentry = kwargs.get('enemy_sentry', 0)
+        self.e1_hero = kwargs.get("e1_hero", 0)
+        self.e2_engineer = kwargs.get("e2_engineer", 0)
+        self.e3_infantry = kwargs.get("e3_infantry", 0)
+        self.e4_infantry = kwargs.get("e4_infantry", 0)
+        self.e7_sentry = kwargs.get("e7_sentry", 0)
+        self.f1_hero = kwargs.get("f1_hero", 0)
+        self.f2_engineer = kwargs.get("f2_engineer", 0)
+        self.f3_infantry = kwargs.get("f3_infantry", 0)
+        self.f4_infantry = kwargs.get("f4_infantry", 0)
+        self.f7_sentry = kwargs.get("f7_sentry", 0)
 
-    @classmethod
-    def from_bytes(cls, data):
-        return cls()
-
-class RadarInfoMessage:
-    def __init__(self, **kwargs):
-        self.double_vulnerability_count = kwargs.get('double_vulnerability_count', 0)
-        self.is_double_vulnerability = kwargs.get('is_double_vulnerability', 0)
-
-    @classmethod
-    def from_bytes(cls, data):
-        return cls()
 
 class RadarDecisionMessage:
-    def __init__(self, is_blue=True, **kwargs):
-        self.radar_cmd = kwargs.get('radar_cmd', 0)
-        self.is_blue = is_blue
+    """
+    雷达双倍易伤与干扰波信息
+    """
 
-    def pack(self):
-        return b''
+    def __init__(self, **kwargs):
+        self.double_vulnerability_count = kwargs.get("double_vulnerability_count", 0)
+        self.is_double_vulnerability = kwargs.get("is_double_vulnerability", 0)
+        self.interference_difficulty_level = kwargs.get(
+            "interference_difficulty_level", 0
+        )
+        self.can_modify_password = kwargs.get("can_modify_password", 0)
+
+
+class RadarDecisionCmdMessage:
+    """
+    向裁判系统发送的雷达自主决策信息
+    """
+
+    def __init__(self, **kwargs):
+        self.time_stamp = kwargs.get("time_stamp", 0.0)
+
+        self.trigger_double_vulnerability = kwargs.get(
+            "trigger_double_vulnerability", 0
+        )
+        self.trigger_password_cmd = kwargs.get("trigger_password_cmd", 0)
+        self.password = kwargs.get("password", [0] * 6)
+
 
 class RobotStatusMessage:
-    def __init__(self, **kwargs):
-        self.robot_id = kwargs.get('robot_id', 0)
-        self.robot_level = kwargs.get('robot_level', 0)
-        self.current_hp = kwargs.get('current_hp', 0)
-        self.max_hp = kwargs.get('max_hp', 0)
-        self.shooter_barrel_cooling_value = kwargs.get('shooter_barrel_cooling_value', 0)
-        self.shooter_barrel_heat_limit = kwargs.get('shooter_barrel_heat_limit', 0)
-        self.chassis_power_limit = kwargs.get('chassis_power_limit', 0)
-        self.power_management_gimbal_output = kwargs.get('power_management_gimbal_output', 0)
-        self.power_management_chassis_output = kwargs.get('power_management_chassis_output', 0)
-        self.power_management_shooter_output = kwargs.get('power_management_shooter_output', 0)
+    """
+    机器人状态信息
+    """
 
-    @classmethod
-    def from_bytes(cls, data):
-        return cls()
+    def __init__(self, **kwargs):
+        self.robot_id = kwargs.get("robot_id", 0)
+        self.robot_level = kwargs.get("robot_level", 0)
+        self.current_hp = kwargs.get("current_hp", 0)
+        self.max_hp = kwargs.get("max_hp", 0)
+        self.shooter_barrel_cooling_value = kwargs.get(
+            "shooter_barrel_cooling_value", 0
+        )
+        self.shooter_barrel_heat_limit = kwargs.get("shooter_barrel_heat_limit", 0)
+        self.chassis_power_limit = kwargs.get("chassis_power_limit", 0)
+        self.power_management_gimbal_output = kwargs.get(
+            "power_management_gimbal_output", 0
+        )
+        self.power_management_chassis_output = kwargs.get(
+            "power_management_chassis_output", 0
+        )
+        self.power_management_shooter_output = kwargs.get(
+            "power_management_shooter_output", 0
+        )
 
 
 class RefereeRosClient(Node):
@@ -170,7 +230,7 @@ class RefereeRosClient(Node):
 
     def __init__(self):
         super().__init__("referee_ros_client")
-        
+
         if self.__class__._instance is not None:
             raise RuntimeError("RefereeRosClient is a singleton")
         self.__class__._instance = self
@@ -178,58 +238,46 @@ class RefereeRosClient(Node):
         # Configuration
         self.declare_parameter("referee.topic_robot_status", "/referee/robot_status")
         self.declare_parameter("referee.topic_dart_status", "/referee/dart_status")
-        self.declare_parameter("referee.topic_radar_mark", "/referee/radar_mark_progress")
-        self.declare_parameter("referee.topic_radar_decision", "/referee/radar_decision")
+        self.declare_parameter(
+            "referee.topic_radar_mark", "/referee/radar_mark_progress"
+        )
+        self.declare_parameter(
+            "referee.topic_radar_decision", "/referee/radar_decision"
+        )
         self.declare_parameter("referee.topic_sentry_info", "/referee/sentry_info")
-        
-        self.declare_parameter("referee.topic_radar_sentry_cmd", "/referee/radar_sentry_cmd")
-        self.declare_parameter("referee.topic_radar_client_cmd", "/referee/radar_client_cmd")
-        self.declare_parameter("referee.topic_radar_decision_cmd", "/referee/radar_decision_cmd")
+
+        self.declare_parameter(
+            "referee.topic_radar_client_cmd", "/referee/radar_client_cmd"
+        )
+        self.declare_parameter(
+            "referee.topic_radar_decision_cmd", "/referee/radar_decision_cmd"
+        )
+        self.declare_parameter(
+            "referee.topic_radar_custom_cmd", "/referee/radar_custom_cmd"
+        )
 
         # Status flags
-        self.is_sentry_connected = False
+        self.sentry_connected_flag = False
+        self.referee_connected_flag = False
         self.sentry_disconnect_counter = 0
-        self.faction = FACTION.UNKONWN
-        self.sentry_received_flag = False
+        self.referee_disconnect_counter = 0
+        self.faction = FACTION.UNKNOWN
 
         # Data containers
-        self.radar2sentry_msg = Radar2SentryMessage(
-            is_blue=False,
-            hero_x=-8888, hero_y=-8888,
-            engineer_x=-8888, engineer_y=-8888,
-            standard_3_x=-8888, standard_3_y=-8888,
-            standard_4_x=-8888, standard_4_y=-8888,
-            sentry_x=-8888, sentry_y=-8888,
-            suggested_target=0, flags=0
-        )
-
-        self.radar2client_msg = Radar2ClientMessage(
-            hero_x=0, hero_y=0,
-            engineer_x=0, engineer_y=0,
-            standard_3_x=0, standard_3_y=0,
-            standard_4_x=0, standard_4_y=0,
-            standard_5_x=0, standard_5_y=0,
-            sentry_x=0, sentry_y=0
-        )
-
-        self.sentry2radar_msg = Sentry2RadarMessage(is_blue=False)
-
-        self.dart_info = DartStatusMessage(
-            dart_remaining_time=0,
-            recent_hit_target=0,
-            accumulated_hit_count=0,
-            selected_target=0,
-            reserve=0
-        )
-
-        self.radar_mark_progress_msg = RadarMarkMessage()
-        self.radar_info_msg = RadarInfoMessage()
+        self.radar_custom_cmd_msg = RadarCustomCmdMessage()
+        self.radar_client_cmd_msg = RadarClientCmdMessage()
+        self.sentry_info_msg = SentryInfoMessage()
+        self.dart_info = DartStatusMessage()
+        self.radar_mark_progress_msg = RadarMarkProgressMessage()
+        self.radar_decision_msg = RadarDecisionMessage()
+        self.radar_decision_cmd_msg = RadarDecisionCmdMessage()
+        self.robot_status_msg = RobotStatusMessage()
 
         # Logic state
-        self.target = 0
-        self.last_target = 0
-        self.target_3_counter = 0
-        self.target_3_fixed = False
+        self.dart_target = 0
+        self.last_dart_target = 0
+        self.dart_target_4_counter = 0
+        self.dart_target_4_fixed = False
         self.double_vulnerability_count = 0
         self.is_double_vulnerability = 0
         self.request_count = 0
@@ -237,73 +285,113 @@ class RefereeRosClient(Node):
 
         # Subscribers
         if RobotStatus:
-            self.create_subscription(
-                RobotStatus, 
-                self.get_parameter("referee.topic_robot_status").value, 
-                self.robot_status_cb, 10
-            )
+            topic_name = self.get_parameter("referee.topic_robot_status").value
+            if topic_name:
+                self.create_subscription(
+                    msg_type=RobotStatus,
+                    topic=topic_name,
+                    callback=self.robot_status_cb,
+                    qos_profile=1,
+                )
         if DartStatus:
-            self.create_subscription(
-                DartStatus, 
-                self.get_parameter("referee.topic_dart_status").value, 
-                self.dart_status_cb, 10
-            )
+            topic_name = self.get_parameter("referee.topic_dart_status").value
+            if topic_name:
+                self.create_subscription(
+                    msg_type=DartStatus,
+                    topic=topic_name,
+                    callback=self.dart_status_cb,
+                    qos_profile=1,
+                )
         if RadarMarkProgress:
-            self.create_subscription(
-                RadarMarkProgress, 
-                self.get_parameter("referee.topic_radar_mark").value, 
-                self.radar_mark_cb, 10
-            )
+            topic_name = self.get_parameter("referee.topic_radar_mark").value
+            if topic_name:
+                self.create_subscription(
+                    msg_type=RadarMarkProgress,
+                    topic=topic_name,
+                    callback=self.radar_mark_progress_cb,
+                    qos_profile=1,
+                )
         if RadarDecision:
-            self.create_subscription(
-                RadarDecision, 
-                self.get_parameter("referee.topic_radar_decision").value, 
-                self.radar_decision_cb, 10
-            )
+            topic_name = self.get_parameter("referee.topic_radar_decision").value
+            if topic_name:
+                self.create_subscription(
+                    msg_type=RadarDecision,
+                    topic=topic_name,
+                    callback=self.radar_decision_cb,
+                    qos_profile=1,
+                )
         if SentryInfo:
-            self.create_subscription(
-                SentryInfo, 
-                self.get_parameter("referee.topic_sentry_info").value, 
-                self.sentry_info_cb, 10
-            )
-
+            topic_name = self.get_parameter("referee.topic_sentry_info").value
+            if topic_name:
+                self.create_subscription(
+                    msg_type=SentryInfo,
+                    topic=topic_name,
+                    callback=self.sentry_info_cb,
+                    qos_profile=1,
+                )
         # Publishers
-        self.pub_sentry_cmd = None
         self.pub_client_cmd = None
+        self.pub_custom_cmd = None
         self.pub_decision_cmd = None
 
-        if RadarSentryCmd:
-            self.pub_sentry_cmd = self.create_publisher(
-                RadarSentryCmd, 
-                self.get_parameter("referee.topic_radar_sentry_cmd").value, 10
-            )
         if RadarClientCmd:
-            self.pub_client_cmd = self.create_publisher(
-                RadarClientCmd, 
-                self.get_parameter("referee.topic_radar_client_cmd").value, 10
-            )
+            topic_name = self.get_parameter("referee.topic_radar_client_cmd").value
+            if topic_name:
+                self.pub_client_cmd = self.create_publisher(
+                    RadarClientCmd, topic_name, 10
+                )
+        if RadarCustomCmd:
+            topic_name = self.get_parameter("referee.topic_radar_custom_cmd").value
+            if topic_name:
+                self.pub_custom_cmd = self.create_publisher(
+                    RadarCustomCmd, topic_name, 10
+                )
         if RadarDecisionCmd:
-            self.pub_decision_cmd = self.create_publisher(
-                RadarDecisionCmd, 
-                self.get_parameter("referee.topic_radar_decision_cmd").value, 10
-            )
+            topic_name = self.get_parameter("referee.topic_radar_decision_cmd").value
+            if topic_name:
+                self.pub_decision_cmd = self.create_publisher(
+                    RadarDecisionCmd, topic_name, 10
+                )
 
-        # Timer for main loop (replacing message_daemon)
-        self.create_timer(0.08, self.timer_callback)
-        self.radar2xx_counter = 0
+        # Timer for main loop
+        self.create_timer(0.04, self.timer_callback)
+        self.radar_cmd_cnt = 0
+        self._spin_thread = None
+        self._executor = None
 
     def start(self):
-        # In ROS 2, the node should be spun by an executor.
-        # If this class is used as a replacement for RefereeCommManager,
-        # ensure that rclpy.spin(self) or executor.add_node(self) is called elsewhere.
+        """Start the ROS node spinning in a background thread."""
+        if self._spin_thread is not None and self._spin_thread.is_alive():
+            self.get_logger().warning("RefereeRosClient is already running.")
+            return True
+
+        self._executor = SingleThreadedExecutor()
+        self._executor.add_node(self)
+        self._spin_thread = threading.Thread(target=self._executor.spin, daemon=True)
+        self._spin_thread.start()
+        self.get_logger().info("RefereeRosClient started.")
         return True
 
     def close(self):
-        pass
+        """Stop the node."""
+        if self._executor:
+            self._executor.shutdown()
+            self._executor = None
+
+        if self._spin_thread:
+            self._spin_thread.join()
+            self._spin_thread = None
+        self.get_logger().info("RefereeRosClient stopped.")
+
+    def is_referee_connected(self):
+        return self.referee_connected_flag
+
+    def is_sentry_connected(self):
+        return self.sentry_connected_flag
 
     def get_faction(self):
         return self.faction
-    
+
     def pack_radar_decision_message(self) -> RadarDecisionMessage:
         """打包雷达决策信息"""
         return RadarDecisionMessage(
@@ -312,93 +400,186 @@ class RefereeRosClient(Node):
 
     # Callbacks
     def robot_status_cb(self, msg):
+        self.referee_connected_flag = True
+        self.referee_disconnect_counter = 0
         # Assuming msg has fields matching RobotStatusMessage or we map them
         # For now, just update faction logic
-        if hasattr(msg, 'robot_id'):
+        if hasattr(msg, "robot_id"):
             if msg.robot_id < 100:
                 self.faction = FACTION.RED
             else:
                 self.faction = FACTION.BLUE
 
     def dart_status_cb(self, msg):
+        self.referee_connected_flag = True
+        self.referee_disconnect_counter = 0
         # Map msg fields to self.dart_info
         # self.dart_info.selected_target = msg.selected_target
         # ...
-        if hasattr(msg, 'selected_target'):
-            self.target = msg.selected_target
+        if hasattr(msg, "selected_target"):
+            self.dart_target = msg.selected_target
             # Update other fields if needed
 
-    def radar_mark_cb(self, msg):
+    def radar_mark_progress_cb(self, msg):
+        self.referee_connected_flag = True
+        self.referee_disconnect_counter = 0
         # Update self.radar_mark_progress_msg
         pass
 
     def radar_decision_cb(self, msg):
+        self.referee_connected_flag = True
+        self.referee_disconnect_counter = 0
         # Update self.radar_info_msg
-        if hasattr(msg, 'is_double_vulnerability'):
+        if hasattr(msg, "is_double_vulnerability"):
             self.is_double_vulnerability = msg.is_double_vulnerability
-        if hasattr(msg, 'double_vulnerability_count'):
+        if hasattr(msg, "double_vulnerability_count"):
             self.double_vulnerability_count = msg.double_vulnerability_count
 
     def sentry_info_cb(self, msg):
-        self.is_sentry_connected = True
+        self.sentry_connected_flag = True
         self.sentry_disconnect_counter = 0
         # Update self.sentry2radar_msg
-        if hasattr(msg, 'flag'):
-            self.sentry_received_flag = bool(msg.flag)
+
+    def _pack_multi_target_pos(self, source_msg):
+        """Helper to pack target positions from a message object."""
+        all_units_coords = [
+            (source_msg.r1_hero_x, source_msg.r1_hero_y),
+            (source_msg.r2_engineer_x, source_msg.r2_engineer_y),
+            (source_msg.r3_infantry_x, source_msg.r3_infantry_y),
+            (source_msg.r4_infantry_x, source_msg.r4_infantry_y),
+            (source_msg.r6_aerial_x, source_msg.r6_aerial_y),
+            (source_msg.r7_sentry_x, source_msg.r7_sentry_y),
+            (source_msg.b1_hero_x, source_msg.b1_hero_y),
+            (source_msg.b2_engineer_x, source_msg.b2_engineer_y),
+            (source_msg.b3_infantry_x, source_msg.b3_infantry_y),
+            (source_msg.b4_infantry_x, source_msg.b4_infantry_y),
+            (source_msg.b6_aerial_x, source_msg.b6_aerial_y),
+            (source_msg.b7_sentry_x, source_msg.b7_sentry_y),
+        ]
+
+        multi_target_pos_list = []
+        for x, y in all_units_coords:
+            target = TargetPos()
+            target.x = x
+            target.y = y
+            multi_target_pos_list.append(target)
+        return multi_target_pos_list
+
+    def _pack_ros_time_stamp(self, time_stamp_float: float) -> Time:
+        ros_time_stamp = Time()
+        ros_time_stamp.sec = int(time_stamp_float)
+        ros_time_stamp.nanosec = int((time_stamp_float - ros_time_stamp.sec) * 1e9)
+        return ros_time_stamp
+
+    def publish_radar_custom_cmd(self):
+        if RadarCustomCmd is None or self.pub_custom_cmd is None:
+            self.get_logger().warning(
+                "[RefereeRos] RadarCustomCmd or publisher not available."
+            )
+            return
+        msg = RadarCustomCmd()
+        msg.header = Header()
+        msg.header.stamp = self._pack_ros_time_stamp(
+            self.radar_custom_cmd_msg.time_stamp
+        )
+        msg.header.frame_id = "camera_detector"
+        msg.dart_warning = self.radar_custom_cmd_msg.dart_warning
+        msg.multi_target_pos = self._pack_multi_target_pos(self.radar_custom_cmd_msg)
+        self.pub_custom_cmd.publish(msg)
+
+    def publish_radar_client_cmd(self):
+        if RadarClientCmd is None or self.pub_client_cmd is None:
+            self.get_logger().warning(
+                "[RefereeRos] RadarClientCmd or publisher not available."
+            )
+            return
+        msg = RadarClientCmd()
+        msg.header = Header()
+        msg.header.stamp = self._pack_ros_time_stamp(
+            self.radar_client_cmd_msg.time_stamp
+        )
+        msg.header.frame_id = "camera_detector"
+        msg.multi_target_pos = self._pack_multi_target_pos(self.radar_client_cmd_msg)
+        self.pub_client_cmd.publish(msg)
+
+    def publish_radar_decision_cmd(self):
+        if RadarDecisionCmd is None or self.pub_decision_cmd is None:
+            self.get_logger().warning(
+                "[RefereeRos] RadarDecisionCmd or publisher not available."
+            )
+            return
+        msg = RadarDecisionCmd()
+        msg.header = Header()
+        msg.header.stamp = self._pack_ros_time_stamp(
+            self.radar_decision_cmd_msg.time_stamp
+        )
+        msg.header.frame_id = "camera_detector"
+        msg.trigger_double_vulnerability = (
+            self.radar_decision_cmd_msg.trigger_double_vulnerability
+        )
+        msg.trigger_password_cmd = self.radar_decision_cmd_msg.trigger_password_cmd
+        msg.password = self.radar_decision_cmd_msg.password
+        self.pub_decision_cmd.publish(msg)
 
     # Main Loop
     def timer_callback(self):
         self.sentry_disconnect_counter += 1
-        if self.sentry_disconnect_counter > 3: # 3 * 0.08s = 0.24s? Original was loop count.
-            # Original loop sleep 0.08s. 3 ticks is ~0.24s.
-            self.is_sentry_connected = False
+        if (
+            self.sentry_disconnect_counter > 3
+        ):
+            self.sentry_connected_flag = False
             self.sentry_disconnect_counter = 0
-        
-        self.radar2xx_counter += 1
-        
-        if self.radar2xx_counter % 10 == 0:
-            # Send to Sentry
-            if self.pub_sentry_cmd:
-                msg = RadarSentryCmd()
-                # Fill msg from self.radar2sentry_msg
-                # ...
-                self.pub_sentry_cmd.publish(msg)
-        
-        elif self.radar2xx_counter % 10 == 5:
+
+        self.referee_disconnect_counter += 1
+        if (
+            self.referee_disconnect_counter > 3
+        ):
+            self.referee_connected_flag = False
+            self.referee_disconnect_counter = 0
+
+        self.radar_cmd_cnt += 1
+
+        # Send to other robots
+        self.publish_radar_custom_cmd()
+
+        # Send to Client
+        self.publish_radar_client_cmd()
+
+        if self.radar_cmd_cnt % 3 == 0:
             # Double vulnerability logic
             if self.trigger_state == RadarTriggerState.IDLE:
-                if self.double_vulnerability_count > 0 and self.is_double_vulnerability == 0:
-                    if (self.last_target in [0, 1, 2]) and (self.target == 3):
-                        self.target_3_counter += 1
-                        self.target_3_fixed = True
-                    elif self.target in [0, 1, 2]:
-                        self.target_3_counter = 0
-                        self.target_3_fixed = False
-                    
-                    if self.target_3_fixed and self.target_3_counter >= 1:
-                        self.get_logger().warning("[RefereeRos] Triggering double vulnerability.")
+                if (
+                    self.double_vulnerability_count > 0
+                    and self.is_double_vulnerability == 0
+                ):
+                    if (self.last_dart_target in [0, 1, 2, 3]) and (
+                        self.dart_target == 4
+                    ):
+                        self.dart_target_4_counter += 1
+                        self.dart_target_4_fixed = True
+                    elif self.dart_target in [0, 1, 2, 3]:
+                        self.dart_target_4_counter = 0
+                        self.dart_target_4_fixed = False
+
+                    if self.dart_target_4_fixed and self.dart_target_4_counter >= 1:
+                        self.get_logger().warning(
+                            "[RefereeRos] Triggering double vulnerability."
+                        )
                         self.request_count += 1
                         self.trigger_state = RadarTriggerState.TRIGGERING
             else:
                 # Triggering
-                if self.pub_decision_cmd:
-                    msg = RadarDecisionCmd()
-                    msg.is_blue = (self.faction == FACTION.BLUE)
-                    msg.radar_cmd = self.request_count
-                    self.pub_decision_cmd.publish(msg)
-                
-                if self.is_double_vulnerability == 1 or self.double_vulnerability_count == 0:
+                self.publish_radar_decision_cmd()
+
+                if (
+                    self.is_double_vulnerability == 1
+                    or self.double_vulnerability_count == 0
+                ):
                     self.trigger_state = RadarTriggerState.IDLE
-                    self.get_logger().warning("[RefereeRos] Double vulnerability triggered/reset.")
-                    self.target_3_counter = 0
-                    self.target_3_fixed = False
-            
-            self.last_target = self.target
-        
-        else:
-            # Send to Client
-            if self.pub_client_cmd:
-                msg = RadarClientCmd()
-                # Fill msg from self.radar2client_msg
-                # ...
-                self.pub_client_cmd.publish(msg)
+                    self.get_logger().info(
+                        "[RefereeRos] Double vulnerability triggered/reset."
+                    )
+                    self.dart_target_4_counter = 0
+                    self.dart_target_4_fixed = False
+
+            self.last_dart_target = self.dart_target

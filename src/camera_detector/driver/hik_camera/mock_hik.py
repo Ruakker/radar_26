@@ -57,11 +57,17 @@ class SimpleHikCamera:
     def stop_streaming(self):
         pass
 
+    def is_connected(self):
+        return self.capture.isOpened()
+
     def start_saving_threads(self):
         pass
 
     def stop_saving_images(self):
         pass
+
+    def get_fps(self):
+        return 0.0
 
     def close(self):
         self.capture.release()
