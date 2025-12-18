@@ -41,10 +41,9 @@ from PyQt5.QtWidgets import (
     QWidget,
 )
 
-from .interfactive_display import ZoomableDraggableLabel
+from .interfactive_display import ZoomableDraggableLabel, ZoomableDraggableImageLabel
 import numpy as np
 import cv2
-from driver.referee.referee_ros import RefereeRosClient
 
 logging.basicConfig(
     level=logging.INFO,
@@ -56,7 +55,7 @@ logging.basicConfig(
 class RadarStationMainWindow(QMainWindow):
     """雷达站主界面"""
 
-    def __init__(self):
+    def __init__(self, camera, referee, config):
         super().__init__()
         self.setWindowTitle("RoboMaster 2025 雷达站控制界面")
         self.resize(1600, 900)
@@ -71,20 +70,11 @@ class RadarStationMainWindow(QMainWindow):
         # 初始化数据更新定时器
         self.setup_timers()
         self.logger = logging.getLogger("RadarStation UI")
-        import yaml
-        with open("config/params.yaml", "r") as file:
-            config = yaml.safe_load(file)
+        
         self.config = config
+        self.camera = camera
+        self.referee = referee
         
-        if config["debug"]["inference_video"]:
-            from driver.hik_camera.mock_hik import SimpleHikCamera
-        elif config["debug"]["inference_ros_image"]:
-            from driver.hik_camera.ros_hik import SimpleHikCamera
-        else:
-            from driver.hik_camera.hik import SimpleHikCamera
-        self.camera = SimpleHikCamera._instance
-        
-        self.referee = RefereeRosClient._instance
         assert (
             self.referee is not None
         ), "Referee Comm Manager instance is not initialized."
@@ -234,23 +224,6 @@ class RadarStationMainWindow(QMainWindow):
         self.field_view.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         layout.addWidget(self.field_view)
 
-        # 投影控制选项
-        controls = QHBoxLayout()
-        self.show_enemy_cb = QCheckBox("显示敌方车辆")
-        self.show_ally_cb = QCheckBox("显示己方车辆")
-        self.show_trajectory_cb = QCheckBox("显示轨迹")
-
-        self.show_enemy_cb.setChecked(True)
-        self.show_ally_cb.setChecked(True)
-
-        controls.addWidget(self.show_enemy_cb)
-        controls.addWidget(self.show_ally_cb)
-        controls.addWidget(self.show_trajectory_cb)
-        layout.addLayout(controls)
-
-        self.show_enemy_cb.stateChanged.connect(self.update_display_settings)
-        self.show_ally_cb.stateChanged.connect(self.update_display_settings)
-
         return panel
 
     def create_control_panel(self):
@@ -272,12 +245,6 @@ class RadarStationMainWindow(QMainWindow):
         layout.addWidget(system_panel)
 
         return panel
-
-    def update_display_settings(self):
-        """更新显示设置"""
-        self.field_view.show_enemy = self.show_enemy_cb.isChecked()
-        self.field_view.show_ally = self.show_ally_cb.isChecked()
-        self.field_view.update()
 
     def create_status_panel(self):
         """创建设备状态监控面板"""
@@ -308,13 +275,6 @@ class RadarStationMainWindow(QMainWindow):
         """创建校准控制面板"""
         panel = QGroupBox("校准控制")
         layout = QVBoxLayout(panel)
-
-        # 校准按钮
-        self.calibrate_btn = QPushButton("开始外参校准")
-        self.calibrate_btn.setStyleSheet(
-            "QPushButton { background-color: #4CAF50; color: white; font-weight: bold; }"
-        )
-        layout.addWidget(self.calibrate_btn)
 
         # 校准状态显示
         self.calibration_status = QLabel("雷达标定状态: 未校准")
@@ -359,11 +319,16 @@ class RadarStationMainWindow(QMainWindow):
         # 创建机器人状态指示器字典
         self.robot_status_indicators = {}
         robot_types = [
-            ("1Hero", "1英雄"),
-            ("2Engineer", "2工程"),
-            ("3Standard", "3步兵"),
-            ("4Standard", "4步兵"),
-            ("7Sentry", "7哨兵")
+            ("e1Hero", "敌方英雄"),
+            ("f1Hero", "我方英雄"),
+            ("e2Engineer", "敌方工程"),
+            ("f2Engineer", "我方工程"),
+            ("e3Standard", "敌方步兵3"),
+            ("f3Standard", "我方步兵3"),
+            ("e4Standard", "敌方步兵4"),
+            ("f4Standard", "我方步兵4"),
+            ("e7Sentry", "敌方哨兵"),
+            ("f7Sentry", "我方哨兵"),
         ]
         
         # 按2列布局排列机器人状态
@@ -555,7 +520,7 @@ class RadarStationMainWindow(QMainWindow):
         获取指定机器人的标记状态
         
         Args:
-            robot_id (str): 机器人ID，如 "1Hero", "2Engineer" 等
+            robot_id (str): 机器人ID，如 "e1Hero", "f2Engineer" 等
         
         Returns:
             bool: True表示已标记，False表示未标记
@@ -567,11 +532,16 @@ class RadarStationMainWindow(QMainWindow):
                 
                 # 根据机器人ID映射到对应的标记状态字段
                 robot_mark_mapping = {
-                    "1Hero": mark_progress.enemy_hero,
-                    "2Engineer": mark_progress.enemy_engineer, 
-                    "3Standard": mark_progress.enemy_standard_3,
-                    "4Standard": mark_progress.enemy_standard_4,
-                    "7Sentry": mark_progress.enemy_sentry
+                    "e1Hero": mark_progress.e1_hero,
+                    "e2Engineer": mark_progress.e2_engineer, 
+                    "e3Infantry": mark_progress.e3_infantry,
+                    "e4Infantry": mark_progress.e4_infantry,
+                    "e7Sentry": mark_progress.e7_sentry,
+                    "f1Hero": mark_progress.f1_hero,
+                    "f2Engineer": mark_progress.f2_engineer,
+                    "f3Infantry": mark_progress.f3_infantry,
+                    "f4Infantry": mark_progress.f4_infantry,
+                    "f7Sentry": mark_progress.f7_sentry,
                 }
                 
                 # 获取对应机器人的标记状态
@@ -615,7 +585,7 @@ class RadarStationMainWindow(QMainWindow):
             sentry_connected = self.referee.is_sentry_connected()
             self.sentry_status.update_status(sentry_connected)
 
-        from driver.referee.referee_ros import FACTION
+        from camera_detector.driver.referee.referee_ros import FACTION
 
         if self.referee and hasattr(self.referee, "get_faction"):
             match self.referee.get_faction():
@@ -876,8 +846,6 @@ class FieldProjectionWidget(QWidget):
         self.setMinimumSize(500, 400)
 
         self.vehicles = []  # 车辆位置数据
-        self.show_enemy = True
-        self.show_ally = True
 
         self.faction = None
 
@@ -947,12 +915,6 @@ class FieldProjectionWidget(QWidget):
 
         for class_id, pos in enumerate(self.vehicles):
             if not pos.is_valid:
-                continue
-
-            # 检查显示控制
-            if class_id < 5 and not self.show_ally:  # 蓝方
-                continue
-            if class_id >= 5 and not self.show_enemy:  # 红方
                 continue
 
             # 坐标转换
@@ -1037,12 +999,6 @@ class FieldProjectionWidget(QWidget):
             if not pos.is_valid:
                 continue
 
-            # 检查显示控制
-            if class_id < 5 and not self.show_ally:
-                continue
-            if class_id >= 5 and not self.show_enemy:
-                continue
-
             # 坐标转换
             pos_x = max(0, min(field_height_cm, pos.x))
             pos_y = max(0, min(field_width_cm, pos.y))
@@ -1125,7 +1081,7 @@ class FieldProjectionWidget(QWidget):
         self.update()  # 触发重绘
 
     def should_flip_field(self):
-        from driver.referee.referee_ros import FACTION
+        from camera_detector.driver.referee.referee_ros import FACTION
 
         if self.faction is None:
             return False
@@ -1212,13 +1168,6 @@ class FieldProjectionWidget(QWidget):
         for class_id, pos in enumerate(self.vehicles):
             if not pos.is_valid:
                 continue
-
-            # 检查显示控制
-            if class_id < 5 and not self.show_ally:  # 蓝方
-                continue
-            if class_id >= 5 and not self.show_enemy:  # 红方
-                continue
-
             # 坐标范围限制 (clamp)
             # pos.x 对应场地的高度方向(0-2800)，pos.y 对应场地的宽度方向(0-1500)
             pos_x = max(0, min(field_height_cm, pos.x))  # pos.x 对应场地的高度方向
@@ -1345,12 +1294,6 @@ class StatusIndicator(QWidget):
         else:
             self.indicator.setStyleSheet("color: red; font-size: 16px;")
             self.label.setText(f"{self.device_name}: 未连接")
-
-    def update_display_settings(self):
-        """更新显示设置"""
-        self.field_view.show_enemy = self.show_enemy_cb.isChecked()
-        self.field_view.show_ally = self.show_ally_cb.isChecked()
-        self.field_view.update()
 
 
 class ClickableImageLabel(QLabel):
@@ -1526,168 +1469,25 @@ class CalibrationGuideDialog(QDialog):
         """加载标定示意图"""
         try:
             # 尝试加载外部示意图文件
-            guide_image_path = "interface/calib_tutorial.jpg"
+            guide_image_path = "../radar_ui/calib_tutorial.jpg"
             import os
 
             if os.path.exists(guide_image_path):
                 # 如果存在外部图片文件，加载它
                 pixmap = QPixmap(guide_image_path)
                 self.guide_image_label.setPixmap(pixmap)
+                # 默认适应窗口
+                QTimer.singleShot(100, self.fit_image_to_window)
             else:
-                # 如果没有外部文件，生成一个示例示意图
-                self.generate_example_guide_image()
+                # 如果没有外部文件，报错并返回
+                QMessageBox.critical(self, "错误", f"未找到标定示意图文件: {guide_image_path}")
+                QTimer.singleShot(0, self.close)
 
         except Exception as e:
-            # 如果加载失败，生成示例图
-            self.generate_example_guide_image()
+            # 如果加载失败，报错
+            QMessageBox.critical(self, "错误", f"加载标定示意图失败: {str(e)}")
+            QTimer.singleShot(0, self.close)
 
-    def generate_example_guide_image(self):
-        """生成示例标定示意图"""
-        try:
-            # 创建一个示例图像 - 增大分辨率以便缩放观察
-            width, height = 1600, 1000  # 增大分辨率
-            image = np.ones((height, width, 3), dtype=np.uint8) * 240  # 浅灰色背景
-
-            # 绘制场地轮廓（矩形）
-            field_margin = 100
-            cv2.rectangle(
-                image,
-                (field_margin, field_margin),
-                (width - field_margin, height - field_margin),
-                (100, 100, 100),
-                6,  # 增加线条粗细
-            )
-
-            # 绘制中线
-            cv2.line(
-                image,
-                (width // 2, field_margin),
-                (width // 2, height - field_margin),
-                (150, 150, 150),
-                4,
-            )
-
-            # 定义关键点位置（示例）
-            key_points = [
-                (field_margin, field_margin),  # 左上角
-                (width - field_margin, field_margin),  # 右上角
-                (width - field_margin, height - field_margin),  # 右下角
-                (field_margin, height - field_margin),  # 左下角
-                (width // 2, field_margin),  # 中上
-                (width // 2, height - field_margin),  # 中下
-            ]
-
-            # 绘制关键点和标号 - 增大尺寸
-            colors = [
-                (0, 255, 0),
-                (0, 255, 255),
-                (255, 0, 255),
-                (255, 255, 0),
-                (255, 128, 0),
-                (128, 0, 255),
-            ]
-
-            for i, (x, y) in enumerate(key_points):
-                color = colors[i % len(colors)]
-
-                # 绘制关键点 - 增大半径
-                cv2.circle(image, (x, y), 20, color, -1)
-                cv2.circle(image, (x, y), 25, (0, 0, 0), 4)
-
-                # 绘制标号 - 增大字体
-                cv2.putText(
-                    image,
-                    str(i + 1),
-                    (x - 15, y + 8),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    1.5,
-                    (255, 255, 255),
-                    4,
-                )
-                cv2.putText(
-                    image,
-                    str(i + 1),
-                    (x - 15, y + 8),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    1.5,
-                    (0, 0, 0),
-                    2,
-                )
-
-            # 添加标题 - 增大字体
-            cv2.putText(
-                image,
-                "Calibration Keypoints Guide",
-                (width // 2 - 360, 60),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                2.0,
-                (50, 50, 50),
-                4,
-            )
-
-            # 添加坐标轴指示 - 增大尺寸
-            arrow_size = 100
-            cv2.arrowedLine(
-                image,
-                (width - 300, height - 150),
-                (width - 300 + arrow_size, height - 150),
-                (0, 0, 255),
-                6,
-            )
-            cv2.putText(
-                image,
-                "X",
-                (width - 180, height - 120),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                1.2,
-                (0, 0, 255),
-                3,
-            )
-
-            cv2.arrowedLine(
-                image,
-                (width - 300, height - 150),
-                (width - 300, height - 150 - arrow_size),
-                (0, 255, 0),
-                6,
-            )
-            cv2.putText(
-                image,
-                "Y",
-                (width - 330, height - 270),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                1.2,
-                (0, 255, 0),
-                3,
-            )
-
-            # 转换为QPixmap并显示
-            height, width, channel = image.shape
-            bytes_per_line = channel * width
-            q_image = QImage(
-                image.data, width, height, bytes_per_line, QImage.Format_RGB888
-            )
-            pixmap = QPixmap.fromImage(q_image)
-
-            self.guide_image_label.setPixmap(pixmap)
-
-        except Exception as e:
-            # 如果生成失败，显示文字说明
-            error_text = (
-                "无法生成标定示意图\n\n"
-                "请按以下顺序标记关键点：\n"
-                "1. 场地左上角\n"
-                "2. 场地右上角\n"
-                "3. 场地右下角\n"
-                "4. 场地左下角\n"
-                "5. 场地中线上端\n"
-                "6. 场地中线下端"
-            )
-            self.guide_image_label.setText(error_text)
-            self.guide_image_label.setStyleSheet(
-                "border: 2px solid #333; background-color: #f9f9f9; "
-                "font-size: 14px; color: #333; padding: 20px;"
-            )
 
     def keyPressEvent(self, event):
         """键盘事件处理"""
@@ -1703,230 +1503,7 @@ class CalibrationGuideDialog(QDialog):
             super().keyPressEvent(event)
 
 
-class ZoomableDraggableImageLabel(ZoomableDraggableLabel):
-    """支持缩放、拖拽和关键点标记的图像标签"""
-    
-    left_clicked = pyqtSignal(float, float)  # 发送原图坐标
-    right_clicked = pyqtSignal()
-    
-    def __init__(self):
-        super().__init__()
-        self.keypoints = []  # 存储关键点在原图中的坐标
-        self.click_threshold = 5  # 点击阈值（像素），小于此值认为是点击而非拖拽
-        
-        # 拖拽相关变量
-        self.mouse_press_pos = None
-        self.total_drag_distance = 0
-        
-    def set_keypoints(self, keypoints):
-        """设置关键点列表"""
-        self.keypoints = keypoints
-        self.update_display()
-    
-    def mousePressEvent(self, event):
-        """鼠标按下事件"""
-        self.mouse_press_pos = event.pos()
-        self.total_drag_distance = 0
-        super().mousePressEvent(event)
-    
-    def mouseMoveEvent(self, event):
-        """鼠标移动事件"""
-        if self.mouse_press_pos is not None:
-            # 计算拖拽距离
-            current_distance = (event.pos() - self.mouse_press_pos).manhattanLength()
-            self.total_drag_distance = max(self.total_drag_distance, current_distance)
-        super().mouseMoveEvent(event)
-    
-    def mouseReleaseEvent(self, event):
-        """鼠标释放事件"""
-        if self.mouse_press_pos is not None:
-            # 判断是点击还是拖拽
-            if self.total_drag_distance < self.click_threshold:
-                # 认为是点击操作
-                if event.button() == Qt.LeftButton:
-                    # 将屏幕坐标转换为原图坐标
-                    original_coords = self.screen_to_image_coords(event.pos())
-                    if original_coords is not None:
-                        self.left_clicked.emit(original_coords[0], original_coords[1])
-                elif event.button() == Qt.RightButton:
-                    self.right_clicked.emit()
-        
-        self.mouse_press_pos = None
-        self.total_drag_distance = 0
-        super().mouseReleaseEvent(event)
-    
-    def screen_to_image_coords(self, screen_pos):
-        """将屏幕坐标转换为原图坐标"""
-        if self.original_pixmap is None:
-            return None
-        
-        # 获取控件尺寸
-        widget_size = self.size()
-        
-        # 计算缩放后的图像尺寸
-        scaled_size = self.original_pixmap.size() * self.scale_factor
-        
-        # 计算图像在控件中的实际位置
-        if scaled_size.width() < widget_size.width():
-            image_left = (widget_size.width() - scaled_size.width()) // 2
-        else:
-            image_left = self.image_offset.x()
-        
-        if scaled_size.height() < widget_size.height():
-            image_top = (widget_size.height() - scaled_size.height()) // 2
-        else:
-            image_top = self.image_offset.y()
-        
-        # 转换为图像内坐标
-        image_x = screen_pos.x() - image_left
-        image_y = screen_pos.y() - image_top
-        
-        # 检查是否在图像范围内
-        if (image_x < 0 or image_y < 0 or 
-            image_x >= scaled_size.width() or image_y >= scaled_size.height()):
-            return None
-        
-        # 转换为原图坐标
-        original_x = image_x / self.scale_factor
-        original_y = image_y / self.scale_factor
-        
-        return (original_x, original_y)
-    
-    def image_to_screen_coords(self, image_x, image_y):
-        """将原图坐标转换为屏幕坐标"""
-        if self.original_pixmap is None:
-            return None
-        
-        # 获取控件尺寸
-        widget_size = self.size()
-        
-        # 计算缩放后的图像尺寸
-        scaled_size = self.original_pixmap.size() * self.scale_factor
-        
-        # 计算缩放后的坐标
-        scaled_x = image_x * self.scale_factor
-        scaled_y = image_y * self.scale_factor
-        
-        # 计算图像在控件中的实际位置
-        if scaled_size.width() < widget_size.width():
-            image_left = (widget_size.width() - scaled_size.width()) // 2
-        else:
-            image_left = self.image_offset.x()
-        
-        if scaled_size.height() < widget_size.height():
-            image_top = (widget_size.height() - scaled_size.height()) // 2
-        else:
-            image_top = self.image_offset.y()
-        
-        # 转换为屏幕坐标
-        screen_x = scaled_x + image_left
-        screen_y = scaled_y + image_top
-        
-        return (screen_x, screen_y)
-    
-    def create_display_image(self):
-        """创建用于显示的图像（覆盖父类方法以添加关键点绘制）"""
-        if self.scaled_pixmap is None:
-            return
 
-        # 获取控件尺寸
-        widget_size = self.size()
-
-        # 创建背景图像
-        display_image = QPixmap(widget_size)
-        display_image.fill(QColor(240, 240, 240))  # 浅灰色背景
-
-        # 计算图像在控件中的位置
-        image_rect = self.scaled_pixmap.rect()
-
-        # 应用偏移
-        image_rect.translate(self.image_offset)
-
-        # 居中显示（当图像小于控件时）
-        if self.scaled_pixmap.width() < widget_size.width():
-            image_rect.moveLeft((widget_size.width() - self.scaled_pixmap.width()) // 2)
-        if self.scaled_pixmap.height() < widget_size.height():
-            image_rect.moveTop(
-                (widget_size.height() - self.scaled_pixmap.height()) // 2
-            )
-
-        # 绘制图像
-        painter = QPainter(display_image)
-        painter.setRenderHint(QPainter.Antialiasing)
-        painter.drawPixmap(image_rect, self.scaled_pixmap)
-        
-        # 绘制关键点
-        self.draw_keypoints_on_display(painter)
-
-        # 绘制缩放信息
-        painter.setPen(QPen(QColor(0, 0, 0), 1))
-        painter.setFont(QFont("Arial", 12))
-        scale_text = f"缩放: {self.scale_factor:.1f}x"
-        painter.drawText(10, 25, scale_text)
-        
-        # 绘制操作提示
-        painter.setPen(QPen(QColor(100, 100, 100), 1))
-        painter.setFont(QFont("Arial", 10))
-        help_text = "滚轮缩放 | 左键拖拽移动 | 单击标记关键点 | 右键撤销"
-        painter.drawText(10, widget_size.height() - 10, help_text)
-
-        painter.end()
-
-        # 显示最终图像
-        super(ZoomableDraggableLabel, self).setPixmap(display_image)
-    
-    def draw_keypoints_on_display(self, painter):
-        """在显示图像上绘制关键点"""
-        if not self.keypoints:
-            return
-        
-        # 定义关键点颜色
-        colors = [
-            QColor(0, 255, 0),      # 绿色
-            QColor(0, 255, 255),    # 青色
-            QColor(255, 0, 255),    # 洋红
-            QColor(255, 255, 0),    # 黄色
-            QColor(255, 128, 0),    # 橙色
-            QColor(128, 0, 255),    # 紫色
-        ]
-        
-        for i, (x, y) in enumerate(self.keypoints):
-            # 转换为屏幕坐标
-            screen_coords = self.image_to_screen_coords(x, y)
-            if screen_coords is None:
-                continue
-            
-            screen_x, screen_y = screen_coords
-            color = colors[i % len(colors)]
-            
-            # 根据缩放调整关键点大小
-            point_radius = max(4, int(8 * self.scale_factor))
-            border_radius = max(6, int(12 * self.scale_factor))
-            
-            # 绘制关键点
-            painter.setBrush(QBrush(color))
-            painter.setPen(QPen(color, 2))
-            painter.drawEllipse(int(screen_x - point_radius), int(screen_y - point_radius), 
-                              point_radius * 2, point_radius * 2)
-            
-            # 绘制边框
-            painter.setBrush(Qt.NoBrush)
-            painter.setPen(QPen(QColor(255, 255, 255), 3))
-            painter.drawEllipse(int(screen_x - border_radius), int(screen_y - border_radius), 
-                              border_radius * 2, border_radius * 2)
-            
-            # 绘制点号
-            font_size = max(8, int(12 * self.scale_factor))
-            font = QFont("Arial", font_size, QFont.Bold)
-            painter.setFont(font)
-            
-            # 白色背景文字
-            painter.setPen(QPen(QColor(255, 255, 255), 3))
-            painter.drawText(int(screen_x + border_radius + 5), int(screen_y - border_radius), str(i + 1))
-            
-            # 黑色前景文字
-            painter.setPen(QPen(QColor(0, 0, 0), 1))
-            painter.drawText(int(screen_x + border_radius + 5), int(screen_y - border_radius), str(i + 1))
 
 
 class KeypointCalibrationDialog(QDialog):
@@ -1974,12 +1551,7 @@ class KeypointCalibrationDialog(QDialog):
         layout.addWidget(title_label)
 
         instruction_label = QLabel(
-            "操作说明：\n"
-            "• 鼠标滚轮缩放图像\n"
-            "• 左键拖拽移动图像\n"
-            "• 单击左键标记关键点（拖拽时不会标记）\n"
-            "• 右键点击撤销最后一个关键点\n"
-            "• 至少标记4个关键点才能进行校准"
+            "操作说明：滚轮缩放图像，长按左键拖拽、单击左键标点、单击右键撤销、WASD微调"
         )
         instruction_label.setStyleSheet(
             "color: #666666; margin: 10px; padding: 10px; border: 1px solid #ddd;"
@@ -2069,6 +1641,7 @@ class KeypointCalibrationDialog(QDialog):
         # 连接信号
         self.image_label.left_clicked.connect(self.add_keypoint)
         self.image_label.right_clicked.connect(self.remove_last_keypoint)
+        self.image_label.keypoint_moved.connect(self.update_keypoint)
 
         layout.addWidget(self.image_label)
 
@@ -2125,6 +1698,9 @@ class KeypointCalibrationDialog(QDialog):
             
             # 设置到图像标签
             self.image_label.setPixmap(pixmap)
+            
+            # 默认适应窗口
+            QTimer.singleShot(100, self.fit_image_to_window)
 
     def reset_image_view(self):
         """重置图像视图"""
@@ -2164,6 +1740,13 @@ class KeypointCalibrationDialog(QDialog):
                 f"移除关键点: ({removed_point[0]:.1f}, {removed_point[1]:.1f})"
             )
 
+    def update_keypoint(self, idx, x, y):
+        """更新关键点坐标"""
+        if 0 <= idx < len(self.keypoints):
+            self.keypoints[idx] = (x, y)
+            self.update_keypoint_list()
+            self.update_status()
+
     def clear_all_points(self):
         """清除所有关键点"""
         self.keypoints.clear()
@@ -2189,7 +1772,7 @@ class KeypointCalibrationDialog(QDialog):
             self.calibrate_btn.setText(f"开始校准 ({num_points}个点)")
         else:
             self.calibrate_btn.setEnabled(False)
-            self.calibrate_btn.setText(f"需要至少4个点 (当前{num_points}个)")
+            self.calibrate_btn.setText(f"需要6个点 (当前{num_points}个)")
 
     def show_calibration_guide(self):
         """显示标定示意图对话框"""
@@ -2198,8 +1781,8 @@ class KeypointCalibrationDialog(QDialog):
 
     def start_calibration(self):
         """开始PnP校准"""
-        if len(self.keypoints) < 4:
-            QMessageBox.warning(self, "错误", "至少需要4个关键点才能进行校准！")
+        if len(self.keypoints) < 6:
+            QMessageBox.warning(self, "错误", "需要6个关键点才能进行校准！")
             return
 
         try:
@@ -2228,7 +1811,7 @@ class KeypointCalibrationDialog(QDialog):
                 QMessageBox.warning(
                     self,
                     "错误",
-                    f"3D关键点数量不足！需要至少{len(image_points)}个，当前只有{len(object_points)}个",
+                    f"标点数量大于3D关键点数量！当前已标点{len(image_points)}个，3D关键点仅有{len(object_points)}个",
                 )
                 return
 
@@ -2316,7 +1899,7 @@ class KeypointCalibrationDialog(QDialog):
         else:
             super().keyPressEvent(event)
 
-def launch():
+def launch(camera, referee, config):
     """启动雷达站主界面"""
     print(QCoreApplication.libraryPaths())
     QCoreApplication.setLibraryPaths(
@@ -2333,7 +1916,7 @@ def launch():
     os.environ["QT_QPA_PLATFORM"] = "xcb"
     app = QApplication(sys.argv)
     app.setStyle("Fusion")  # 设置应用样式
-    window = RadarStationMainWindow()
+    window = RadarStationMainWindow(camera, referee, config)
     window.show()
     app.exec_()
 

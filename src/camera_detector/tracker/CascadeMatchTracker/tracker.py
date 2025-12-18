@@ -379,7 +379,7 @@ class CascadeMatchTracker(BaseDetector):
         for class_id, track in tracking_states.items():
             if not track.is_active or track.car_box is None:
                 continue
-            color = (0, 0, 255) if class_id < 5 else (255, 0, 0)
+            color = (255, 0, 0) if class_id < 5 else (0, 0, 255)
             x1, y1, x2, y2 = map(int, track.car_box)
             x1 = int(track.car_box[0] * scale_x)
             y1 = int(track.car_box[1] * scale_y)
@@ -393,7 +393,7 @@ class CascadeMatchTracker(BaseDetector):
                 (x1, y1 - 10),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
-                (0, 0, 255) if class_id < 5 else (255, 0, 0),
+                (255, 0, 0) if class_id < 5 else (0, 0, 255),
                 2,
             )
 

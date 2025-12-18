@@ -158,9 +158,9 @@ class BaseDetector:
 
                 label = f"{self.class_names[detection.class_id]}: {detection.class_conf:.2f}"
                 if class_id < 5:  # blue
-                    color = (0, 0, 255)
-                elif class_id < 10:  # red
                     color = (255, 0, 0)
+                elif class_id < 10:  # red
+                    color = (0, 0, 255)
                 else:  # grey
                     color = (255, 255, 255)
 

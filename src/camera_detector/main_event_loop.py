@@ -6,25 +6,20 @@ Copyright (c) 2025 香港科技大学ENTERPRIZE战队（HKUST ENTERPRIZE Team）
 Licensed under the MIT License. See LICENSE file in the project root for license information.
 """
 from driver.referee.referee_ros import *
-from driver.referee.referee_ros import RefereeRosClient, FACTION
+from tracker.CascadeMatchTracker.type import RefereeDivision2dPosition
+from tracker.CascadeMatchTracker.tracker import CascadeMatchTracker
 import yaml
 from transform.ray_renderer import PixelToWorld
 from threading import Thread, Event
 import logging
 import time
-from dataclasses import dataclass
+from copy import deepcopy
 
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 import os
-
-@dataclass
-class RefereeDivision2dPosition:
-    x: int
-    y: int
-    is_valid: bool
 
 
 class MainEventLoop:
@@ -50,7 +45,6 @@ class MainEventLoop:
 
         # Load weight to the cuda during the initialization
         self.dummy_pixel_world_transform = PixelToWorld.build_from_config(self.config)
-        from tracker.CascadeMatchTracker.tracker import CascadeMatchTracker
 
         self.tracker = CascadeMatchTracker(
             self.config,
@@ -91,136 +85,46 @@ class MainEventLoop:
         self.set_event.set()
         self.thread.join()
 
-    def pack_radar_custom_cmd_msg(self, time_stamp) -> RadarCustomCmdMessage:
-        return RadarCustomCmdMessage(
-            time_stamp=time_stamp,
-            b1_hero_x=(
-                self.divisions_pos[0].x if self.divisions_pos[0].is_valid else 0
-            ),
-            b1_hero_y=(
-                self.divisions_pos[0].y if self.divisions_pos[0].is_valid else 0
-            ),
-            b2_engineer_x=(
-                self.divisions_pos[1].x if self.divisions_pos[1].is_valid else 0
-            ),
-            b2_engineer_y=(
-                self.divisions_pos[1].y if self.divisions_pos[1].is_valid else 0
-            ),
-            b3_infantry_x=(
-                self.divisions_pos[2].x if self.divisions_pos[2].is_valid else 0
-            ),
-            b3_infantry_y=(
-                self.divisions_pos[2].y if self.divisions_pos[2].is_valid else 0
-            ),
-            b4_infantry_x=(
-                self.divisions_pos[3].x if self.divisions_pos[3].is_valid else 0
-            ),
-            b4_infantry_y=(
-                self.divisions_pos[3].y if self.divisions_pos[3].is_valid else 0
-            ),
-            b7_sentry_x=(
-                self.divisions_pos[4].x if self.divisions_pos[4].is_valid else 0
-            ),
-            b7_sentry_y=(
-                self.divisions_pos[4].y if self.divisions_pos[4].is_valid else 0
-            ),
-            r1_hero_x=(
-                self.divisions_pos[5].x if self.divisions_pos[5].is_valid else 0
-            ),
-            r1_hero_y=(
-                self.divisions_pos[5].y if self.divisions_pos[5].is_valid else 0
-            ),
-            r2_engineer_x=(
-                self.divisions_pos[6].x if self.divisions_pos[6].is_valid else 0
-            ),
-            r2_engineer_y=(
-                self.divisions_pos[6].y if self.divisions_pos[6].is_valid else 0
-            ),
-            r3_infantry_x=(
-                self.divisions_pos[7].x if self.divisions_pos[7].is_valid else 0
-            ),
-            r3_infantry_y=(
-                self.divisions_pos[7].y if self.divisions_pos[7].is_valid else 0
-            ),
-            r4_infantry_x=(
-                self.divisions_pos[8].x if self.divisions_pos[8].is_valid else 0
-            ),
-            r4_infantry_y=(
-                self.divisions_pos[8].y if self.divisions_pos[8].is_valid else 0
-            ),
-            r7_sentry_x=(
-                self.divisions_pos[9].x if self.divisions_pos[9].is_valid else 0
-            ),
-            r7_sentry_y=(
-                self.divisions_pos[9].y if self.divisions_pos[9].is_valid else 0
-            ),
-            dart_warning=0,
-        )
+    def _get_radar_msg_data(self, time_stamp):
+        """生成雷达消息通用的坐标数据字典"""
+        prefixes = [
+            "b1_hero",
+            "b2_engineer",
+            "b3_infantry",
+            "b4_infantry",
+            "b7_sentry",
+            "r1_hero",
+            "r2_engineer",
+            "r3_infantry",
+            "r4_infantry",
+            "r7_sentry",
+        ]
 
-    def pack_radar_client_cmd_msg(self, time_stamp) -> RadarClientCmdMessage:
-        return RadarClientCmdMessage(
-            time_stamp=time_stamp,
-            b1_hero_x=(
-                self.divisions_pos[0].x if self.divisions_pos[0].is_valid else 0
-            ),
-            b1_hero_y=(
-                self.divisions_pos[0].y if self.divisions_pos[0].is_valid else 0
-            ),
-            b2_engineer_x=(
-                self.divisions_pos[1].x if self.divisions_pos[1].is_valid else 0
-            ),
-            b2_engineer_y=(
-                self.divisions_pos[1].y if self.divisions_pos[1].is_valid else 0
-            ),
-            b3_infantry_x=(
-                self.divisions_pos[2].x if self.divisions_pos[2].is_valid else 0
-            ),
-            b3_infantry_y=(
-                self.divisions_pos[2].y if self.divisions_pos[2].is_valid else 0
-            ),
-            b4_infantry_x=(
-                self.divisions_pos[3].x if self.divisions_pos[3].is_valid else 0
-            ),
-            b4_infantry_y=(
-                self.divisions_pos[3].y if self.divisions_pos[3].is_valid else 0
-            ),
-            b7_sentry_x=(
-                self.divisions_pos[4].x if self.divisions_pos[4].is_valid else 0
-            ),
-            b7_sentry_y=(
-                self.divisions_pos[4].y if self.divisions_pos[4].is_valid else 0
-            ),
-            r1_hero_x=(
-                self.divisions_pos[5].x if self.divisions_pos[5].is_valid else 0
-            ),
-            r1_hero_y=(
-                self.divisions_pos[5].y if self.divisions_pos[5].is_valid else 0
-            ),
-            r2_engineer_x=(
-                self.divisions_pos[6].x if self.divisions_pos[6].is_valid else 0
-            ),
-            r2_engineer_y=(
-                self.divisions_pos[6].y if self.divisions_pos[6].is_valid else 0
-            ),
-            r3_infantry_x=(
-                self.divisions_pos[7].x if self.divisions_pos[7].is_valid else 0
-            ),
-            r3_infantry_y=(
-                self.divisions_pos[7].y if self.divisions_pos[7].is_valid else 0
-            ),
-            r4_infantry_x=(
-                self.divisions_pos[8].x if self.divisions_pos[8].is_valid else 0
-            ),
-            r4_infantry_y=(
-                self.divisions_pos[8].y if self.divisions_pos[8].is_valid else 0
-            ),
-            r7_sentry_x=(
-                self.divisions_pos[9].x if self.divisions_pos[9].is_valid else 0
-            ),
-            r7_sentry_y=(
-                self.divisions_pos[9].y if self.divisions_pos[9].is_valid else 0
-            ),
-        )
+        data = {"time_stamp": time_stamp}
+
+        for i, prefix in enumerate(prefixes):
+            pos = self.divisions_pos[i]
+            x = pos.x if pos.is_valid else 0
+            y = pos.y if pos.is_valid else 0
+
+            data[f"{prefix}_x"] = x
+            data[f"{prefix}_y"] = y
+
+        return data
+
+    def _pack_radar_custom_cmd_msg(self, time_stamp) -> RadarCustomCmdMessage:
+        """
+        打包雷达发给其他机器人的消息
+        """
+        data = self._get_radar_msg_data(time_stamp)
+        return RadarCustomCmdMessage(**data, dart_warning=0)
+
+    def _pack_radar_client_cmd_msg(self, time_stamp) -> RadarClientCmdMessage:
+        """
+        打包雷达发给裁判系统的消息
+        """
+        data = self._get_radar_msg_data(time_stamp)
+        return RadarClientCmdMessage(**data)
 
     def main_loop_thread(self):
         logger.info(
@@ -253,6 +157,34 @@ class MainEventLoop:
                             is_valid=True,
                         )
 
+                    elif (
+                        track.class_id <= 4
+                        and self.faction == FACTION.BLUE
+                        and self.referee.sentry_info_msg.f_target_pos[
+                            track.class_id
+                        ].is_valid
+                    ):  # friendly BLUE
+                        self.divisions_pos[track.class_id] = deepcopy(
+                            self.referee.sentry_info_msg.f_target_pos[track.class_id]
+                        )
+
+                    elif (
+                        track.class_id >= 5
+                        and self.faction
+                        in (
+                            FACTION.RED,
+                            FACTION.UNKNOWN,
+                        )
+                        and self.referee.sentry_info_msg.f_target_pos[
+                            track.class_id - 5
+                        ].is_valid
+                    ):  # friendly RED or UNKNOWN
+                        self.divisions_pos[track.class_id] = deepcopy(
+                            self.referee.sentry_info_msg.f_target_pos[
+                                track.class_id - 5
+                            ]
+                        )
+
                     elif track.is_start_guess:
                         self.divisions_pos[track.class_id] = RefereeDivision2dPosition(
                             x=int(track.guess_point[0] * 100),
@@ -264,9 +196,16 @@ class MainEventLoop:
                         self.divisions_pos[track.class_id] = RefereeDivision2dPosition(
                             x=-1, y=-1, is_valid=False
                         )
-                ## send the message to the sentry and the referee
-                self.referee.radar_custom_cmd_msg = self.pack_radar_custom_cmd_msg(time_stamp=time_stamp)
-                self.referee.radar_client_cmd_msg = self.pack_radar_client_cmd_msg(time_stamp=time_stamp)
+                # send the message to other robots and the referee
+                self.referee.radar_custom_cmd_msg = self._pack_radar_custom_cmd_msg(
+                    time_stamp=time_stamp
+                )
+                self.referee.radar_client_cmd_msg = self._pack_radar_client_cmd_msg(
+                    time_stamp=time_stamp
+                )
+
+                self.referee.publish_radar_custom_cmd()
+                self.referee.publish_radar_client_cmd()
 
             except Exception as e:
                 import traceback

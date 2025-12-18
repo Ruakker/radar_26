@@ -11,7 +11,7 @@ from utils.config import (
     load_cfg_from_cfg_file,
     merge_cfg_from_list,
 )
-from interface.core import launch
+from radar_ui.core import launch
 import argparse
 import rclpy
 
@@ -86,7 +86,7 @@ if __name__ == "__main__":
     ):
         camera.start_saving_threads()
 
-    launch()
+    launch(camera, referee, yaml_config)
     import time
 
     ## do not terminate the main eventloop

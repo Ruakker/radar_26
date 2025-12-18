@@ -40,6 +40,13 @@ class State(Enum):
     LOST = "lost"  # 丢失
 
 
+@dataclass(slots=True)
+class RefereeDivision2dPosition:
+    x: int = 0
+    y: int = 0
+    is_valid: bool = False
+
+
 HIT_COUNT_THRESHOLD = 3
 MISS_COUNT_THRESHOLD = 10
 
