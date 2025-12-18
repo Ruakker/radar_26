@@ -145,7 +145,7 @@ class MainEventLoop:
                     continue
                 # Process the frame with the tracker
                 self.tracks, self.detect_vis_img, self.track_vis_img = (
-                    self.tracker.track(frame, faction=self.faction)
+                    self.tracker.track(frame, faction=self.faction, sentry_info_list=self.referee.sentry_info_msg.f_target_pos)
                 )
 
                 # Get faction of the image

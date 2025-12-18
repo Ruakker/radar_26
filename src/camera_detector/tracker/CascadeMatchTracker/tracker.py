@@ -23,6 +23,7 @@ class CascadeMatchTracker(BaseDetector):
     W3 = 1.0  ## Weight of the unknown armor detection
     W4 = 0.4  ## Weight of the center distance
     W5 = 0.5  ## Weight of the speed diff
+    W6 = 2.0  ## Weight of the sentry info
 
     COST_THRESHOLD = -0.5  ## Cost threshold for matching
     INACTIVE_COST_THRESHOLD = -1.0
@@ -39,6 +40,7 @@ class CascadeMatchTracker(BaseDetector):
         self.bot_id_trajectories = {}  
         self.point_guesser = PointGuesser(config["tracker"]["point_guesser_config_path"])
         self.faction = FACTION.UNKNOWN  # 默认阵营为红方
+        self.sentry_info_list = None
 
     def nms(
         self, detections: List[SingleDetectionResult], iou_threshold: float = 0.5
@@ -145,14 +147,43 @@ class CascadeMatchTracker(BaseDetector):
         # score += class_id_distribution[track.class_id] * self.W1
         score += class_id_confidence[track.class_id] * self.W1
         
+        # sentry info score
+        if self.sentry_info_list is not None:
+            idx = -1
+            if self.faction == FACTION.BLUE and 0 <= track.class_id <= 4:
+                idx = track.class_id
+            elif self.faction == FACTION.RED and 5 <= track.class_id <= 9:
+                idx = track.class_id - 5
+            
+            if idx != -1 and idx < len(self.sentry_info_list):
+                sentry_pos = self.sentry_info_list[idx]
+                if sentry_pos.is_valid:
+                    if det.pos_3d is not None:
+                        det_pos_2d = solidwork2uwb(det.pos_3d, self.faction)
+                        # sentry_pos is in cm, convert to meters
+                        sentry_x_m = sentry_pos.x / 100.0
+                        sentry_y_m = sentry_pos.y / 100.0
+                        
+                        dist = self._get_pos2d_diff(det_pos_2d, [sentry_x_m, sentry_y_m])
+                        
+                        # If distance is small (e.g. < 2m), add bonus
+                        # Considering 1Hz update rate and robot speed (max ~3m/s), 2m is a safer margin.
+                        if dist < 2.0:
+                            score += (2.0 - dist) * self.W6 / 2.0 # Normalize so max bonus is W6
+                        elif dist > 6.0:
+                            # If distance is too large, it is impossible to be the same robot
+                            # 1Hz update rate -> max 3m error + localization error. 6m is a very safe margin.
+                            score -= 1000.0
+
         return score
         
             
 
     def track(
-        self, img: np.ndarray, radar_data: Optional[np.ndarray] = None, faction = FACTION.RED, 
+        self, img: np.ndarray, radar_data: Optional[np.ndarray] = None, faction = FACTION.RED, sentry_info_list = None
     ) -> tuple[List[TrackingState], Optional[np.ndarray], Optional[np.ndarray]]:
         self.faction = faction  # 更新阵营信息
+        self.sentry_info_list = sentry_info_list
         self.frame_count += 1
         now = time.time()
         if self.frame_count > 1:

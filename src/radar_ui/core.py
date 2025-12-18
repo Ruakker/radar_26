@@ -323,10 +323,10 @@ class RadarStationMainWindow(QMainWindow):
             ("f1Hero", "我方英雄"),
             ("e2Engineer", "敌方工程"),
             ("f2Engineer", "我方工程"),
-            ("e3Standard", "敌方步兵3"),
-            ("f3Standard", "我方步兵3"),
-            ("e4Standard", "敌方步兵4"),
-            ("f4Standard", "我方步兵4"),
+            ("e3Infantry", "敌方步兵3"),
+            ("f3Infantry", "我方步兵3"),
+            ("e4Infantry", "敌方步兵4"),
+            ("f4Infantry", "我方步兵4"),
             ("e7Sentry", "敌方哨兵"),
             ("f7Sentry", "我方哨兵"),
         ]
@@ -505,7 +505,7 @@ class RadarStationMainWindow(QMainWindow):
     def update_double_damage_count(self, used_count, total_count):
         """更新双倍易伤触发次数显示"""
         remaining_count = total_count - used_count
-        self.double_damage_count.setText(f"可触发次数: {used_count}/{total_count}")
+        self.double_damage_count.setText(f"剩余可触发次数: {remaining_count}/{total_count}")
         
         # 根据剩余次数设置颜色
         if remaining_count <= 0:
@@ -597,13 +597,13 @@ class RadarStationMainWindow(QMainWindow):
                     self.team_label.setText("当前阵营：红方")
 
         # 新增：更新双倍易伤状态
-        if self.referee and hasattr(self.referee, "is_double_vulnerability"):
-            self.update_double_damage_status(self.referee.is_double_vulnerability)
+        if self.referee and hasattr(self.referee, "radar_decision_msg"):
+            self.update_double_damage_status(self.referee.radar_decision_msg.is_double_vulnerability_active)
 
         # 新增：更新双倍易伤触发次数
-        if self.referee and hasattr(self.referee, "double_vulnerability_count"):
+        if self.referee and hasattr(self.referee, "radar_decision_msg"):
             total_count = 2
-            used_count = self.referee.double_vulnerability_count
+            used_count = self.referee.triggered_cnt
             self.update_double_damage_count(used_count, total_count)
         
         # 新增：更新机器人标记状态

@@ -12,6 +12,8 @@ find_package(std_msgs REQUIRED)
 
 rosidl_generate_interfaces(interfaces
   "msg/DartStatus.msg"
+  "msg/GameStatus.msg"
+  "msg/GameRobotHP.msg"
   "msg/RadarClientCmd.msg"
   "msg/RadarCustomCmd.msg"
   "msg/RadarDecision.msg"

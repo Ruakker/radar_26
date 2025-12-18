@@ -7,10 +7,11 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import Header
 from builtin_interfaces.msg import Time
-from dataclasses import dataclass
 from tracker.CascadeMatchTracker.type import RefereeDivision2dPosition
 
 from interfaces.msg import (
+    GameStatus,
+    GameRobotHP,
     TargetPos,
     DartStatus,
     RadarDecision,
@@ -193,6 +194,8 @@ class RefereeRosClient(Node):
 
         # Configuration
         self.declare_parameter("referee.topic_robot_status", "/referee/robot_status")
+        self.declare_parameter("referee.topic_game_status", "/referee/game_status")
+        self.declare_parameter("referee.topic_game_robot_hp", "/referee/game_robot_hp")
         self.declare_parameter("referee.topic_dart_status", "/referee/dart_status")
         self.declare_parameter(
             "referee.topic_radar_mark", "/referee/radar_mark_progress"
@@ -215,8 +218,8 @@ class RefereeRosClient(Node):
         # Status flags
         self.sentry_connected_flag = False
         self.referee_connected_flag = False
-        self.sentry_disconnect_counter = 0
-        self.referee_disconnect_counter = 0
+        self.last_sentry_msg_time = 0.0
+        self.last_referee_msg_time = 0.0
         self.faction = FACTION.UNKNOWN
 
         # Data containers
@@ -233,8 +236,13 @@ class RefereeRosClient(Node):
         self.last_dart_target = 0
         self.dart_target_4_counter = 0
         self.dart_target_4_fixed = False
+        self.stage_remain_time = 99999
+        self.outpost_hp = 750
+        self.base_hp = 5000
         self.request_count = 0
         self.trigger_state = RadarTriggerState.IDLE
+        self.triggered_cnt = 0
+        self.timer_cnt = 0
 
         # Subscribers
         if RobotStatus:
@@ -244,6 +252,24 @@ class RefereeRosClient(Node):
                     msg_type=RobotStatus,
                     topic=topic_name,
                     callback=self.robot_status_cb,
+                    qos_profile=qos_profile_sensor_data,
+                )
+        if GameStatus:
+            topic_name = self.get_parameter("referee.topic_game_status").value
+            if topic_name:
+                self.create_subscription(
+                    msg_type=GameStatus,
+                    topic=topic_name,
+                    callback=self.game_status_cb,
+                    qos_profile=qos_profile_sensor_data,
+                )
+        if GameRobotHP:
+            topic_name = self.get_parameter("referee.topic_game_robot_hp").value
+            if topic_name:
+                self.create_subscription(
+                    msg_type=GameRobotHP,
+                    topic=topic_name,
+                    callback=self.game_robot_hp_cb,
                     qos_profile=qos_profile_sensor_data,
                 )
         if DartStatus:
@@ -312,8 +338,8 @@ class RefereeRosClient(Node):
                     qos_profile=qos_profile_sensor_data,
                 )
 
-        # Timer for checking connections
-        self.create_timer(0.4, self.timer_callback)
+        # Timer for checking connections and triggering events
+        self.create_timer(0.1, self.timer_callback)
 
         self._spin_thread = None
         self._executor = None
@@ -351,26 +377,85 @@ class RefereeRosClient(Node):
     def get_faction(self):
         return self.faction
 
-    def pack_radar_decision_message(self) -> RadarDecisionMessage:
-        """打包雷达决策信息"""
-        return RadarDecisionMessage(
-            is_blue=self.faction == FACTION.BLUE, radar_cmd=self.request_count
+    def _trigger_double_vulnerability(self):
+        # triggered
+        if (
+            self.radar_decision_msg.is_double_vulnerability_active == 1
+            or self.radar_decision_msg.double_vulnerability_count_remaining == 0
+        ):
+            self.trigger_state = RadarTriggerState.IDLE
+            self.get_logger().info("[RefereeRos] Double vulnerability triggered/reset.")
+            self.dart_target_4_counter = 0
+            self.dart_target_4_fixed = False
+            self.triggered_cnt += 1
+            return
+
+        # triggering
+        self.radar_decision_cmd_msg.trigger_double_vulnerability = (
+            3 - self.radar_decision_msg.double_vulnerability_count_remaining
         )
+        self.publish_radar_decision_cmd()
 
     # Callbacks
     def robot_status_cb(self, msg: RobotStatus):
         self.referee_connected_flag = True
-        self.referee_disconnect_counter = 0
+        self.last_referee_msg_time = time.time()
 
-        if hasattr(msg, "robot_id"):
-            if msg.robot_id < 100:
-                self.faction = FACTION.RED
-            else:
-                self.faction = FACTION.BLUE
+        if msg.robot_id < 100:
+            self.faction = FACTION.RED
+        else:
+            self.faction = FACTION.BLUE
+
+    def game_status_cb(self, msg: GameStatus):
+        self.referee_connected_flag = True
+        self.last_referee_msg_time = time.time()
+
+        self.stage_remain_time = msg.stage_remain_time
+
+        # Double vulnerability logic
+        if self.trigger_state == RadarTriggerState.IDLE:
+            if (
+                self.radar_decision_msg.double_vulnerability_count_remaining >= 2
+                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                and self.stage_remain_time < 210
+            ) or (
+                self.radar_decision_msg.double_vulnerability_count_remaining >= 1
+                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                and self.stage_remain_time < 120
+            ):
+                self.get_logger().warning(
+                    "[RefereeRos] Resetting double vulnerability count due to stage time."
+                )
+                self.request_count += 1
+                self.trigger_state = RadarTriggerState.TRIGGERING
+
+    def game_robot_hp_cb(self, msg: GameRobotHP):
+        self.referee_connected_flag = True
+        self.last_referee_msg_time = time.time()
+
+        self.outpost_hp = msg.ally_outpost_hp
+        self.base_hp = msg.ally_base_hp
+
+        # Double vulnerability logic
+        if self.trigger_state == RadarTriggerState.IDLE:
+            if (
+                self.radar_decision_msg.double_vulnerability_count_remaining >= 2
+                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                and self.base_hp <= 3000
+            ) or (
+                self.radar_decision_msg.double_vulnerability_count_remaining >= 1
+                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                and self.base_hp <= 2000
+            ):
+                self.get_logger().warning(
+                    "[RefereeRos] Resetting double vulnerability count due to base hp."
+                )
+                self.request_count += 1
+                self.trigger_state = RadarTriggerState.TRIGGERING
 
     def dart_status_cb(self, msg: DartStatus):
         self.referee_connected_flag = True
-        self.referee_disconnect_counter = 0
+        self.last_referee_msg_time = time.time()
 
         self.dart_info.selected_target = msg.selected_target
         self.dart_info.recent_hit_target = msg.recent_hit_target
@@ -397,26 +482,12 @@ class RefereeRosClient(Node):
                     )
                     self.request_count += 1
                     self.trigger_state = RadarTriggerState.TRIGGERING
-        else:
-            # Triggering
-            self.publish_radar_decision_cmd()
-
-            if (
-                self.radar_decision_msg.is_double_vulnerability_active == 1
-                or self.radar_decision_msg.double_vulnerability_count_remaining == 0
-            ):
-                self.trigger_state = RadarTriggerState.IDLE
-                self.get_logger().info(
-                    "[RefereeRos] Double vulnerability triggered/reset."
-                )
-                self.dart_target_4_counter = 0
-                self.dart_target_4_fixed = False
 
         self.last_dart_target = self.dart_target
 
     def radar_mark_progress_cb(self, msg: RadarMarkProgress):
         self.referee_connected_flag = True
-        self.referee_disconnect_counter = 0
+        self.last_referee_msg_time = time.time()
 
         self.radar_mark_progress_msg.e1_hero = msg.mark_progress[0]
         self.radar_mark_progress_msg.e2_engineer = msg.mark_progress[1]
@@ -431,7 +502,7 @@ class RefereeRosClient(Node):
 
     def radar_decision_cb(self, msg: RadarDecision):
         self.referee_connected_flag = True
-        self.referee_disconnect_counter = 0
+        self.last_referee_msg_time = time.time()
         # Update self.radar_info_msg
         self.radar_decision_msg.is_double_vulnerability_active = (
             msg.is_double_vulnerability_active
@@ -446,7 +517,7 @@ class RefereeRosClient(Node):
 
     def sentry_info_cb(self, msg: SentryInfo):
         self.sentry_connected_flag = True
-        self.sentry_disconnect_counter = 0
+        self.last_sentry_msg_time = time.time()
 
         for i, target in enumerate(msg.f_target_pos):
             if (target.x == 0) and (target.y == 0):
@@ -459,18 +530,18 @@ class RefereeRosClient(Node):
     def _pack_multi_target_pos(self, source_msg):
         """Helper to pack target positions from a message object."""
         all_units_coords = [
-            (source_msg.r1_hero_x, source_msg.r1_hero_y),
-            (source_msg.r2_engineer_x, source_msg.r2_engineer_y),
-            (source_msg.r3_infantry_x, source_msg.r3_infantry_y),
-            (source_msg.r4_infantry_x, source_msg.r4_infantry_y),
-            (source_msg.r6_aerial_x, source_msg.r6_aerial_y),
-            (source_msg.r7_sentry_x, source_msg.r7_sentry_y),
             (source_msg.b1_hero_x, source_msg.b1_hero_y),
             (source_msg.b2_engineer_x, source_msg.b2_engineer_y),
             (source_msg.b3_infantry_x, source_msg.b3_infantry_y),
             (source_msg.b4_infantry_x, source_msg.b4_infantry_y),
             (source_msg.b6_aerial_x, source_msg.b6_aerial_y),
             (source_msg.b7_sentry_x, source_msg.b7_sentry_y),
+            (source_msg.r1_hero_x, source_msg.r1_hero_y),
+            (source_msg.r2_engineer_x, source_msg.r2_engineer_y),
+            (source_msg.r3_infantry_x, source_msg.r3_infantry_y),
+            (source_msg.r4_infantry_x, source_msg.r4_infantry_y),
+            (source_msg.r6_aerial_x, source_msg.r6_aerial_y),
+            (source_msg.r7_sentry_x, source_msg.r7_sentry_y),
         ]
 
         multi_target_pos_list = []
@@ -539,13 +610,19 @@ class RefereeRosClient(Node):
 
     # Check connections
     def timer_callback(self):
-        # 0.4s per loop
-        self.sentry_disconnect_counter += 1
-        if self.sentry_disconnect_counter > 3:  # 1.2s timeout
+        # 0.1s per loop
+        now = time.time()
+        if now - self.last_sentry_msg_time > 1.2:  # 1.2s timeout
             self.sentry_connected_flag = False
-            self.sentry_disconnect_counter = 0
+            for target_pos in self.sentry_info_msg.f_target_pos:
+                target_pos.is_valid = False
 
-        self.referee_disconnect_counter += 1
-        if self.referee_disconnect_counter > 3:  # 1.2s timeout
+        if now - self.last_referee_msg_time > 1.2:  # 1.2s timeout
             self.referee_connected_flag = False
-            self.referee_disconnect_counter = 0
+
+        self.timer_cnt += 1
+        if (
+            self.timer_cnt % 3 == 0
+            and self.trigger_state == RadarTriggerState.TRIGGERING
+        ):
+            self._trigger_double_vulnerability()
