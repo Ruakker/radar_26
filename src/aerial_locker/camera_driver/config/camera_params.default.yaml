@@ -1,0 +1,18 @@
+# ExposureTime:        float   [, -]
+# Gain:                float   [, 12]
+
+/camera_driver:
+  ros__parameters:
+    CameraName: "gimbal_camera"
+
+    # Recording parameters
+    Record: false
+    Path: /home/hero/projects/record/
+    MaxFrames: 2500
+    FrameSkipInterval: 5
+    FPS: 20
+
+    # Default params when no mode is specified
+    CameraID: 0
+    ExposureTime: 5000.0
+    Gain: 8.0
