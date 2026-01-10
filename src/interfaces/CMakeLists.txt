@@ -9,6 +9,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(interfaces
   "msg/DartStatus.msg"
@@ -23,7 +24,15 @@ rosidl_generate_interfaces(interfaces
   "msg/SentryInfo.msg"
   "msg/TargetPos.msg"
 
-  DEPENDENCIES std_msgs
+  "msg/Armor.msg"
+  "msg/Armors.msg"
+  "msg/GimbalCmd.msg"
+  "msg/Measurement.msg"
+  "msg/Target.msg"
+
+  DEPENDENCIES
+    std_msgs
+    geometry_msgs
 )
 
 ament_export_dependencies(rosidl_default_runtime)
