@@ -61,7 +61,7 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     detector_ = initDetector();
 
     // Armors Publisher
-    armors_pub_ = this->create_publisher<interfaces::msg::Armors>("armor_detector/armors",
+    armors_pub_ = this->create_publisher<aerial_interfaces::msg::Armors>("armor_detector/armors",
                                                                      rclcpp::SensorDataQoS());
 
     // Transform initialize
@@ -120,7 +120,7 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
         "image_raw", rclcpp::SensorDataQoS(),
         std::bind(&ArmorDetectorNode::imageCallback, this, std::placeholders::_1));
 
-    // target_sub_ = this->create_subscription<interfaces::msg::Target>(
+    // target_sub_ = this->create_subscription<aerial_interfaces::msg::Target>(
     //   "armor_solver/target",
     //   rclcpp::SensorDataQoS(),
     //   std::bind(&ArmorDetectorNode::targetCallback, this,
@@ -314,7 +314,7 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
 }
 
 // void ArmorDetectorNode::targetCallback(const
-// interfaces::msg::Target::SharedPtr target_msg) {
+// aerial_interfaces::msg::Target::SharedPtr target_msg) {
 //   if (target_msg->tracking) {
 //     tracked_target_ = target_msg;
 //   } else {

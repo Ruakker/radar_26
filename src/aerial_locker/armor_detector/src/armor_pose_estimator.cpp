@@ -30,9 +30,9 @@ ArmorPoseEstimator::ArmorPoseEstimator(sensor_msgs::msg::CameraInfo::SharedPtr c
     R_gimbal_camera_ << 0, 0, 1, -1, 0, 0, 0, -1, 0;
 }
 
-std::vector<interfaces::msg::Armor> ArmorPoseEstimator::extractArmorPoses(
+std::vector<aerial_interfaces::msg::Armor> ArmorPoseEstimator::extractArmorPoses(
     const std::vector<Armor> &armors, Eigen::Matrix3d R_imu_camera) {
-    std::vector<interfaces::msg::Armor> armors_msg;
+    std::vector<aerial_interfaces::msg::Armor> armors_msg;
 
     for (const auto &armor : armors) {
         std::vector<cv::Mat> rvecs, tvecs;
@@ -50,7 +50,7 @@ std::vector<interfaces::msg::Armor> ArmorPoseEstimator::extractArmorPoses(
             Eigen::Quaterniond q(R);
 
             // Fill the armor message
-            interfaces::msg::Armor armor_msg;
+            aerial_interfaces::msg::Armor armor_msg;
 
             // Fill basic info
             armor_msg.type = armorTypeToString(armor.type);

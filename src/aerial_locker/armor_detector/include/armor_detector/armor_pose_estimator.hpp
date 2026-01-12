@@ -30,7 +30,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
 // project
-#include "interfaces/msg/armor.hpp"
+#include "aerial_interfaces/msg/armor.hpp"
 #include "utils/math/pnp_solver.hpp"
 #include "armor_detector/types.hpp"
 
@@ -39,7 +39,7 @@ class ArmorPoseEstimator {
    public:
     explicit ArmorPoseEstimator(sensor_msgs::msg::CameraInfo::SharedPtr camera_info);
 
-    std::vector<interfaces::msg::Armor> extractArmorPoses(const std::vector<Armor> &armors,
+    std::vector<aerial_interfaces::msg::Armor> extractArmorPoses(const std::vector<Armor> &armors,
                                                              Eigen::Matrix3d R_imu_camera);
 
    private:

@@ -21,7 +21,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(ament_cmake_auto REQUIRED)
 find_package(OpenCV REQUIRED)
 find_package(TBB REQUIRED COMPONENTS tbb)
-find_package(fmt REQUIRED)
 ament_auto_find_build_dependencies()
 
 ###########
@@ -39,7 +38,6 @@ ${EIGEN3_INCLUDE_DIRS}
 
 target_link_libraries(${PROJECT_NAME}
 ${OpenCV_LIBS}
-fmt::fmt
 tbb
 )
 

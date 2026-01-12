@@ -33,6 +33,7 @@ add_library(${PROJECT_NAME} SHARED
   src/math/trajectory_compensator.cpp
   src/math/manual_compensator.cpp
   src/math/extended_kalman_filter.cpp
+  src/math/kalman_filter.cpp
   src/url_resolver.cpp
   src/heartbeat.cpp
 )

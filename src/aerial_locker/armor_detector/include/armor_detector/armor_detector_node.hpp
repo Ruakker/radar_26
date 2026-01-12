@@ -46,8 +46,8 @@
 #include "armor_detector/armor_detector.hpp"
 #include "armor_detector/armor_pose_estimator.hpp"
 #include "armor_detector/number_classifier.hpp"
-#include "interfaces/msg/armors.hpp"
-#include "interfaces/msg/target.hpp"
+#include "aerial_interfaces/msg/armors.hpp"
+#include "aerial_interfaces/msg/target.hpp"
 
 namespace armor_detector {
 
@@ -85,8 +85,8 @@ class ArmorDetectorNode : public rclcpp::Node {
     std::unique_ptr<ArmorPoseEstimator> armor_pose_estimator_;
 
     // Detected armors publisher
-    interfaces::msg::Armors armors_msg_;
-    rclcpp::Publisher<interfaces::msg::Armors>::SharedPtr armors_pub_;
+    aerial_interfaces::msg::Armors armors_msg_;
+    rclcpp::Publisher<aerial_interfaces::msg::Armors>::SharedPtr armors_pub_;
 
     // Visualization marker publisher
     visualization_msgs::msg::Marker armor_marker_;
@@ -105,8 +105,8 @@ class ArmorDetectorNode : public rclcpp::Node {
     rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr img_sub_control_srv_;
 
     // Target subscription
-    // rclcpp::Subscription<interfaces::msg::Target>::SharedPtr target_sub_;
-    // interfaces::msg::Target::SharedPtr tracked_target_;
+    // rclcpp::Subscription<aerial_interfaces::msg::Target>::SharedPtr target_sub_;
+    // aerial_interfaces::msg::Target::SharedPtr tracked_target_;
     std::deque<Armor> tracked_armors_;
 
     // ReceiveData subscripiton
