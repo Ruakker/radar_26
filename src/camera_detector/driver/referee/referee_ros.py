@@ -9,7 +9,7 @@ from std_msgs.msg import Header
 from builtin_interfaces.msg import Time
 from tracker.CascadeMatchTracker.type import RefereeDivision2dPosition
 
-from interfaces.msg import (
+from radar_interfaces.msg import (
     GameStatus,
     GameRobotHP,
     TargetPos,

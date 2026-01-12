@@ -1,6 +1,6 @@
 std_msgs/Header header
 
-interfaces/TargetPos[12] multi_target_pos
+radar_interfaces/TargetPos[12] multi_target_pos
 
 #  0 : BLUE_HERO_1
 #  1 : BLUE_ENGINEER_2

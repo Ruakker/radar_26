@@ -13,11 +13,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
-find_package(interfaces REQUIRED)
+find_package(radar_interfaces REQUIRED)
 find_package(std_msgs REQUIRED)
 
 add_executable(virtual_referee_comm_node src/virtual_referee_comm_node.cpp)
-ament_target_dependencies(virtual_referee_comm_node rclcpp interfaces std_msgs)
+ament_target_dependencies(virtual_referee_comm_node rclcpp radar_interfaces std_msgs)
 
 install(TARGETS virtual_referee_comm_node
   DESTINATION lib/${PROJECT_NAME})

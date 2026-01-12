@@ -1,6 +1,6 @@
 std_msgs/Header header
 
-interfaces/TargetPos[12] multi_target_pos
+radar_interfaces/TargetPos[12] multi_target_pos
 uint8 dart_warning  # 0 ~ 2
 
 #  0 : BLUE_HERO_1

@@ -1,6 +1,6 @@
 std_msgs/Header header
 
-interfaces/TargetPos[5] f_target_pos
+radar_interfaces/TargetPos[5] f_target_pos
 
 #  0 : FRIENDLY_HERO_1
 #  1 : FRIENDLY_ENGINEER_2

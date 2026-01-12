@@ -5,15 +5,15 @@
 
 #include "rclcpp/rclcpp.hpp"
 
-#include "interfaces/msg/dart_status.hpp"
-#include "interfaces/msg/game_robot_hp.hpp"
-#include "interfaces/msg/game_status.hpp"
-#include "interfaces/msg/radar_decision.hpp"
-#include "interfaces/msg/radar_mark_progress.hpp"
-#include "interfaces/msg/robot_status.hpp"
-#include "interfaces/msg/sentry_info.hpp"
+#include "radar_interfaces/msg/dart_status.hpp"
+#include "radar_interfaces/msg/game_robot_hp.hpp"
+#include "radar_interfaces/msg/game_status.hpp"
+#include "radar_interfaces/msg/radar_decision.hpp"
+#include "radar_interfaces/msg/radar_mark_progress.hpp"
+#include "radar_interfaces/msg/robot_status.hpp"
+#include "radar_interfaces/msg/sentry_info.hpp"
 // TargetPos is not a topic, but used in others
-#include "interfaces/msg/target_pos.hpp"
+#include "radar_interfaces/msg/target_pos.hpp"
 
 using namespace std::chrono_literals;
 
@@ -25,13 +25,13 @@ public:
   {
     // Publishers with SensorDataQoS
     auto qos = rclcpp::SensorDataQoS();
-    dart_status_pub_ = this->create_publisher<interfaces::msg::DartStatus>("referee/dart_status", qos);
-    game_robot_hp_pub_ = this->create_publisher<interfaces::msg::GameRobotHP>("referee/game_robot_hp", qos);
-    game_status_pub_ = this->create_publisher<interfaces::msg::GameStatus>("referee/game_status", qos);
-    radar_decision_pub_ = this->create_publisher<interfaces::msg::RadarDecision>("referee/radar_decision", qos);
-    radar_mark_progress_pub_ = this->create_publisher<interfaces::msg::RadarMarkProgress>("referee/radar_mark_progress", qos);
-    robot_status_pub_ = this->create_publisher<interfaces::msg::RobotStatus>("referee/robot_status", qos);
-    sentry_info_pub_ = this->create_publisher<interfaces::msg::SentryInfo>("referee/sentry_info", qos);
+    dart_status_pub_ = this->create_publisher<radar_interfaces::msg::DartStatus>("referee/dart_status", qos);
+    game_robot_hp_pub_ = this->create_publisher<radar_interfaces::msg::GameRobotHP>("referee/game_robot_hp", qos);
+    game_status_pub_ = this->create_publisher<radar_interfaces::msg::GameStatus>("referee/game_status", qos);
+    radar_decision_pub_ = this->create_publisher<radar_interfaces::msg::RadarDecision>("referee/radar_decision", qos);
+    radar_mark_progress_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkProgress>("referee/radar_mark_progress", qos);
+    robot_status_pub_ = this->create_publisher<radar_interfaces::msg::RobotStatus>("referee/robot_status", qos);
+    sentry_info_pub_ = this->create_publisher<radar_interfaces::msg::SentryInfo>("referee/sentry_info", qos);
 
     // Initialize messages with parameters
     init_messages();
@@ -200,21 +200,21 @@ private:
   rclcpp::TimerBase::SharedPtr robot_status_timer_;
   rclcpp::TimerBase::SharedPtr sentry_info_timer_;
 
-  rclcpp::Publisher<interfaces::msg::DartStatus>::SharedPtr dart_status_pub_;
-  rclcpp::Publisher<interfaces::msg::GameRobotHP>::SharedPtr game_robot_hp_pub_;
-  rclcpp::Publisher<interfaces::msg::GameStatus>::SharedPtr game_status_pub_;
-  rclcpp::Publisher<interfaces::msg::RadarDecision>::SharedPtr radar_decision_pub_;
-  rclcpp::Publisher<interfaces::msg::RadarMarkProgress>::SharedPtr radar_mark_progress_pub_;
-  rclcpp::Publisher<interfaces::msg::RobotStatus>::SharedPtr robot_status_pub_;
-  rclcpp::Publisher<interfaces::msg::SentryInfo>::SharedPtr sentry_info_pub_;
+  rclcpp::Publisher<radar_interfaces::msg::DartStatus>::SharedPtr dart_status_pub_;
+  rclcpp::Publisher<radar_interfaces::msg::GameRobotHP>::SharedPtr game_robot_hp_pub_;
+  rclcpp::Publisher<radar_interfaces::msg::GameStatus>::SharedPtr game_status_pub_;
+  rclcpp::Publisher<radar_interfaces::msg::RadarDecision>::SharedPtr radar_decision_pub_;
+  rclcpp::Publisher<radar_interfaces::msg::RadarMarkProgress>::SharedPtr radar_mark_progress_pub_;
+  rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr robot_status_pub_;
+  rclcpp::Publisher<radar_interfaces::msg::SentryInfo>::SharedPtr sentry_info_pub_;
 
-  interfaces::msg::DartStatus dart_status_msg_;
-  interfaces::msg::GameRobotHP game_robot_hp_msg_;
-  interfaces::msg::GameStatus game_status_msg_;
-  interfaces::msg::RadarDecision radar_decision_msg_;
-  interfaces::msg::RadarMarkProgress radar_mark_progress_msg_;
-  interfaces::msg::RobotStatus robot_status_msg_;
-  interfaces::msg::SentryInfo sentry_info_msg_;
+  radar_interfaces::msg::DartStatus dart_status_msg_;
+  radar_interfaces::msg::GameRobotHP game_robot_hp_msg_;
+  radar_interfaces::msg::GameStatus game_status_msg_;
+  radar_interfaces::msg::RadarDecision radar_decision_msg_;
+  radar_interfaces::msg::RadarMarkProgress radar_mark_progress_msg_;
+  radar_interfaces::msg::RobotStatus robot_status_msg_;
+  radar_interfaces::msg::SentryInfo sentry_info_msg_;
 };
 
 int main(int argc, char * argv[])
