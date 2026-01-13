@@ -53,4 +53,11 @@ endif()
 ## Install ##
 #############
 
+install(
+  DIRECTORY 
+  config
+  launch
+  DESTINATION share/${PROJECT_NAME}
+)
+
 ament_auto_package()

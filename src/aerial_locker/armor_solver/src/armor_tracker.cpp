@@ -39,6 +39,7 @@ Tracker::Tracker(std::weak_ptr<rclcpp::Node> n)
       target_state(Eigen::VectorXd::Zero(6)),
       detect_count_(0),
       lost_count_(0),
+      last_yaw_(0.),
       node_(n) {}
 
 void Tracker::init(const Armors::SharedPtr &armors_msg) noexcept {
@@ -72,7 +73,8 @@ void Tracker::update(const Armors::SharedPtr &armors_msg) noexcept {
         matched = true;
         // Find the closest armor with the same id
         std::vector<Armor> same_id_armors;
-        auto predicted_position = Eigen::Vector3d(ekf_prediction(0), ekf_prediction(2), ekf_prediction(4));
+        auto predicted_position =
+            Eigen::Vector3d(ekf_prediction(0), ekf_prediction(2), ekf_prediction(4));
         double min_position_diff = DBL_MAX;
         Armor diff_tracked_armor;
         for (const auto &armor : armors_msg->armors) {
@@ -87,9 +89,14 @@ void Tracker::update(const Armors::SharedPtr &armors_msg) noexcept {
                 tracked_armor = armor;
             }
         }
-    } else {
-        // No matched armor found
-        RCLCPP_WARN(rclcpp::get_logger("armor_tracker"), "No matched armor found!");
+        auto p = tracked_armor.pose.position;
+        // Update EKF
+        double yaw = last_yaw_ + angles::shortest_angular_distance(last_yaw_, std::atan2(p.y, p.x));
+        last_yaw_ = yaw;
+        double pitch = std::atan2(p.z, std::hypot(p.x, p.y));
+        double distance = std::hypot(p.x, p.y, p.z);
+        measurement = Eigen::Vector3d(yaw, pitch, distance);
+        target_state = ekf->update(measurement);
     }
 
     // Tracking state machine
@@ -99,18 +106,18 @@ void Tracker::update(const Armors::SharedPtr &armors_msg) noexcept {
             if (detect_count_ > tracking_thres) {
                 detect_count_ = 0;
                 tracker_state = TRACKING;
-                RCLCPP_DEBUG(rclcpp::get_logger("armor_tracker"), "Tracker state: TRACKING");
+                RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Tracker state: TRACKING");
             }
         } else {
             detect_count_ = 0;
             tracker_state = LOST;
-            RCLCPP_DEBUG(rclcpp::get_logger("armor_tracker"), "Tracker state: LOST");
+            RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Tracker state: LOST");
         }
     } else if (tracker_state == TRACKING) {
         if (!matched) {
             tracker_state = TEMP_LOST;
             lost_count_++;
-            RCLCPP_DEBUG(rclcpp::get_logger("armor_tracker"), "Tracker state: TEMP_LOST");
+            RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Tracker state: TEMP_LOST");
         }
     } else if (tracker_state == TEMP_LOST) {
         if (!matched) {
@@ -118,12 +125,12 @@ void Tracker::update(const Armors::SharedPtr &armors_msg) noexcept {
             if (lost_count_ > lost_thres) {
                 lost_count_ = 0;
                 tracker_state = LOST;
-                RCLCPP_DEBUG(rclcpp::get_logger("armor_tracker"), "Tracker state: LOST");
+                RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Tracker state: LOST");
             }
         } else {
             tracker_state = TRACKING;
             lost_count_ = 0;
-            RCLCPP_DEBUG(rclcpp::get_logger("armor_tracker"), "Tracker state: TRACKING");
+            RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Tracker state: TRACKING");
         }
     }
 }
@@ -132,6 +139,7 @@ void Tracker::initEKF(const Armor &a) noexcept {
     double xa = a.pose.position.x;
     double ya = a.pose.position.y;
     double za = a.pose.position.z;
+    last_yaw_ = 0;
 
     // Set initial position at 0.2m behind the target
     target_state = Eigen::VectorXd::Zero(X_N);

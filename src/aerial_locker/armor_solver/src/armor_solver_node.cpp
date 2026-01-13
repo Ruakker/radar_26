@@ -20,7 +20,12 @@
 #include "armor_solver/armor_solver_node.hpp"
 
 // std
+#include <angles/angles.h>
+#include <tf2/LinearMath/Matrix3x3.h>
+
+#include <iomanip>
 #include <memory>
+#include <sstream>
 #include <vector>
 // project
 #include "armor_solver/motion_model.hpp"
@@ -53,9 +58,12 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
     auto u_q = [this, s2qx_, s2qy_, s2qz_](const Eigen::VectorXd &x_p) {
         Eigen::Matrix<double, X_N, X_N> q = Eigen::Matrix<double, X_N, X_N>::Zero();
         double t = dt_;
-        double q_x_x = pow(t, 4) / 4 * s2qx_, q_x_vx = pow(t, 3) / 2 * s2qx_, q_vx_vx = pow(t, 2) * s2qx_;
-        double q_y_y = pow(t, 4) / 4 * s2qy_, q_y_vy = pow(t, 3) / 2 * s2qy_, q_vy_vy = pow(t, 2) * s2qy_;
-        double q_z_z = pow(t, 4) / 4 * s2qz_, q_z_vz = pow(t, 3) / 2 * s2qz_, q_vz_vz = pow(t, 2) * s2qz_;
+        double q_x_x = pow(t, 4) / 4 * s2qx_, q_x_vx = pow(t, 3) / 2 * s2qx_,
+               q_vx_vx = pow(t, 2) * s2qx_;
+        double q_y_y = pow(t, 4) / 4 * s2qy_, q_y_vy = pow(t, 3) / 2 * s2qy_,
+               q_vy_vy = pow(t, 2) * s2qy_;
+        double q_z_z = pow(t, 4) / 4 * s2qz_, q_z_vz = pow(t, 3) / 2 * s2qz_,
+               q_vz_vz = pow(t, 2) * s2qz_;
         // clang-format off
         //    x       v_x     y       v_y     z       v_z
         q <<  q_x_x,  q_x_vx, 0,      0,      0,      0,
@@ -118,7 +126,7 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
     // Timer
     pub_timer_ = this->create_wall_timer(std::chrono::milliseconds(4),
                                          std::bind(&ArmorSolverNode::timerCallback, this));
-    armor_target_.header.frame_id = "";
+    armor_target_.header.frame_id = "odom";
 
     if (debug_mode_) {
         initMarkers();
@@ -135,11 +143,15 @@ void ArmorSolverNode::timerCallback() {
 
     if (armor_target_.tracking) {
         try {
-            if (!has_gimbal_to_gun_tf_ and !debug_mode_) {
+            if (!has_gimbal_to_gun_tf_ || debug_mode_) {
                 const auto tf_gimbal_gun =
                     tf2_buffer_->lookupTransform(gimbal_frame_, gun_frame_, tf2::TimePointZero);
                 tf2::fromMsg(tf_gimbal_gun.transform.rotation, q_gimbal_to_gun_);
                 has_gimbal_to_gun_tf_ = true;
+
+                tf2::Matrix3x3 r_gimbal_gun(q_gimbal_to_gun_);
+                double roll = 0.0, pitch = 0.0, yaw = 0.0;
+                r_gimbal_gun.getRPY(roll, pitch, yaw);
             }
 
             control_msg = solver_->solve(armor_target_, this->now(), q_gimbal_to_gun_);
@@ -182,13 +194,13 @@ void ArmorSolverNode::initMarkers() noexcept {
     linear_v_marker_.color.g = 1.0;
     trajectory_marker_.ns = "trajectory";
     trajectory_marker_.type = visualization_msgs::msg::Marker::ARROW;
-    trajectory_marker_.scale.x = 0.01;
-    trajectory_marker_.scale.y = 0.01;
-    trajectory_marker_.scale.z = 0.01;
+    trajectory_marker_.scale.x = 0.001;
+    trajectory_marker_.scale.y = 0.001;
+    trajectory_marker_.scale.z = 0.001;
     trajectory_marker_.color.a = 1.0;
     trajectory_marker_.color.r = 1.0;
-    trajectory_marker_.color.g = 0.75;
-    trajectory_marker_.color.b = 0.79;
+    trajectory_marker_.color.g = 0.0;
+    trajectory_marker_.color.b = 0.0;
 
     marker_pub_ =
         this->create_publisher<visualization_msgs::msg::MarkerArray>("armor_solver/marker", 10);
@@ -201,9 +213,9 @@ void ArmorSolverNode::armorsCallback(const aerial_interfaces::msg::Armors::Share
         solver_ = std::make_unique<Solver>(weak_from_this());
     }
     if (tracker_ == nullptr) {
-        tracker_ =
-            std::make_unique<Tracker>(weak_from_this());
+        tracker_ = std::make_unique<Tracker>(weak_from_this());
         tracker_->tracking_thres = tracking_thres_;
+        tracker_->ekf = ekf_;
     }
 
     // Filter abnormal or unsatisfied armors
@@ -213,7 +225,6 @@ void ArmorSolverNode::armorsCallback(const aerial_interfaces::msg::Armors::Share
     //                        return true; // YAW is abnormal in camera frame
     //                    }),
     //     armors_msg->armors.end());
-
 
     // Tranform armor position from camera frame to world coordinate
     for (auto &armor : armors_msg->armors) {
@@ -281,6 +292,7 @@ void ArmorSolverNode::publishMarkers(const aerial_interfaces::msg::Target &targe
     position_marker_.header = target_msg.header;
     linear_v_marker_.header = target_msg.header;
     trajectory_marker_.header = target_msg.header;
+    trajectory_marker_.header.frame_id = gun_frame_;
 
     visualization_msgs::msg::MarkerArray marker_array;
 
@@ -304,13 +316,13 @@ void ArmorSolverNode::publishMarkers(const aerial_interfaces::msg::Target &targe
         geometry_msgs::msg::Point start, end;
         start.x = start.y = start.z = 0;
 
-        end.x = gimbal_cmd.distance * cos(gimbal_cmd.yaw);
-        end.y = gimbal_cmd.distance * sin(gimbal_cmd.yaw);
-        end.z = gimbal_cmd.distance * sin(gimbal_cmd.pitch);
+        // Trajectory marker: always along gun_link +X (forward), length equals target distance.
+        end.x = gimbal_cmd.distance;
+        end.y = 0.0;
+        end.z = 0.0;
         trajectory_marker_.action = visualization_msgs::msg::Marker::ADD;
         trajectory_marker_.points.clear();
         trajectory_marker_.points = {start, end};
-        trajectory_marker_.header.frame_id = "gun_link";
     } else {
         position_marker_.action = visualization_msgs::msg::Marker::DELETE;
         linear_v_marker_.action = visualization_msgs::msg::Marker::DELETE;

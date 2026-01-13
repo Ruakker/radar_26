@@ -171,8 +171,8 @@ void CameraDriverNode::createCameraThread(void* handle) {
 
         RCLCPP_INFO(this->get_logger(), "Publishing image!");
 
-        image_msg_.header.frame_id =
-            camera_name_ + "_optical_frame";
+        // image_msg_.header.frame_id = camera_name_ + "_optical_frame";
+        image_msg_.header.frame_id = "camera_optical_frame";
         image_msg_.encoding = "rgb8";
 
         camera_thread_alive_.store(true);

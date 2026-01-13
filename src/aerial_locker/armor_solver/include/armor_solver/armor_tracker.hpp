@@ -70,6 +70,7 @@ class Tracker {
 
     int detect_count_;
     int lost_count_;
+    double last_yaw_;
 
     std::weak_ptr<rclcpp::Node> node_;
 };
