@@ -1,0 +1,3 @@
+std_msgs/Header header
+geometry_msgs/Point friendly_position
+geometry_msgs/Point enemy_position

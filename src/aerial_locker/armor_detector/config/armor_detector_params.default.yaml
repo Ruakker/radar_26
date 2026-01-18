@@ -2,6 +2,7 @@
   ros__parameters:
     debug: true
     target_frame: odom
+
     detect_color: ["RED", "BLUE"] # ["RED", "BLUE"]
     binary_thres: 90
 
