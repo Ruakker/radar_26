@@ -15,6 +15,7 @@ def generate_launch_description():
         'xacro ', xacro_file,
         ' xyz_camera:=', launch_params['gimbal2camera']['xyz'],
         ' rpy_camera:=', launch_params['gimbal2camera']['rpy'],
+        ' xyz_gun:=', launch_params['gimbal2gun']['xyz'],
         ' rpy_gun:=', launch_params['gimbal2gun']['rpy'],
     ])
 
