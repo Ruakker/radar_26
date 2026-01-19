@@ -26,6 +26,10 @@ ArmorPoseEstimator::ArmorPoseEstimator(sensor_msgs::msg::CameraInfo::SharedPtr c
     pnp_solver_->setObjectPoints(
         "large", Armor::buildObjectPoints<cv::Point3f>(LARGE_ARMOR_WIDTH, LARGE_ARMOR_HEIGHT));
 
+    // Store image dimensions from camera info
+    image_width_ = camera_info->width;
+    image_height_ = camera_info->height;
+
     R_gimbal_camera_ = Eigen::Matrix3d::Identity();
     R_gimbal_camera_ << 0, 0, 1, -1, 0, 0, 0, -1, 0;
 }
@@ -55,6 +59,10 @@ std::vector<aerial_interfaces::msg::Armor> ArmorPoseEstimator::extractArmorPoses
             // Fill basic info
             armor_msg.type = armorTypeToString(armor.type);
             armor_msg.number = armor.number;
+
+            // Fill x, y (normalized to [0, 1])
+            armor_msg.x = armor.center.x / static_cast<float>(image_width_);
+            armor_msg.y = armor.center.y / static_cast<float>(image_height_);
 
             // Fill pose
             armor_msg.pose.position.x = t(0);

@@ -1,3 +1,5 @@
+#include "serial/serial_ec_node.hpp"
+
 #include <rmw/qos_profiles.h>
 #include <sys/stat.h>
 
@@ -11,7 +13,6 @@
 
 #include "rclcpp/qos.hpp"
 #include "rclcpp/rclcpp.hpp"
-#include "serial/serial_node.hpp"
 #include "tf2/LinearMath/Quaternion.h"
 #include "tf2/time.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
@@ -29,6 +30,7 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
 
     port_name_ = this->declare_parameter<std::string>("port_name", "/dev/ttyUSB0");
     baud_rate_ = this->declare_parameter<int>("baud_rate", 115200);
+    timestamp_offset_ = this->declare_parameter<double>("timestamp_offset", 0.0);
 
     aerial_pos_frame_ = this->declare_parameter<std::string>("aerial_pos_frame", "odom");
     gimbal_frame_ = this->declare_parameter<std::string>("gimbal_frame", "gimbal_link");
@@ -37,13 +39,27 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
     aerial_pos_timeout_s_ = this->declare_parameter<double>("aerial_pos_timeout", 0.2);
     tf_timeout_s_ = this->declare_parameter<double>("tf_timeout", 0.1);
 
-    scan_enabled_ = this->declare_parameter<bool>("scan_enabled", true);
-    scan_yaw_min_deg_ = this->declare_parameter<double>("scan_yaw_min_deg", -60.0);
-    scan_yaw_max_deg_ = this->declare_parameter<double>("scan_yaw_max_deg", 60.0);
-    scan_pitch_min_deg_ = this->declare_parameter<double>("scan_pitch_min_deg", -20.0);
-    scan_pitch_max_deg_ = this->declare_parameter<double>("scan_pitch_max_deg", 20.0);
-    scan_yaw_speed_deg_s_ = this->declare_parameter<double>("scan_yaw_speed_deg_s", 20.0);
-    scan_pitch_speed_deg_s_ = this->declare_parameter<double>("scan_pitch_speed_deg_s", 10.0);
+    yaw_min_deg_ = this->declare_parameter<double>("yaw_min_deg", 0.0);
+    yaw_max_deg_ = this->declare_parameter<double>("yaw_max_deg", 120.0);
+    pitch_min_deg_ = this->declare_parameter<double>("pitch_min_deg", 3.0);
+    pitch_max_deg_ = this->declare_parameter<double>("pitch_max_deg", 59.0);
+
+    scan_yaw_min_deg_ = this->declare_parameter<double>("scan_yaw_min_deg", 0.0);
+    scan_yaw_max_deg_ = this->declare_parameter<double>("scan_yaw_max_deg", 120.0);
+    scan_pitch_min_deg_ = this->declare_parameter<double>("scan_pitch_min_deg", 3.0);
+    scan_pitch_max_deg_ = this->declare_parameter<double>("scan_pitch_max_deg", 59.0);
+    scan_yaw_speed_deg_s_ = this->declare_parameter<double>("scan_yaw_speed_deg_s", 5.0);
+    scan_pitch_speed_deg_s_ = this->declare_parameter<double>("scan_pitch_speed_deg_s", 5.0);
+    if (scan_yaw_min_deg_ > scan_yaw_max_deg_) {
+        RCLCPP_WARN(this->get_logger(),
+                    "scan_yaw_min_deg is greater than scan_yaw_max_deg; swapping values");
+        std::swap(scan_yaw_min_deg_, scan_yaw_max_deg_);
+    }
+    if (scan_pitch_min_deg_ > scan_pitch_max_deg_) {
+        RCLCPP_WARN(this->get_logger(),
+                    "scan_pitch_min_deg is greater than scan_pitch_max_deg; swapping values");
+        std::swap(scan_pitch_min_deg_, scan_pitch_max_deg_);
+    }
 
     last_gimbal_cmd_time_ = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
     last_aerial_pos_time_ = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
@@ -83,8 +99,8 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
 
     tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
 
-    send_timer_ = this->create_wall_timer(2ms, std::bind(&SerialNode::sendLoop, this));
-    receive_timer_ = this->create_wall_timer(2ms, std::bind(&SerialNode::receiveLoop, this));
+    send_timer_ = this->create_wall_timer(1ms, std::bind(&SerialNode::sendLoop, this));
+    receive_timer_ = this->create_wall_timer(1ms, std::bind(&SerialNode::receiveLoop, this));
 
     RCLCPP_INFO(this->get_logger(), "serial_ec_node initialization complete");
 }
@@ -124,8 +140,8 @@ void SerialNode::handleAerialPos(const aerial_interfaces::msg::AerialPos::Shared
 
 void SerialNode::sendLoop() {
     updateControlCommand();
-    RCLCPP_INFO(this->get_logger(), "%f %f", ctrl_info_.ctrl_yaw_angle,
-                ctrl_info_.ctrl_pitch_angle);
+    // RCLCPP_INFO(this->get_logger(), "SEND: %f %f", ctrl_info_.ctrl_yaw_angle,
+    //             ctrl_info_.ctrl_pitch_angle);
     Send_Cmd_Packet(serial_device_, tx_buffer_, sizeof(tx_buffer_), 0);
 }
 
@@ -139,11 +155,28 @@ void SerialNode::updateControlCommand() {
         applyAerialPos();
         return;
     }
-    if (scan_enabled_) {
-        applyScan();
+    applyScan();
+
+    if (ctrl_info_.ctrl_yaw_angle < yaw_min_deg_) {
+        ctrl_info_.ctrl_yaw_angle = static_cast<float>(yaw_min_deg_);
+        RCLCPP_WARN(this->get_logger(), "Yaw angle %f over range! limited to min: %f",
+                    ctrl_info_.ctrl_yaw_angle, yaw_min_deg_);
+    } else if (ctrl_info_.ctrl_yaw_angle > yaw_max_deg_) {
+        ctrl_info_.ctrl_yaw_angle = static_cast<float>(yaw_max_deg_);
+        RCLCPP_WARN(this->get_logger(), "Yaw angle %f over range! limited to max: %f",
+                    ctrl_info_.ctrl_yaw_angle, yaw_max_deg_);
+    }
+
+    if (ctrl_info_.ctrl_pitch_angle < pitch_min_deg_) {
+        ctrl_info_.ctrl_pitch_angle = static_cast<float>(pitch_min_deg_);
+        RCLCPP_WARN(this->get_logger(), "Pitch angle %f over range! limited to min: %f",
+                    ctrl_info_.ctrl_pitch_angle, pitch_min_deg_);
+    } else if (ctrl_info_.ctrl_pitch_angle > pitch_max_deg_) {
+        ctrl_info_.ctrl_pitch_angle = static_cast<float>(pitch_max_deg_);
+        RCLCPP_WARN(this->get_logger(), "Pitch angle %f over range! limited to max: %f",
+                    ctrl_info_.ctrl_pitch_angle, pitch_max_deg_);
     }
 }
-
 bool SerialNode::isGimbalCmdValid(const rclcpp::Time& now) const {
     if (!has_gimbal_cmd_) {
         return false;
@@ -165,8 +198,8 @@ bool SerialNode::isAerialPosValid(const rclcpp::Time& now) const {
 }
 
 void SerialNode::applyGimbalCmd() {
-    ctrl_info_.ctrl_yaw_angle = static_cast<float>(gimbal_cmd_yaw_deg_);
-    ctrl_info_.ctrl_pitch_angle = static_cast<float>(gimbal_cmd_pitch_deg_);
+    ctrl_info_.ctrl_yaw_angle = -static_cast<float>(gimbal_cmd_yaw_deg_);
+    ctrl_info_.ctrl_pitch_angle = static_cast<float>(gimbal_cmd_pitch_deg_) - 4.45f;
 }
 
 void SerialNode::applyAerialPos() {
@@ -220,13 +253,16 @@ void SerialNode::receiveLoop() {
     auto parsed = Receive_Handle(const_cast<unsigned char*>(data.data()),
                                  static_cast<unsigned short>(data.size()));
     if (parsed > 0) {
+        // RCLCPP_INFO(this->get_logger(), "RECV: %f %f", feedback_info_.feedback_yaw_angle,
+        //             feedback_info_.feedback_pitch_angle);
         aerial_interfaces::msg::GimbalFb fb_msg;
-        fb_msg.header.stamp = this->now();
+        fb_msg.header.stamp = this->now() + rclcpp::Duration::from_seconds(timestamp_offset_);
         fb_msg.header.frame_id = "gimbal_link";
-        fb_msg.yaw = feedback_info_.feedback_yaw_angle;
-        fb_msg.pitch = feedback_info_.feedback_pitch_angle;
+        publishTf(-feedback_info_.feedback_yaw_angle, -feedback_info_.feedback_pitch_angle,
+                  fb_msg.header.stamp);
+        fb_msg.yaw = -feedback_info_.feedback_yaw_angle * M_PI / 180.0;
+        fb_msg.pitch = feedback_info_.feedback_pitch_angle * M_PI / 180.0;
         gimbal_fb_pub_->publish(fb_msg);
-        publishTf(fb_msg.yaw, fb_msg.pitch, fb_msg.header.stamp);
     }
 
     boost_asio_.Consume(data.size());

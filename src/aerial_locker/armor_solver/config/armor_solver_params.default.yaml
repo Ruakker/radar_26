@@ -4,9 +4,7 @@
     target_frame: odom
 
     ekf:
-      sigma2_q_x: 0.1
-      sigma2_q_y: 0.1
-      sigma2_q_d: 0.05
+      sigma2_q_xyz: 0.1
 
       r_y: 1e-6
       r_p: 1e-6

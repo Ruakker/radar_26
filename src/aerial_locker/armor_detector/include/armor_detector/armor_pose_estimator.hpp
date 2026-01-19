@@ -54,6 +54,10 @@ class ArmorPoseEstimator {
     Eigen::Matrix3d R_gimbal_camera_;
 
     std::unique_ptr<utils::PnPSolver> pnp_solver_;
+
+    // Image dimensions
+    uint32_t image_width_;
+    uint32_t image_height_;
 };
 }  // namespace armor_detector
 #endif  // ARMOR_POSE_ESTIMATOR_HPP_

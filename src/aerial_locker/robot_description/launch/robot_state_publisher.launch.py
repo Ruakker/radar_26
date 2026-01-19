@@ -22,7 +22,7 @@ def generate_launch_description():
         package='robot_state_publisher',
         executable='robot_state_publisher',
         parameters=[{'robot_description': robot_description,
-                     'publish_frequency': 200.0}]
+                     'publish_frequency': 1000.0}]
     )
 
     return LaunchDescription([node])

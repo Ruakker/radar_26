@@ -52,6 +52,7 @@ private:
 
     std::string port_name_;
     int baud_rate_{115200};
+    double timestamp_offset_;
 
     std::string aerial_pos_frame_;
     std::string gimbal_frame_;
@@ -71,11 +72,15 @@ private:
     geometry_msgs::msg::PointStamped aerial_pos_gimbal_;
     rclcpp::Time last_aerial_pos_time_;
 
-    bool scan_enabled_{true};
-    double scan_yaw_min_deg_{-60.0};
-    double scan_yaw_max_deg_{60.0};
-    double scan_pitch_min_deg_{-20.0};
-    double scan_pitch_max_deg_{20.0};
+    double yaw_min_deg_{0.0};
+    double yaw_max_deg_{120.0};
+    double pitch_min_deg_{5.0};
+    double pitch_max_deg_{50.0};
+
+    double scan_yaw_min_deg_{0.0};
+    double scan_yaw_max_deg_{120.0};
+    double scan_pitch_min_deg_{5.0};
+    double scan_pitch_max_deg_{50.0};
     double scan_yaw_speed_deg_s_{20.0};
     double scan_pitch_speed_deg_s_{10.0};
 

@@ -22,7 +22,7 @@ def generate_launch_description():
     # 创建串口节点
     serial_node = Node(
         package=package_name,
-        executable='serial_node',
+        executable='serial_ec_node',
         name='serial_ec',
         output='screen',
         namespace='',  

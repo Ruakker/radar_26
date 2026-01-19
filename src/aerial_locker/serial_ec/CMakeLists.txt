@@ -45,26 +45,26 @@ target_include_directories(drv_cmd_com PRIVATE
 target_link_libraries(drv_cmd_com drv_CRC)
 
 # 创建可执行文件
-add_executable(serial_node 
-  src/serial.cpp 
+add_executable(serial_ec_node 
+  src/serial_ec_node.cpp 
   src/boost_asio.cpp
 )
 
 # 为C++可执行文件设置包含目录
-target_include_directories(serial_node PRIVATE
+target_include_directories(serial_ec_node PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${Boost_INCLUDE_DIRS}
 )
 
 # 链接依赖
-target_link_libraries(serial_node 
+target_link_libraries(serial_ec_node 
   drv_cmd_com 
   drv_CRC
   ${Boost_LIBRARIES}
 )
 
 # 使用ament_target_dependencies（现代方式）
-ament_target_dependencies(serial_node 
+ament_target_dependencies(serial_ec_node 
   rclcpp 
   geometry_msgs
   aerial_interfaces
@@ -84,7 +84,7 @@ if(BUILD_TESTING)
 endif()
 
 install(TARGETS
-  serial_node
+  serial_ec_node
   drv_CRC
   drv_cmd_com
   DESTINATION lib/${PROJECT_NAME}
