@@ -20,3 +20,9 @@
     scan_pitch_max_deg: 40.0
     scan_yaw_speed_deg_s: 3.0
     scan_pitch_speed_deg_s: 25.0
+
+    manual_control_enable: false
+    manual_yaw_init_deg: 60.0
+    manual_pitch_init_deg: 30.0
+    manual_yaw_step_deg: 3.0
+    manual_pitch_step_deg: 3.0

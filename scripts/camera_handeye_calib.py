@@ -28,10 +28,10 @@ from PyQt5.QtGui import QImage, QPixmap, QColor, QFont, QIcon
 CONFIG = {
     "camera_topic": "/image_raw",       # 相机图像话题
     "camera_info_topic": "/camera_info", # 相机内参话题
-    "base_frame": "odom",                      # 基座 Frame (如 odom, map)
-    "eef_frame": "gimbal_link",                # 末端 Frame (云台)
-    "board_size": (9, 6),                     # 内部角点数 (列, 行)
-    "square_size": 0.0296,                      # 棋盘格方块边长 (单位: 米)
+    "base_frame": "odom",               # 基座 Frame
+    "eef_frame": "gimbal_link",         # 末端 Frame (云台)
+    "board_size": (9, 6),              # 内部角点数 (列, 行)
+    "square_size": 0.0292,              # 棋盘格方块边长 (单位: 米)
 }
 # ============================================
 
@@ -115,11 +115,11 @@ class CalibrationNode(Node):
         
         self.camera_matrix = None
         self.dist_coeffs = None
-        self.current_rvec = None
-        self.current_tvec = None
         
-        # 样本列表，每个元素是一个字典
-        # { 'id': int, 'R_g2b': mat, 't_g2b': vec, 'R_t2c': mat, 't_t2c': vec, 'valid': bool, 'err_R': float, 'err_t': float }
+        # 缓存最新的一帧原始图像
+        self.latest_image = None
+        
+        # 样本列表
         self.samples = [] 
         self.sample_id_counter = 1
         
@@ -144,52 +144,66 @@ class CalibrationNode(Node):
             self.signaler.log_signal.emit(f"[Camera] 内参已获取 ({msg.width}x{msg.height})")
 
     def image_callback(self, msg):
+        """
+        回调函数只负责接收图像并更新缓存，不再做耗时的 CV 检测。
+        平时 UI 显示的是流畅的原始图像。
+        """
         try:
             cv_image = self.bridge.imgmsg_to_cv2(msg, "bgr8")
-            self.process_frame(cv_image)
+            self.latest_image = cv_image
+            # 直接发送原始图像用于显示
+            self.signaler.new_image_signal.emit(cv_image)
         except CvBridgeError:
             pass
 
-    def process_frame(self, image):
-        # 核心算法处理原始图像
+    def capture_sample(self):
+        """
+        点击【采集样本】时触发：
+        1. 拿取当前最新的一帧图像
+        2. 进行棋盘格检测
+        3. 如果成功 -> 记录 TF，保存样本，并在 UI 上绘制一次带角点的图
+        """
+        if self.latest_image is None:
+            return False, "未接收到图像数据"
         if self.camera_matrix is None:
-            # 即使没内参，也发送图像用于显示
-            self.signaler.new_image_signal.emit(image)
-            return
+            return False, "等待相机内参..."
 
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        # 拷贝一份图像进行处理，避免影响原始缓存
+        image_to_process = self.latest_image.copy()
+        
+        gray = cv2.cvtColor(image_to_process, cv2.COLOR_BGR2GRAY)
         ret, corners = cv2.findChessboardCorners(gray, CONFIG["board_size"], None)
 
-        self.current_rvec = None
-        self.current_tvec = None
+        if not ret:
+            return False, "未检测到棋盘格"
 
-        if ret:
-            corners2 = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), 
-                                      (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001))
-            _, rvec, tvec = cv2.solvePnP(self.objp, corners2, self.camera_matrix, self.dist_coeffs)
-            self.current_rvec = rvec
-            self.current_tvec = tvec
-            
-            # 在原始图像上绘制（用于显示）
-            cv2.drawChessboardCorners(image, CONFIG["board_size"], corners2, ret)
-            cv2.drawFrameAxes(image, self.camera_matrix, self.dist_coeffs, rvec, tvec, CONFIG["square_size"]*3)
-
-        self.signaler.new_image_signal.emit(image)
-
-    def capture_sample(self):
-        if self.camera_matrix is None: return False, "无相机内参"
-        if self.current_rvec is None: return False, "未检测到标定板"
-
-        # 1. Target -> Camera (Eye)
-        R_t2c, _ = cv2.Rodrigues(self.current_rvec)
-        t_t2c = self.current_tvec
-
-        # 2. Base -> Gimbal (Hand)
+        # 亚像素角点优化
+        corners2 = cv2.cornerSubPix(gray, corners, (11, 11), (-1, -1), 
+                                  (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.001))
+        
+        # PnP 求解
+        _, rvec, tvec = cv2.solvePnP(self.objp, corners2, self.camera_matrix, self.dist_coeffs)
+        
+        # --- 1. 获取 TF (Hand/Gimbal) ---
         try:
+            # 获取最近的 TF 变换
             trans = self.tf_buffer.lookup_transform(CONFIG["base_frame"], CONFIG["eef_frame"], rclpy.time.Time())
         except TransformException as e:
             return False, f"TF 异常: {e}"
 
+        # --- 2. 绘制检测结果并更新 UI ---
+        # 这一步是为了让用户确认刚才那一下确实检测到了，并看到坐标轴
+        cv2.drawChessboardCorners(image_to_process, CONFIG["board_size"], corners2, ret)
+        cv2.drawFrameAxes(image_to_process, self.camera_matrix, self.dist_coeffs, rvec, tvec, CONFIG["square_size"]*3)
+        # 强制发送这张处理过的图给 UI (注：下一帧原始图像到来时会被覆盖，形成“闪现”确认效果)
+        self.signaler.new_image_signal.emit(image_to_process)
+
+        # --- 3. 保存数据 ---
+        # Target -> Camera
+        R_t2c, _ = cv2.Rodrigues(rvec)
+        t_t2c = tvec
+
+        # Base -> Gimbal
         t_g2b = np.array([trans.transform.translation.x, trans.transform.translation.y, trans.transform.translation.z]).reshape(3, 1)
         quat = [trans.transform.rotation.w, trans.transform.rotation.x, trans.transform.rotation.y, trans.transform.rotation.z]
         R_g2b = t3d.quaternions.quat2mat(quat)
@@ -198,9 +212,10 @@ class CalibrationNode(Node):
             'id': self.sample_id_counter,
             'R_g2b': R_g2b, 't_g2b': t_g2b,
             'R_t2c': R_t2c, 't_t2c': t_t2c,
-            'valid': True, 'err_trans': 0.0, 'err_rot': 0.0
+            'valid': True, 'err_trans': 0.0
         })
         self.sample_id_counter += 1
+
         return True, "样本采集成功"
 
     def calculate(self):
@@ -220,10 +235,7 @@ class CalibrationNode(Node):
                 method=cv2.CALIB_HAND_EYE_TSAI
             )
             
-            # 2. 计算误差 (Consistency Error - 简化版平移误差)
-            # T_base_board = T_base_hand * T_hand_cam * T_cam_target
-            # 理论上所有样本计算出的 T_base_board 应该是同一个位置
-            
+            # 2. 计算误差 (Consistency Error)
             T_hc = np.eye(4)
             T_hc[:3, :3] = R_cam2gripper
             T_hc[:3, 3] = t_cam2gripper.flatten()
@@ -239,6 +251,7 @@ class CalibrationNode(Node):
                 T_ct[:3, :3] = s['R_t2c']
                 T_ct[:3, 3] = s['t_t2c'].flatten()
                 
+                # Base -> Board = Base -> Hand -> Camera -> Board
                 T_bt = T_bg @ T_hc @ T_ct
                 computed_board_positions.append(T_bt[:3, 3])
                 
@@ -285,7 +298,7 @@ class HandEyeGUI(QMainWindow):
         self.node.signaler.result_signal.connect(self.show_result)
 
     def init_ui(self):
-        self.setWindowTitle("ROS 2 云台手眼标定工具 Pro")
+        self.setWindowTitle("ROS 2 云台手眼标定工具 Pro (单帧触发版)")
         self.resize(1280, 800)
         self.setStyleSheet(STYLESHEET)
 
@@ -304,7 +317,7 @@ class HandEyeGUI(QMainWindow):
         self.img_label.setMinimumSize(640, 480)
         self.img_label.setSizePolicy(self.img_label.sizePolicy().Expanding, self.img_label.sizePolicy().Expanding)
         
-        self.status_label = QLabel("Ready")
+        self.status_label = QLabel("正在显示实时画面 (点击采集时进行检测)")
         self.status_label.setStyleSheet("color: #aaa; padding: 5px;")
         
         left_layout.addWidget(self.img_label)
@@ -320,7 +333,7 @@ class HandEyeGUI(QMainWindow):
         ctrl_layout = QVBoxLayout(grp_ctrl)
         
         btn_layout = QHBoxLayout()
-        self.btn_capture = QPushButton("📸 采集样本")
+        self.btn_capture = QPushButton("📸 采集样本 (Space)")
         self.btn_capture.setShortcut("Space")
         self.btn_capture.clicked.connect(self.on_capture)
         
@@ -360,7 +373,7 @@ class HandEyeGUI(QMainWindow):
         right_layout.addWidget(grp_ctrl)
         right_layout.addWidget(grp_data)
         right_layout.addWidget(grp_log)
-        right_layout.setStretch(1, 2) # 让表格占更多空间
+        right_layout.setStretch(1, 2)
 
         # 分割
         splitter = QSplitter(Qt.Horizontal)
@@ -374,26 +387,15 @@ class HandEyeGUI(QMainWindow):
 
     @pyqtSlot(np.ndarray)
     def update_image(self, cv_img):
-        # 1. 后台已完成角点绘制 (在 cv_img 上)
-        # 2. 转换为 QImage (RGB)
         rgb = cv2.cvtColor(cv_img, cv2.COLOR_BGR2RGB)
         h, w, ch = rgb.shape
         qt_img = QImage(rgb.data, w, h, ch * w, QImage.Format_RGB888)
-        
-        # 3. 转换为 Pixmap
         pixmap = QPixmap.fromImage(qt_img)
         
-        # 4. **关键优化**：根据 Label 的当前尺寸进行缩放，而不是显示原图
-        # Qt.KeepAspectRatio 保证不拉伸变形
-        # Qt.SmoothTransformation 保证缩放后的画质平滑
         scaled_pixmap = pixmap.scaled(self.img_label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
         self.img_label.setPixmap(scaled_pixmap)
         
-        # 状态栏指示
-        if self.node.current_rvec is not None:
-            self.status_label.setText(f"<span style='color:#4CAF50'>● 标定板已检测 ({w}x{h})</span>")
-        else:
-            self.status_label.setText(f"<span style='color:#f44336'>● 未检测到标定板</span>")
+        # 移除之前的连续状态监测代码，因为现在只在采集时监测
 
     @pyqtSlot(str)
     def log(self, text):
@@ -403,12 +405,16 @@ class HandEyeGUI(QMainWindow):
         sb.setValue(sb.maximum())
 
     def on_capture(self):
+        # 触发核心检测逻辑
         success, msg = self.node.capture_sample()
+        
         if success:
             self.log(f"✅ {msg}")
             self.refresh_table()
+            self.status_label.setText(f"<span style='color:#4CAF50'>● 最近一次检测成功 (ID: {self.node.samples[-1]['id']})</span>")
         else:
             self.log(f"❌ {msg}")
+            self.status_label.setText(f"<span style='color:#f44336'>● 检测失败: {msg}</span>")
 
     def refresh_table(self):
         self.table.setRowCount(0)
@@ -442,7 +448,7 @@ class HandEyeGUI(QMainWindow):
             chk = QCheckBox()
             chk.setChecked(s['valid'])
             chk.stateChanged.connect(lambda state, r=row: self.toggle_sample_valid(r, state))
-            # 居中显示 Checkbox
+            
             cell_widget = QWidget()
             layout = QHBoxLayout(cell_widget)
             layout.addWidget(chk)
@@ -450,24 +456,22 @@ class HandEyeGUI(QMainWindow):
             layout.setContentsMargins(0,0,0,0)
             self.table.setCellWidget(row, 4, cell_widget)
 
-            # 如果无效，整行变灰
             if not s['valid']:
                 for c in range(4):
                     self.table.item(row, c).setForeground(QColor("#666666"))
 
     def toggle_sample_valid(self, row, state):
         self.node.samples[row]['valid'] = (state == Qt.Checked)
-        self.refresh_table() # 刷新颜色
+        self.refresh_table()
 
     def on_delete_selected(self):
-        # 获取选中的行
         selected_rows = sorted(list(set(index.row() for index in self.table.selectedIndexes())), reverse=True)
         
         if not selected_rows:
-            QMessageBox.information(self, "提示", "请先在表格中点击选择要删除的行，\n或者取消勾选右侧复选框来临时禁用样本。")
+            QMessageBox.information(self, "提示", "请先在表格中点击选择要删除的行。")
             return
 
-        reply = QMessageBox.question(self, '确认', f"确定要永久删除这 {len(selected_rows)} 个样本吗？", 
+        reply = QMessageBox.question(self, '确认', f"确定要删除这 {len(selected_rows)} 个样本吗？", 
                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         
         if reply == QMessageBox.Yes:
@@ -478,11 +482,11 @@ class HandEyeGUI(QMainWindow):
 
     def on_calibrate(self):
         self.log("正在计算...")
-        QApplication.processEvents() # 刷新界面防止卡顿感
+        QApplication.processEvents()
         
         success, res = self.node.calculate()
         if success:
-            self.refresh_table() # 刷新误差列
+            self.refresh_table()
             self.node.signaler.result_signal.emit(res)
         else:
             QMessageBox.warning(self, "计算失败", str(res))
@@ -492,11 +496,11 @@ class HandEyeGUI(QMainWindow):
         R = res['R']
         t = res['t']
         
-        # 1. 移除光心变换 (-90, 0, -90)
+        # 光心变换修正 (根据实际相机坐标系调整，通常相机Z轴向前，OpenCV是这样，ROS有些不一样，这里假设OpenCV标准)
+        # 如果标定结果旋转看起来很怪（比如差了90度），请检查这里的修正
         ai, aj, ak = math.radians(-90), 0, math.radians(-90)
         R_correction = t3d.euler.euler2mat(ai, aj, ak, axes='sxyz')
         
-        # R_mechanical = R_calib * R_corr.inv
         R_mechanical = np.dot(R, np.linalg.inv(R_correction))
         
         roll_m, pitch_m, yaw_m = t3d.euler.mat2euler(R_mechanical, axes='sxyz')
@@ -504,17 +508,16 @@ class HandEyeGUI(QMainWindow):
         msg = "=== 标定成功 ===\n\n"
         msg += f"使用样本数: {res['count']}\n"
         msg += f"平移 (x,y,z): {t[0][0]:.5f}, {t[1][0]:.5f}, {t[2][0]:.5f}\n"
-        msg += "已在表格中更新闭环重投影误差。\n"
-        msg += "如果误差(mm)过大，请取消勾选对应行并重新计算。\n\n"
+        msg += "已更新表格中的闭环误差。\n\n"
         
         msg += "=== 机械安装偏差 (去除光心变换后) ===\n"
-        msg += f"Roll  (滚转): {math.degrees(roll_m):.3f}°\n"
-        msg += f"Pitch (俯仰): {math.degrees(pitch_m):.3f}°\n"
-        msg += f"Yaw   (偏航): {math.degrees(yaw_m):.3f}°\n"
+        msg += f"Roll : {math.degrees(roll_m):.3f}°\n"
+        msg += f"Pitch: {math.degrees(pitch_m):.3f}°\n"
+        msg += f"Yaw  : {math.degrees(yaw_m):.3f}°\n"
         
-        msg += "\n=== 建议参数配置 (YAML) ===\n"
+        msg += "\n=== YAML 建议值 ===\n"
         msg += f"xyz : [{t[0][0]:.4f}, {t[1][0]:.4f}, {t[2][0]:.4f}]\n"
-        msg += f"rpy : [{roll_m:.4f}, {pitch_m:.4f}, {yaw_m:.4f}]" # 注意顺序 Yaw Pitch Roll 还是 Roll Pitch Yaw 取决于你的 yaml 解析器，ROS常用 rpy 对应 xyz 轴
+        msg += f"rpy : [{roll_m:.4f}, {pitch_m:.4f}, {yaw_m:.4f}]"
         
         self.log(msg)
         QMessageBox.information(self, "结果", msg)
@@ -522,7 +525,7 @@ class HandEyeGUI(QMainWindow):
 def main():
     rclpy.init()
     app = QApplication(sys.argv)
-    app.setFont(QFont("Segoe UI", 9)) # 设置全局字体
+    app.setFont(QFont("Segoe UI", 9))
     
     signaler = Signaler()
     node = CalibrationNode(signaler)

@@ -37,8 +37,8 @@
 #include "utils/common.hpp"
 
 namespace armor_detector {
-Detector::Detector(const int &bin_thres, const std::vector<utils::EnemyColor> &color, const LightParams &l,
-                   const ArmorParams &a)
+Detector::Detector(const int &bin_thres, const std::vector<utils::EnemyColor> &color,
+                   const LightParams &l, const ArmorParams &a)
     : binary_thres(bin_thres), detect_color(color), light_params(l), armor_params(a) {}
 
 std::vector<Armor> Detector::detect(const cv::Mat &input) noexcept {
@@ -49,27 +49,15 @@ std::vector<Armor> Detector::detect(const cv::Mat &input) noexcept {
     // 3. Match lights to armors
     armors_ = matchLights(lights_);
 
-    if (!armors_.empty() && classifier != nullptr) {
+    if (!armors_.empty() && corner_corrector != nullptr) {
         // Parallel processing
-        std::for_each(std::execution::par, armors_.begin(), armors_.end(),
-                      [this, &input](Armor &armor) {
-                          // 4. Extract the number image
-                          armor.number_img = classifier->extractNumber(input, armor);
-                          // 5. Do classification
-                          classifier->classify(input, armor);
-                          // 6. Correct the corners of the armor
-                          if (corner_corrector != nullptr) {
-                              corner_corrector->correctCorners(armor, gray_img_);
-                          }
-                      });
-
-        // 7. Erase the armors with ignore classes
-        classifier->eraseIgnoreClasses(armors_);
+        std::for_each(std::execution::par, armors_.begin(), armors_.end(), [this](Armor &armor) {
+            // 4. Correct the corners of the armor
+            corner_corrector->correctCorners(armor, gray_img_);
+        });
     }
-
     return armors_;
 }
-
 cv::Mat Detector::preprocessImage(const cv::Mat &rgb_img) noexcept {
     cv::cvtColor(rgb_img, gray_img_, cv::COLOR_RGB2GRAY);
 
@@ -107,7 +95,7 @@ std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
         }
     }
     std::sort(lights.begin(), lights.end(),
-              [](const Light &l1, const Light &l2) { return l1.center.x < l2.center.x; });
+              [](const Light &l1, const Light &l2) { return l1.center.y < l2.center.y; });
     return lights;
 }
 
@@ -130,22 +118,19 @@ std::vector<Armor> Detector::matchLights(const std::vector<Light> &lights) noexc
         if (std::find(detect_color.begin(), detect_color.end(), light_1->color) ==
             detect_color.end())
             continue;
-        double max_iter_width = light_1->length * armor_params.max_large_center_distance;
+        double max_iter_width = light_1->length * armor_params.max_center_distance;
 
         for (auto light_2 = light_1 + 1; light_2 != lights.end(); light_2++) {
+            if (light_2->center.y - light_1->center.y > max_iter_width) break;
             if (std::find(detect_color.begin(), detect_color.end(), light_2->color) ==
                 detect_color.end())
                 continue;
             if (containLight(light_1 - lights.begin(), light_2 - lights.begin(), lights)) {
                 continue;
             }
-            if (light_2->center.x - light_1->center.x > max_iter_width) break;
 
-            auto type = isArmor(*light_1, *light_2);
-            if (type != ArmorType::INVALID) {
-                auto armor = Armor(*light_1, *light_2);
-                armor.type = type;
-                armors.emplace_back(armor);
+            if (isArmor(*light_1, *light_2)) {
+                armors.emplace_back(*light_1, *light_2);
             }
         }
     }
@@ -157,7 +142,7 @@ std::vector<Armor> Detector::matchLights(const std::vector<Light> &lights) noexc
 bool Detector::containLight(const int i, const int j, const std::vector<Light> &lights) noexcept {
     const Light &light_1 = lights.at(i), light_2 = lights.at(j);
     auto points =
-        std::vector<cv::Point2f>{light_1.top, light_1.bottom, light_2.top, light_2.bottom};
+        std::vector<cv::Point2f>{light_1.left, light_1.right, light_2.left, light_2.right};
     auto bounding_rect = cv::boundingRect(points);
     double avg_length = (light_1.length + light_2.length) / 2.0;
     double avg_width = (light_1.width + light_2.width) / 2.0;
@@ -174,7 +159,7 @@ bool Detector::containLight(const int i, const int j, const std::vector<Light> &
             continue;
         }
 
-        if (bounding_rect.contains(test_light.top) || bounding_rect.contains(test_light.bottom) ||
+        if (bounding_rect.contains(test_light.left) || bounding_rect.contains(test_light.right) ||
             bounding_rect.contains(test_light.center)) {
             return true;
         }
@@ -182,7 +167,7 @@ bool Detector::containLight(const int i, const int j, const std::vector<Light> &
     return false;
 }
 
-ArmorType Detector::isArmor(const Light &light_1, const Light &light_2) noexcept {
+bool Detector::isArmor(const Light &light_1, const Light &light_2) noexcept {
     // Ratio of the length of 2 lights (short side / long side)
     float light_length_ratio = light_1.length < light_2.length ? light_1.length / light_2.length
                                                                : light_2.length / light_1.length;
@@ -191,55 +176,25 @@ ArmorType Detector::isArmor(const Light &light_1, const Light &light_2) noexcept
     // Distance between the center of 2 lights (unit : light length)
     float avg_light_length = (light_1.length + light_2.length) / 2;
     float center_distance = cv::norm(light_1.center - light_2.center) / avg_light_length;
-    bool center_distance_ok = (armor_params.min_small_center_distance <= center_distance &&
-                               center_distance < armor_params.max_small_center_distance) ||
-                              (armor_params.min_large_center_distance <= center_distance &&
-                               center_distance < armor_params.max_large_center_distance);
+    bool center_distance_ok = (armor_params.min_center_distance <= center_distance &&
+                               center_distance < armor_params.max_center_distance);
 
-    // Angle of light center connection
+    // Angle of light center connection and vertical line
     cv::Point2f diff = light_1.center - light_2.center;
-    float angle = std::abs(std::atan(diff.y / diff.x)) / CV_PI * 180;
+    float angle = std::abs(std::atan(diff.x / diff.y)) / CV_PI * 180;
     bool angle_ok = angle < armor_params.max_angle;
 
-    bool is_armor = light_ratio_ok && center_distance_ok && angle_ok;
-
-    // Judge armor type
-    ArmorType type;
-    if (is_armor) {
-        type = center_distance > armor_params.min_large_center_distance ? ArmorType::LARGE
-                                                                        : ArmorType::SMALL;
-    } else {
-        type = ArmorType::INVALID;
-    }
-
-    return type;
-}
-
-cv::Mat Detector::getAllNumbersImage() const noexcept {
-    if (armors_.empty()) {
-        return cv::Mat(cv::Size(20, 28), CV_8UC1);
-    } else {
-        std::vector<cv::Mat> number_imgs;
-        number_imgs.reserve(armors_.size());
-        for (auto &armor : armors_) {
-            number_imgs.emplace_back(armor.number_img);
-        }
-        cv::Mat all_num_img;
-        cv::vconcat(number_imgs, all_num_img);
-        return all_num_img;
-    }
+    return light_ratio_ok && center_distance_ok && angle_ok;
 }
 
 void Detector::drawResults(cv::Mat &img) const noexcept {
     // Draw Lights
 
-    // for (const auto &light : lights_) {
-    //   auto line_color =
-    //     light.color == EnemyColor::RED ? cv::Scalar(0, 255, 255) :
-    //     cv::Scalar(255, 255, 0);
-    //   // cv::ellipse(img, light, line_color, 2);
-    //   cv::line(img, light.top, light.bottom, line_color, 1);
-    // }
+    for (const auto &light : lights_) {
+        auto line_color = light.color == utils::EnemyColor::RED ? cv::Scalar(0, 255, 255)
+                                                                : cv::Scalar(255, 255, 0);
+        cv::line(img, light.left, light.right, line_color, 1);
+    }
 
     // Draw armors
     for (const auto &armor : armors_) {
@@ -247,21 +202,14 @@ void Detector::drawResults(cv::Mat &img) const noexcept {
         // cv::Scalar(0, 255, 0), 1); cv::line(img, armor.left_light.bottom,
         // armor.right_light.top, cv::Scalar(0, 255, 0), 1);
 
-        cv::line(img, armor.left_light.top, armor.left_light.bottom, cv::Scalar(0, 255, 0), 1,
+        cv::line(img, armor.top_light.left, armor.top_light.right, cv::Scalar(0, 255, 0), 1,
                  cv::LINE_AA);
-        cv::line(img, armor.right_light.bottom, armor.right_light.top, cv::Scalar(0, 255, 0), 1,
+        cv::line(img, armor.bottom_light.left, armor.bottom_light.right, cv::Scalar(0, 255, 0), 1,
                  cv::LINE_AA);
-        cv::line(img, armor.left_light.top, armor.right_light.top, cv::Scalar(0, 255, 0), 1,
+        cv::line(img, armor.top_light.left, armor.bottom_light.left, cv::Scalar(0, 255, 0), 1,
                  cv::LINE_AA);
-        cv::line(img, armor.right_light.bottom, armor.left_light.bottom, cv::Scalar(0, 255, 0), 1,
+        cv::line(img, armor.top_light.right, armor.bottom_light.right, cv::Scalar(0, 255, 0), 1,
                  cv::LINE_AA);
-    }
-    // Show numbers and confidence
-    for (const auto &armor : armors_) {
-        std::string text =
-            fmt::format("{} {}", armorTypeToString(armor.type), armor.classfication_result);
-        cv::putText(img, text, armor.left_light.top, cv::FONT_HERSHEY_SIMPLEX, 0.8,
-                    cv::Scalar(0, 255, 255), 2);
     }
 }
 

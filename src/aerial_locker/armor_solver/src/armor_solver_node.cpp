@@ -150,6 +150,9 @@ void ArmorSolverNode::timerCallback() {
                 tf2::Matrix3x3 r_gimbal_gun(q_gimbal_to_gun_);
                 double roll = 0.0, pitch = 0.0, yaw = 0.0;
                 r_gimbal_gun.getRPY(roll, pitch, yaw);
+                RCLCPP_INFO(this->get_logger(),
+                            "Got TF from %s to %s: roll=%.4f rad, pitch=%.4f rad, yaw=%.4f rad",
+                            gimbal_frame_.c_str(), gun_frame_.c_str(), roll, pitch, yaw);
             }
 
             control_msg = solver_->solve(armor_target_, this->now(), q_gimbal_to_gun_);

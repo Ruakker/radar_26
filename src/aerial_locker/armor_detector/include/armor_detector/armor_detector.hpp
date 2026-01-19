@@ -30,7 +30,6 @@
 #include <opencv2/core/types.hpp>
 // project
 #include "armor_detector/light_corner_corrector.hpp"
-#include "armor_detector/number_classifier.hpp"
 #include "armor_detector/types.hpp"
 
 namespace armor_detector {
@@ -49,10 +48,8 @@ class Detector {
     struct ArmorParams {
         double min_light_ratio;
         // light pairs distance
-        double min_small_center_distance;
-        double max_small_center_distance;
-        double min_large_center_distance;
-        double max_large_center_distance;
+        double min_center_distance;
+        double max_center_distance;
         // horizontal angle
         double max_angle;
     };
@@ -67,7 +64,6 @@ class Detector {
     std::vector<Armor> matchLights(const std::vector<Light> &lights) noexcept;
 
     // For debug usage
-    cv::Mat getAllNumbersImage() const noexcept;
     void drawResults(cv::Mat &img) const noexcept;
 
     // Parameters
@@ -76,7 +72,6 @@ class Detector {
     LightParams light_params;
     ArmorParams armor_params;
 
-    std::unique_ptr<NumberClassifier> classifier;
     std::unique_ptr<LightCornerCorrector> corner_corrector;
 
     // Debug msgs
@@ -85,7 +80,7 @@ class Detector {
    private:
     bool isLight(const Light &possible_light) noexcept;
     bool containLight(const int i, const int j, const std::vector<Light> &lights) noexcept;
-    ArmorType isArmor(const Light &light_1, const Light &light_2) noexcept;
+    bool isArmor(const Light &light_1, const Light &light_2) noexcept;
 
     cv::Mat gray_img_;
 

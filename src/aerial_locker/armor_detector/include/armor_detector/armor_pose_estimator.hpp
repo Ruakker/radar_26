@@ -43,16 +43,6 @@ class ArmorPoseEstimator {
                                                              Eigen::Matrix3d R_imu_camera);
 
    private:
-    // Select the best PnP solution according to the armor's direction in image,
-    // only available for SOLVEPNP_IPPE
-    void sortPnPResult(const Armor &armor, std::vector<cv::Mat> &rvecs,
-                       std::vector<cv::Mat> &tvecs) const;
-
-    // Convert a rotation matrix to RPY
-    static Eigen::Vector3d rotationMatrixToRPY(const Eigen::Matrix3d &R);
-
-    Eigen::Matrix3d R_gimbal_camera_;
-
     std::unique_ptr<utils::PnPSolver> pnp_solver_;
 
     // Image dimensions

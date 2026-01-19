@@ -5,11 +5,17 @@
 
 #include <chrono>
 #include <cmath>
+#include <cctype>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <rclcpp/logging.hpp>
 #include <stdexcept>
 #include <string>
+#include <termios.h>
+#include <thread>
+#include <unistd.h>
+#include <fcntl.h>
 
 #include "rclcpp/qos.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -61,11 +67,20 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
         std::swap(scan_pitch_min_deg_, scan_pitch_max_deg_);
     }
 
+    manual_control_enable_ = this->declare_parameter<bool>("manual_control_enable", false);
+    manual_yaw_init_deg_ = this->declare_parameter<double>("manual_yaw_init_deg", 60.0);
+    manual_pitch_init_deg_ = this->declare_parameter<double>("manual_pitch_init_deg", 30.0);
+    manual_yaw_step_deg_ = this->declare_parameter<double>("manual_yaw_step_deg", 3.0);
+    manual_pitch_step_deg_ = this->declare_parameter<double>("manual_pitch_step_deg", 3.0);
+
     last_gimbal_cmd_time_ = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
     last_aerial_pos_time_ = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
     last_scan_update_time_ = this->now();
     scan_yaw_deg_ = scan_yaw_min_deg_;
     scan_pitch_deg_ = scan_pitch_min_deg_;
+
+    manual_yaw_deg_ = manual_yaw_init_deg_;
+    manual_pitch_deg_ = manual_pitch_init_deg_;
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(tf_buffer_);
 
     struct stat buffer {};
@@ -93,6 +108,11 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
     gimbal_cmd_sub_ = this->create_subscription<aerial_interfaces::msg::GimbalCmd>(
         "/armor_solver/gimbal_cmd", qos,
         std::bind(&SerialNode::handleGimbalCmd, this, std::placeholders::_1));
+    if (manual_control_enable_) {
+        manual_cmd_sub_ = this->create_subscription<aerial_interfaces::msg::GimbalCmd>(
+            "/manual_gimbal_cmd", qos,
+            std::bind(&SerialNode::handleManualGimbalCmd, this, std::placeholders::_1));
+    }
     aerial_pos_sub_ = this->create_subscription<aerial_interfaces::msg::AerialPos>(
         "/aerial_pos", qos, std::bind(&SerialNode::handleAerialPos, this, std::placeholders::_1));
     gimbal_fb_pub_ = this->create_publisher<aerial_interfaces::msg::GimbalFb>("gimbal_fb", qos);
@@ -102,7 +122,25 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
     send_timer_ = this->create_wall_timer(1ms, std::bind(&SerialNode::sendLoop, this));
     receive_timer_ = this->create_wall_timer(1ms, std::bind(&SerialNode::receiveLoop, this));
 
+    if (manual_control_enable_) {
+        if (isatty(fileno(stdin))) {
+            manual_input_thread_ = std::thread(&SerialNode::manualInputLoop, this);
+            RCLCPP_INFO(this->get_logger(), "manual control enabled: WASD to adjust gimbal");
+        } else {
+            RCLCPP_WARN(this->get_logger(),
+                        "manual control enabled but stdin is not a TTY; "
+                        "use /manual_gimbal_cmd to adjust gimbal");
+        }
+    }
+
     RCLCPP_INFO(this->get_logger(), "serial_ec_node initialization complete");
+}
+
+SerialNode::~SerialNode() {
+    stop_manual_input_.store(true);
+    if (manual_input_thread_.joinable()) {
+        manual_input_thread_.join();
+    }
 }
 
 void SerialNode::handleGimbalCmd(const aerial_interfaces::msg::GimbalCmd::SharedPtr msg) {
@@ -111,6 +149,18 @@ void SerialNode::handleGimbalCmd(const aerial_interfaces::msg::GimbalCmd::Shared
     gimbal_cmd_tracking_ = msg->tracking;
     last_gimbal_cmd_time_ = this->now();
     has_gimbal_cmd_ = true;
+}
+
+void SerialNode::handleManualGimbalCmd(const aerial_interfaces::msg::GimbalCmd::SharedPtr msg) {
+    const double yaw_deg = msg->yaw / M_PI * 180.0;
+    const double pitch_deg = msg->pitch / M_PI * 180.0;
+    {
+        std::lock_guard<std::mutex> lock(manual_mutex_);
+        manual_yaw_deg_ = yaw_deg;
+        manual_pitch_deg_ = pitch_deg;
+    }
+    RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 200,
+                         "manual cmd: yaw=%.2f deg, pitch=%.2f deg", yaw_deg, pitch_deg);
 }
 
 void SerialNode::handleAerialPos(const aerial_interfaces::msg::AerialPos::SharedPtr msg) {
@@ -140,13 +190,17 @@ void SerialNode::handleAerialPos(const aerial_interfaces::msg::AerialPos::Shared
 
 void SerialNode::sendLoop() {
     updateControlCommand();
-    // RCLCPP_INFO(this->get_logger(), "SEND: %f %f", ctrl_info_.ctrl_yaw_angle,
-    //             ctrl_info_.ctrl_pitch_angle);
+    RCLCPP_INFO(this->get_logger(), "SEND: %f %f", -ctrl_info_.ctrl_yaw_angle,
+                -ctrl_info_.ctrl_pitch_angle);
     Send_Cmd_Packet(serial_device_, tx_buffer_, sizeof(tx_buffer_), 0);
 }
 
 void SerialNode::updateControlCommand() {
     const auto now = this->now();
+    if (manual_control_enable_) {
+        applyManualControl();
+        return;
+    }
     if (isGimbalCmdValid(now)) {
         applyGimbalCmd();
         return;
@@ -177,6 +231,40 @@ void SerialNode::updateControlCommand() {
                     ctrl_info_.ctrl_pitch_angle, pitch_max_deg_);
     }
 }
+
+void SerialNode::applyManualControl() {
+    double yaw_deg = 0.0;
+    double pitch_deg = 0.0;
+    {
+        std::lock_guard<std::mutex> lock(manual_mutex_);
+        yaw_deg = manual_yaw_deg_;
+        pitch_deg = manual_pitch_deg_;
+    }
+
+    if (yaw_deg < yaw_min_deg_) {
+        yaw_deg = yaw_min_deg_;
+    } else if (yaw_deg > yaw_max_deg_) {
+        yaw_deg = yaw_max_deg_;
+    }
+
+    if (pitch_deg < pitch_min_deg_) {
+        pitch_deg = pitch_min_deg_;
+    } else if (pitch_deg > pitch_max_deg_) {
+        pitch_deg = pitch_max_deg_;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(manual_mutex_);
+        manual_yaw_deg_ = yaw_deg;
+        manual_pitch_deg_ = pitch_deg;
+    }
+
+    ctrl_info_.ctrl_yaw_angle = static_cast<float>(yaw_deg);
+    ctrl_info_.ctrl_pitch_angle = static_cast<float>(pitch_deg);
+
+    RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 200,
+                         "manual angle: yaw=%.2f deg, pitch=%.2f deg", yaw_deg, pitch_deg);
+}
 bool SerialNode::isGimbalCmdValid(const rclcpp::Time& now) const {
     if (!has_gimbal_cmd_) {
         return false;
@@ -199,7 +287,7 @@ bool SerialNode::isAerialPosValid(const rclcpp::Time& now) const {
 
 void SerialNode::applyGimbalCmd() {
     ctrl_info_.ctrl_yaw_angle = -static_cast<float>(gimbal_cmd_yaw_deg_);
-    ctrl_info_.ctrl_pitch_angle = static_cast<float>(gimbal_cmd_pitch_deg_) - 4.45f;
+    ctrl_info_.ctrl_pitch_angle = -static_cast<float>(gimbal_cmd_pitch_deg_);
 }
 
 void SerialNode::applyAerialPos() {
@@ -241,6 +329,62 @@ void SerialNode::applyScan() {
     ctrl_info_.ctrl_pitch_angle = static_cast<float>(scan_pitch_deg_);
 }
 
+void SerialNode::manualInputLoop() {
+    const int fd = fileno(stdin);
+    if (fd < 0) {
+        RCLCPP_WARN(this->get_logger(), "manual input unavailable: stdin invalid");
+        return;
+    }
+
+    termios old_tio {};
+    if (tcgetattr(fd, &old_tio) != 0) {
+        RCLCPP_WARN(this->get_logger(), "manual input unavailable: tcgetattr failed");
+        return;
+    }
+
+    termios new_tio = old_tio;
+    new_tio.c_lflag &= static_cast<unsigned int>(~(ICANON | ECHO));
+    new_tio.c_cc[VMIN] = 0;
+    new_tio.c_cc[VTIME] = 0;
+    tcsetattr(fd, TCSANOW, &new_tio);
+
+    const int old_flags = fcntl(fd, F_GETFL, 0);
+    if (old_flags >= 0) {
+        fcntl(fd, F_SETFL, old_flags | O_NONBLOCK);
+    }
+
+    while (!stop_manual_input_.load()) {
+        char c = 0;
+        const ssize_t n = read(fd, &c, 1);
+        if (n > 0) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            std::lock_guard<std::mutex> lock(manual_mutex_);
+            switch (c) {
+                case 'w':
+                    manual_pitch_deg_ += manual_pitch_step_deg_;
+                    break;
+                case 's':
+                    manual_pitch_deg_ -= manual_pitch_step_deg_;
+                    break;
+                case 'a':
+                    manual_yaw_deg_ += manual_yaw_step_deg_;
+                    break;
+                case 'd':
+                    manual_yaw_deg_ -= manual_yaw_step_deg_;
+                    break;
+                default:
+                    break;
+            }
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+
+    tcsetattr(fd, TCSANOW, &old_tio);
+    if (old_flags >= 0) {
+        fcntl(fd, F_SETFL, old_flags);
+    }
+}
+
 void SerialNode::receiveLoop() {
     if (!boost_asio_.Read()) {
         return;
@@ -253,15 +397,15 @@ void SerialNode::receiveLoop() {
     auto parsed = Receive_Handle(const_cast<unsigned char*>(data.data()),
                                  static_cast<unsigned short>(data.size()));
     if (parsed > 0) {
-        // RCLCPP_INFO(this->get_logger(), "RECV: %f %f", feedback_info_.feedback_yaw_angle,
-        //             feedback_info_.feedback_pitch_angle);
+        RCLCPP_INFO(this->get_logger(), "RECV: %f %f", -feedback_info_.feedback_yaw_angle,
+                    -feedback_info_.feedback_pitch_angle);
         aerial_interfaces::msg::GimbalFb fb_msg;
         fb_msg.header.stamp = this->now() + rclcpp::Duration::from_seconds(timestamp_offset_);
         fb_msg.header.frame_id = "gimbal_link";
         publishTf(-feedback_info_.feedback_yaw_angle, -feedback_info_.feedback_pitch_angle,
                   fb_msg.header.stamp);
         fb_msg.yaw = -feedback_info_.feedback_yaw_angle * M_PI / 180.0;
-        fb_msg.pitch = feedback_info_.feedback_pitch_angle * M_PI / 180.0;
+        fb_msg.pitch = -feedback_info_.feedback_pitch_angle * M_PI / 180.0;
         gimbal_fb_pub_->publish(fb_msg);
     }
 

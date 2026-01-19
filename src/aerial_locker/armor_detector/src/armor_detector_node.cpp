@@ -72,10 +72,8 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     // See http://wiki.ros.org/rviz/DisplayTypes/Marker
     armor_marker_.ns = "armors";
     armor_marker_.action = visualization_msgs::msg::Marker::ADD;
-    armor_marker_.type = visualization_msgs::msg::Marker::CUBE;
-    armor_marker_.scale.x = 0.03;
-    armor_marker_.scale.y = 0.15;
-    armor_marker_.scale.z = 0.12;
+    armor_marker_.type = visualization_msgs::msg::Marker::SPHERE;
+    armor_marker_.scale.x = armor_marker_.scale.y = armor_marker_.scale.z = 0.1;
     armor_marker_.color.a = 1.0;
     armor_marker_.color.r = 1.0;
     armor_marker_.lifetime = rclcpp::Duration::from_seconds(0.1);
@@ -120,12 +118,6 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
         "image_raw", rclcpp::SensorDataQoS(),
         std::bind(&ArmorDetectorNode::imageCallback, this, std::placeholders::_1));
 
-    // target_sub_ = this->create_subscription<aerial_interfaces::msg::Target>(
-    //   "armor_solver/target",
-    //   rclcpp::SensorDataQoS(),
-    //   std::bind(&ArmorDetectorNode::targetCallback, this,
-    //   std::placeholders::_1));
-
     tf2_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
     auto timer_interface = std::make_shared<tf2_ros::CreateTimerROS>(
         this->get_node_base_interface(), this->get_node_timers_interface());
@@ -167,7 +159,6 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
             text_marker_.pose.position = armor.pose.position;
             text_marker_.id++;
             text_marker_.pose.position.y -= 0.1;
-            text_marker_.text = armor.number;
             marker_array_.markers.emplace_back(armor_marker_);
             marker_array_.markers.emplace_back(text_marker_);
         }
@@ -206,10 +197,8 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
 
     Detector::ArmorParams a_params = {
         .min_light_ratio = declare_parameter("armor.min_light_ratio", 0.6),
-        .min_small_center_distance = declare_parameter("armor.min_small_center_distance", 0.8),
-        .max_small_center_distance = declare_parameter("armor.max_small_center_distance", 3.2),
-        .min_large_center_distance = declare_parameter("armor.min_large_center_distance", 3.2),
-        .max_large_center_distance = declare_parameter("armor.max_large_center_distance", 5.0),
+        .min_center_distance = declare_parameter("armor.min_center_distance", 0.8),
+        .max_center_distance = declare_parameter("armor.max_center_distance", 3.2),
         .max_angle = declare_parameter("armor.max_angle", 35.0)};
 
     auto detector = std::make_unique<Detector>(binary_thres, detect_color, l_params, a_params);
@@ -223,11 +212,8 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
     FYT_ASSERT_MSG(fs::exists(model_path) && fs::exists(label_path),
                    model_path.string() + " Not Found!");
 
-    double threshold = this->declare_parameter("classifier_threshold", 0.7);
     std::vector<std::string> ignore_classes =
         this->declare_parameter("ignore_classes", std::vector<std::string>{"negative"});
-    detector->classifier =
-        std::make_unique<NumberClassifier>(model_path, label_path, threshold, ignore_classes);
 
     // Init Corrector
     bool use_pca = this->declare_parameter("use_pca", true);
@@ -257,12 +243,6 @@ std::vector<Armor> ArmorDetectorNode::detectArmors(
         binary_img_pub_.publish(
             cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img).toImageMsg());
 
-        if (!armors.empty()) {
-            auto all_num_img = detector_->getAllNumbersImage();
-            number_img_pub_.publish(
-                *cv_bridge::CvImage(img_msg->header, "mono8", all_num_img).toImageMsg());
-        }
-
         detector_->drawResults(img);
 
         // Draw camera center on image
@@ -286,8 +266,6 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
     for (const auto &param : parameters) {
         if (param.get_name() == "binary_thres") {
             detector_->binary_thres = param.as_int();
-        } else if (param.get_name() == "classifier_threshold") {
-            detector_->classifier->threshold = param.as_double();
         } else if (param.get_name() == "light.min_ratio") {
             detector_->light_params.min_ratio = param.as_double();
         } else if (param.get_name() == "light.max_ratio") {
@@ -298,14 +276,10 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
             detector_->light_params.color_diff_thresh = param.as_int();
         } else if (param.get_name() == "armor.min_light_ratio") {
             detector_->armor_params.min_light_ratio = param.as_double();
-        } else if (param.get_name() == "armor.min_small_center_distance") {
-            detector_->armor_params.min_small_center_distance = param.as_double();
-        } else if (param.get_name() == "armor.max_small_center_distance") {
-            detector_->armor_params.max_small_center_distance = param.as_double();
-        } else if (param.get_name() == "armor.min_large_center_distance") {
-            detector_->armor_params.min_large_center_distance = param.as_double();
-        } else if (param.get_name() == "armor.max_large_center_distance") {
-            detector_->armor_params.max_large_center_distance = param.as_double();
+        } else if (param.get_name() == "armor.min_center_distance") {
+            detector_->armor_params.min_center_distance = param.as_double();
+        } else if (param.get_name() == "armor.max_center_distance") {
+            detector_->armor_params.max_center_distance = param.as_double();
         } else if (param.get_name() == "armor.max_angle") {
             detector_->armor_params.max_angle = param.as_double();
         }
@@ -313,29 +287,15 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
     return result;
 }
 
-// void ArmorDetectorNode::targetCallback(const
-// aerial_interfaces::msg::Target::SharedPtr target_msg) {
-//   if (target_msg->tracking) {
-//     tracked_target_ = target_msg;
-//   } else {
-//     tracked_target_ = nullptr;
-//     if (!tracked_armors_.empty()) {
-//       tracked_armors_.clear();
-//     }
-//   }
-// }
-
 void ArmorDetectorNode::createDebugPublishers() noexcept {
     this->declare_parameter("armor_detector.result_img.jpeg_quality", 50);
     this->declare_parameter("armor_detector.binary_img.jpeg_quality", 50);
     binary_img_pub_ = image_transport::create_publisher(this, "armor_detector/binary_img");
-    number_img_pub_ = image_transport::create_publisher(this, "armor_detector/number_img");
     result_img_pub_ = image_transport::create_publisher(this, "armor_detector/result_img");
 }
 
 void ArmorDetectorNode::destroyDebugPublishers() noexcept {
     binary_img_pub_.shutdown();
-    number_img_pub_.shutdown();
     result_img_pub_.shutdown();
 }
 

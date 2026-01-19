@@ -70,7 +70,7 @@ aerial_interfaces::msg::GimbalCmd Solver::solve(const aerial_interfaces::msg::Ta
     gimbal_cmd.header = target.header;
 
     gimbal_cmd.yaw = angles::normalize_angle(yaw);
-    gimbal_cmd.pitch = pitch;
+    gimbal_cmd.pitch = -pitch;
     gimbal_cmd.distance = target_position.norm();
 
     return gimbal_cmd;
@@ -78,19 +78,24 @@ aerial_interfaces::msg::GimbalCmd Solver::solve(const aerial_interfaces::msg::Ta
 
 // gimbal
 void Solver::calcYawAndPitch(const Eigen::Vector3d &p, const tf2::Quaternion &q_gimbal_to_gun,
-                             double &yaw, double &pitch) const noexcept {
-    // Calculate gun yaw and pitch
-    double gun_yaw = atan2(p.y(), p.x());
-    double gun_pitch = atan2(p.z(), p.head(2).norm());
+                             double &yaw, double &pitch) const noexcept {// 1. 获取枪管相对于云台的安装偏差 (Static Offset)
+    // q_gimbal_to_gun 表示：当云台坐标系与参考系重合时，枪管自身的偏角
+    double roll_off, pitch_off, yaw_off;
+    tf2::Matrix3x3(q_gimbal_to_gun).getRPY(roll_off, pitch_off, yaw_off);
 
-    // Convert to gimbal yaw and pitch
-    tf2::Quaternion q_cmd_gun;
-    q_cmd_gun.setRPY(0., gun_pitch, gun_yaw);
-    tf2::Quaternion q_final_gimbal = q_gimbal_to_gun * q_cmd_gun;
-    q_final_gimbal.normalize();
+    // 2. 计算目标相对于云台中心的方向角 (直瞄角度)
+    double target_yaw = atan2(p.y(), p.x());
+    double target_pitch = atan2(p.z(), p.head<2>().norm());
 
-    double roll = 0.;
-    tf2::Matrix3x3(q_final_gimbal).getRPY(roll, pitch, yaw);
+    // 3. 抵消安装偏差
+    // 逻辑：云台需要转到的角度 = 目标角度 - 枪管相对于云台的角度偏差
+    // 这样当云台转到这个角度时，偏着的枪管刚好正对目标
+    double final_yaw = target_yaw - yaw_off;
+    double final_pitch = target_pitch + pitch_off;
+
+    // 4. 标准化到 [-PI, PI]
+    yaw = angles::normalize_angle(final_yaw);
+    pitch = angles::normalize_angle(final_pitch);
 }
 
 }  // namespace armor_solver

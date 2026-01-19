@@ -20,35 +20,34 @@
 namespace armor_detector {
 
 void LightCornerCorrector::correctCorners(Armor &armor, const cv::Mat &gray_img) {
-    // If the width of the light is too small, the correction is not performed
+    // If the light is too thin, skip correction
     constexpr int PASS_OPTIMIZE_WIDTH = 3;
 
-    if (armor.left_light.width > PASS_OPTIMIZE_WIDTH) {
-        // Find the symmetry axis of the light
-        SymmetryAxis left_axis = findSymmetryAxis(gray_img, armor.left_light);
-        armor.left_light.center = left_axis.centroid;
-        armor.left_light.axis = left_axis.direction;
-        // Find the corner of the light
-        if (cv::Point2f t = findCorner(gray_img, armor.left_light, left_axis, "top"); t.x > 0) {
-            armor.left_light.top = t;
+    if (armor.top_light.width > PASS_OPTIMIZE_WIDTH) {
+        // Find the symmetry axis of the horizontal light
+        SymmetryAxis left_axis = findSymmetryAxis(gray_img, armor.top_light);
+        armor.top_light.center = left_axis.centroid;
+        armor.top_light.axis = left_axis.direction;
+        // Refine left/right endpoints
+        if (cv::Point2f l = findCorner(gray_img, armor.top_light, left_axis, "left"); l.x > 0) {
+            armor.top_light.left = l;
         }
-        if (cv::Point2f b = findCorner(gray_img, armor.left_light, left_axis, "bottom"); b.x > 0) {
-            armor.left_light.bottom = b;
+        if (cv::Point2f r = findCorner(gray_img, armor.top_light, left_axis, "right"); r.x > 0) {
+            armor.top_light.right = r;
         }
     }
 
-    if (armor.right_light.width > PASS_OPTIMIZE_WIDTH) {
-        // Find the symmetry axis of the light
-        SymmetryAxis right_axis = findSymmetryAxis(gray_img, armor.right_light);
-        armor.right_light.center = right_axis.centroid;
-        armor.right_light.axis = right_axis.direction;
-        // Find the corner of the light
-        if (cv::Point2f t = findCorner(gray_img, armor.right_light, right_axis, "top"); t.x > 0) {
-            armor.right_light.top = t;
+    if (armor.bottom_light.width > PASS_OPTIMIZE_WIDTH) {
+        // Find the symmetry axis of the horizontal light
+        SymmetryAxis right_axis = findSymmetryAxis(gray_img, armor.bottom_light);
+        armor.bottom_light.center = right_axis.centroid;
+        armor.bottom_light.axis = right_axis.direction;
+        // Refine left/right endpoints
+        if (cv::Point2f l = findCorner(gray_img, armor.bottom_light, right_axis, "left"); l.x > 0) {
+            armor.bottom_light.left = l;
         }
-        if (cv::Point2f b = findCorner(gray_img, armor.right_light, right_axis, "bottom");
-            b.x > 0) {
-            armor.right_light.bottom = b;
+        if (cv::Point2f r = findCorner(gray_img, armor.bottom_light, right_axis, "right"); r.x > 0) {
+            armor.bottom_light.right = r;
         }
     }
 }
@@ -104,7 +103,11 @@ SymmetryAxis LightCornerCorrector::findSymmetryAxis(const cv::Mat &gray_img, con
     // Normalize the axis
     axis = axis / cv::norm(axis);
 
-    if (axis.y > 0) {
+    if (std::abs(axis.x) >= std::abs(axis.y)) {
+        if (axis.x > 0) {
+            axis = -axis;
+        }
+    } else if (axis.y > 0) {
         axis = -axis;
     }
 
@@ -124,15 +127,15 @@ cv::Point2f LightCornerCorrector::findCorner(const cv::Mat &gray_img, const Ligh
         return std::sqrt((x0 - x1) * (x0 - x1) + (y0 - y1) * (y0 - y1));
     };
 
-    int oper = order == "top" ? 1 : -1;
+    int oper = (order == "left") ? 1 : -1;
     float L = light.length;
     float dx = axis.direction.x * oper;
     float dy = axis.direction.y * oper;
 
     std::vector<cv::Point2f> candidates;
 
-    // Select multiple corner candidates and take the average as the final
-    // corner
+    // Select multiple endpoint candidates and take the average as the final
+    // endpoint
     int n = light.width - 2;
     int half_n = std::round(n / 2);
     for (int i = -half_n; i <= half_n; i++) {
@@ -143,7 +146,7 @@ cv::Point2f LightCornerCorrector::findCorner(const cv::Mat &gray_img, const Ligh
         cv::Point2f corner = cv::Point2f(x0, y0);
         float max_brightness_diff = 0;
         bool has_corner = false;
-        // Search along the symmetry axis to find the corner that has the
+        // Search along the symmetry axis to find the endpoint that has the
         // maximum brightness difference
         for (float x = x0 + dx, y = y0 + dy; distance(x, y, x0, y0) < L * (END - START);
              x += dx, y += dy) {

@@ -16,5 +16,6 @@
 
     solver:
       prediction_delay: 0.00
+      aim_iterations: 10
       gimbal_frame: gimbal_link
       gun_frame: gun_link

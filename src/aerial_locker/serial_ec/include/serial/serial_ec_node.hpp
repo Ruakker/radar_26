@@ -1,7 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 
 #include "aerial_interfaces/msg/aerial_pos.hpp"
 #include "aerial_interfaces/msg/gimbal_cmd.hpp"
@@ -19,6 +22,7 @@
 class SerialNode : public rclcpp::Node {
 public:
     SerialNode();
+    ~SerialNode();
 
 private:
     void handleAerialPos(const aerial_interfaces::msg::AerialPos::SharedPtr msg);
@@ -30,6 +34,9 @@ private:
     void applyGimbalCmd();
     void applyAerialPos();
     void applyScan();
+    void applyManualControl();
+    void manualInputLoop();
+    void handleManualGimbalCmd(const aerial_interfaces::msg::GimbalCmd::SharedPtr msg);
     bool isGimbalCmdValid(const rclcpp::Time& now) const;
     bool isAerialPosValid(const rclcpp::Time& now) const;
 
@@ -40,6 +47,7 @@ private:
     char tx_buffer_[256]{};
 
     rclcpp::Subscription<aerial_interfaces::msg::GimbalCmd>::SharedPtr gimbal_cmd_sub_;
+    rclcpp::Subscription<aerial_interfaces::msg::GimbalCmd>::SharedPtr manual_cmd_sub_;
     rclcpp::Subscription<aerial_interfaces::msg::AerialPos>::SharedPtr aerial_pos_sub_;
     rclcpp::Publisher<aerial_interfaces::msg::GimbalFb>::SharedPtr gimbal_fb_pub_;
     rclcpp::TimerBase::SharedPtr send_timer_;
@@ -89,4 +97,17 @@ private:
     int scan_yaw_dir_{1};
     int scan_pitch_dir_{1};
     rclcpp::Time last_scan_update_time_;
+
+    bool manual_control_enable_{false};
+    double manual_yaw_init_deg_{0.0};
+    double manual_pitch_init_deg_{0.0};
+    double manual_yaw_step_deg_{3.0};
+    double manual_pitch_step_deg_{3.0};
+
+    double manual_yaw_deg_{0.0};
+    double manual_pitch_deg_{0.0};
+
+    std::atomic<bool> stop_manual_input_{false};
+    std::thread manual_input_thread_;
+    std::mutex manual_mutex_;
 };

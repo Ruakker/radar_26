@@ -45,7 +45,6 @@
 // project
 #include "armor_detector/armor_detector.hpp"
 #include "armor_detector/armor_pose_estimator.hpp"
-#include "armor_detector/number_classifier.hpp"
 #include "aerial_interfaces/msg/armors.hpp"
 #include "aerial_interfaces/msg/target.hpp"
 
@@ -120,7 +119,6 @@ class ArmorDetectorNode : public rclcpp::Node {
     std::shared_ptr<rclcpp::ParameterEventHandler> debug_param_sub_;
     std::shared_ptr<rclcpp::ParameterCallbackHandle> debug_cb_handle_;
     image_transport::Publisher binary_img_pub_;
-    image_transport::Publisher number_img_pub_;
     image_transport::Publisher result_img_pub_;
 };
 
