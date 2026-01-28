@@ -4,7 +4,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
-    param_file = os.path.join(get_package_share_directory('armor_solver'), 'config', 'armor_solver_params.yaml')
+    param_file = os.path.join(get_package_share_directory('aerial_locker'), 'config', 'armor_solver_params.yaml')
     node = Node(
         package='armor_solver',
         executable='armor_solver_node',

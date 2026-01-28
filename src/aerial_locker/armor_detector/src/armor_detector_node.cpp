@@ -73,8 +73,8 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     armor_marker_.ns = "armors";
     armor_marker_.action = visualization_msgs::msg::Marker::ADD;
     armor_marker_.type = visualization_msgs::msg::Marker::SPHERE;
-    armor_marker_.scale.x = armor_marker_.scale.y = armor_marker_.scale.z = 0.1;
-    armor_marker_.color.a = 1.0;
+    armor_marker_.scale.x = armor_marker_.scale.y = armor_marker_.scale.z = 0.02;
+    armor_marker_.color.a = 0.5;
     armor_marker_.color.r = 1.0;
     armor_marker_.lifetime = rclcpp::Duration::from_seconds(0.1);
 
@@ -202,18 +202,6 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
         .max_angle = declare_parameter("armor.max_angle", 35.0)};
 
     auto detector = std::make_unique<Detector>(binary_thres, detect_color, l_params, a_params);
-
-    // Init classifier
-    namespace fs = std::filesystem;
-    fs::path model_path =
-        utils::URLResolver::getResolvedPath("package://armor_detector/model/lenet.onnx");
-    fs::path label_path =
-        utils::URLResolver::getResolvedPath("package://armor_detector/model/label.txt");
-    FYT_ASSERT_MSG(fs::exists(model_path) && fs::exists(label_path),
-                   model_path.string() + " Not Found!");
-
-    std::vector<std::string> ignore_classes =
-        this->declare_parameter("ignore_classes", std::vector<std::string>{"negative"});
 
     // Init Corrector
     bool use_pca = this->declare_parameter("use_pca", true);

@@ -75,7 +75,7 @@ void Tracker::update(const Armors::SharedPtr &armors_msg) noexcept {
         std::vector<Armor> same_id_armors;
         auto predicted_position =
             Eigen::Vector3d(ekf_prediction(0), ekf_prediction(2), ekf_prediction(4));
-        double min_position_diff = DBL_MAX;
+        double min_diff = DBL_MAX;
         Armor diff_tracked_armor;
         for (const auto &armor : armors_msg->armors) {
             // Calculate the difference between the predicted position and
@@ -83,20 +83,27 @@ void Tracker::update(const Armors::SharedPtr &armors_msg) noexcept {
             auto p = armor.pose.position;
             Eigen::Vector3d current_position(p.x, p.y, p.z);
             double position_diff = (predicted_position - current_position).norm();
-            if (position_diff < min_position_diff) {
+            if (position_diff < min_diff) {
                 // Find the closest armor
-                min_position_diff = position_diff;
+                min_diff = position_diff;
                 tracked_armor = armor;
             }
         }
-        auto p = tracked_armor.pose.position;
-        // Update EKF
-        double yaw = last_yaw_ + angles::shortest_angular_distance(last_yaw_, std::atan2(p.y, p.x));
-        last_yaw_ = yaw;
-        double pitch = std::atan2(p.z, std::hypot(p.x, p.y));
-        double distance = std::hypot(p.x, p.y, p.z);
-        measurement = Eigen::Vector3d(yaw, pitch, distance);
-        target_state = ekf->update(measurement);
+        if (min_diff > this->min_position_diff) {
+            RCLCPP_WARN(rclcpp::get_logger("armor_tracker"),
+                        "State wrong! Min position diff: %.2f", min_diff);
+            initEKF(tracked_armor);
+        } else {
+            auto p = tracked_armor.pose.position;
+            // Update EKF
+            double yaw =
+                last_yaw_ + angles::shortest_angular_distance(last_yaw_, std::atan2(p.y, p.x));
+            last_yaw_ = yaw;
+            double pitch = std::atan2(p.z, std::hypot(p.x, p.y));
+            double distance = std::hypot(p.x, p.y, p.z);
+            measurement = Eigen::Vector3d(yaw, pitch, distance);
+            target_state = ekf->update(measurement);
+        }
     }
 
     // Tracking state machine

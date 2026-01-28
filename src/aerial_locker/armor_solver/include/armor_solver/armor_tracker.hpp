@@ -60,6 +60,7 @@ class Tracker {
 
     int tracking_thres;
     int lost_thres;
+    double min_position_diff;
 
     Armor tracked_armor;
     Eigen::VectorXd measurement;

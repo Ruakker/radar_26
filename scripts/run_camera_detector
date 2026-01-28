@@ -3,7 +3,7 @@
 SCRIPT_DIR=$(cd $(dirname "${BASH_SOURCE[0]}") && pwd)
 PROJECT_ROOT=$(dirname "$SCRIPT_DIR")
 
-PYTHON_EXEC=~/miniconda3/envs/radar/bin/python
+PYTHON_EXEC=/home/hero/projects/HERO_Radar/.venv/bin/python
 
 source /opt/ros/humble/setup.bash
 source install/setup.bash
@@ -12,5 +12,5 @@ export PYTHONPATH=$PYTHONPATH:$PROJECT_ROOT/src
 
 cd $PROJECT_ROOT/src/camera_detector
 
-export QT_QPA_PLATFORM_PLUGIN_PATH=/home/hero/miniconda3/envs/radar/plugins/platforms
+export QT_QPA_PLATFORM_PLUGIN_PATH=/home/hero/projects/HERO_Radar/.venv/lib/python3.10/site-packages/PyQt5/Qt5/plugins/platforms
 $PYTHON_EXEC main.py --config config/params.yaml --device_config config/device.yaml

@@ -6,7 +6,7 @@ import os
 import yaml
 
 def generate_launch_description():
-    config_dir = get_package_share_directory('robot_description')
+    config_dir = get_package_share_directory('aerial_locker')
     params_path = os.path.join(config_dir, 'config', 'robot_description_params.yaml')
     launch_params = yaml.safe_load(open(params_path))
 

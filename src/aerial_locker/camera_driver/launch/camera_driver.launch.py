@@ -9,7 +9,7 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     params_file = os.path.join(
-        get_package_share_directory('camera_driver'), 'config', 'camera_params.yaml')
+        get_package_share_directory('aerial_locker'), 'config', 'camera_params.yaml')
 
     # camera_info url is in the cpp code
 

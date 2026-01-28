@@ -42,6 +42,7 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
     // Tracker
     tracking_thres_ = this->declare_parameter("tracker.tracking_thres", 5);
     lost_time_thres_ = this->declare_parameter("tracker.lost_time_thres", 0.3);
+    min_position_diff_ = this->declare_parameter("tracker.min_position_diff", 1.0);
 
     // KF
     // state: x, v_x, y, v_y, z, v_z
@@ -146,29 +147,34 @@ void ArmorSolverNode::timerCallback() {
                     tf2_buffer_->lookupTransform(gimbal_frame_, gun_frame_, tf2::TimePointZero);
                 tf2::fromMsg(tf_gimbal_gun.transform.rotation, q_gimbal_to_gun_);
                 has_gimbal_to_gun_tf_ = true;
-
-                tf2::Matrix3x3 r_gimbal_gun(q_gimbal_to_gun_);
-                double roll = 0.0, pitch = 0.0, yaw = 0.0;
-                r_gimbal_gun.getRPY(roll, pitch, yaw);
-                RCLCPP_INFO(this->get_logger(),
-                            "Got TF from %s to %s: roll=%.4f rad, pitch=%.4f rad, yaw=%.4f rad",
-                            gimbal_frame_.c_str(), gun_frame_.c_str(), roll, pitch, yaw);
             }
 
             control_msg = solver_->solve(armor_target_, this->now(), q_gimbal_to_gun_);
+            last_yaw_ = control_msg.yaw;
+            last_pitch_ = control_msg.pitch;
             control_msg.tracking = true;
+            control_msg.tentative = false;
         } catch (const tf2::TransformException &ex) {
             RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
                                  "TF lookup failed (%s <- %s): %s", gimbal_frame_.c_str(),
                                  gun_frame_.c_str(), ex.what());
             has_gimbal_to_gun_tf_ = false;
             control_msg.tracking = false;
+            control_msg.tentative = false;
         } catch (...) {
             RCLCPP_ERROR(this->get_logger(), "Something went wrong in solver!");
             control_msg.tracking = false;
+            control_msg.tentative = false;
         }
     } else {
+        control_msg.yaw = last_yaw_;
+        control_msg.pitch = last_pitch_;
         control_msg.tracking = false;
+        if (tracker_->tracker_state == Tracker::DETECTING) {
+            control_msg.tentative = true;
+        } else {
+            control_msg.tentative = false;
+        }
     }
 
     if (debug_mode_) {
@@ -183,14 +189,14 @@ void ArmorSolverNode::initMarkers() noexcept {
     // See http://wiki.ros.org/rviz/DisplayTypes/Marker
     position_marker_.ns = "position";
     position_marker_.type = visualization_msgs::msg::Marker::SPHERE;
-    position_marker_.scale.x = position_marker_.scale.y = position_marker_.scale.z = 0.1;
-    position_marker_.color.a = 1.0;
+    position_marker_.scale.x = position_marker_.scale.y = position_marker_.scale.z = 0.02;
+    position_marker_.color.a = 0.5;
     position_marker_.color.g = 1.0;
     linear_v_marker_.type = visualization_msgs::msg::Marker::ARROW;
     linear_v_marker_.ns = "linear_v";
-    linear_v_marker_.scale.x = 0.03;
-    linear_v_marker_.scale.y = 0.05;
-    linear_v_marker_.color.a = 1.0;
+    linear_v_marker_.scale.x = 0.01;
+    linear_v_marker_.scale.y = 0.02;
+    linear_v_marker_.color.a = 0.5;
     linear_v_marker_.color.r = 1.0;
     linear_v_marker_.color.g = 1.0;
     trajectory_marker_.ns = "trajectory";
@@ -198,7 +204,7 @@ void ArmorSolverNode::initMarkers() noexcept {
     trajectory_marker_.scale.x = 0.001;
     trajectory_marker_.scale.y = 0.001;
     trajectory_marker_.scale.z = 0.001;
-    trajectory_marker_.color.a = 1.0;
+    trajectory_marker_.color.a = 0.5;
     trajectory_marker_.color.r = 1.0;
     trajectory_marker_.color.g = 0.0;
     trajectory_marker_.color.b = 0.0;
@@ -217,15 +223,22 @@ void ArmorSolverNode::armorsCallback(const aerial_interfaces::msg::Armors::Share
         tracker_ = std::make_unique<Tracker>(weak_from_this());
         tracker_->tracking_thres = tracking_thres_;
         tracker_->ekf = ekf_;
+        tracker_->min_position_diff = min_position_diff_;
     }
 
     // Filter abnormal or unsatisfied armors
-    // armors_msg->armors.erase(
-    //     std::remove_if(armors_msg->armors.begin(), armors_msg->armors.end(),
-    //                    [](const aerial_interfaces::msg::Armor &armor) {
-    //                        return true; // YAW is abnormal in camera frame
-    //                    }),
-    //     armors_msg->armors.end());
+    armors_msg->armors.erase(
+        std::remove_if(armors_msg->armors.begin(), armors_msg->armors.end(),
+                       [](const aerial_interfaces::msg::Armor &armor) {
+                            // distance > 30m
+                            auto p = armor.pose.position;
+                            double distance = std::hypot(p.x, p.y, p.z);
+                            if (distance > 30.0 || distance < 5.0) {
+                                return true;
+                            }
+                            return false;
+                       }),
+        armors_msg->armors.end());
 
     // Tranform armor position from camera frame to world coordinate
     for (auto &armor : armors_msg->armors) {
@@ -325,9 +338,18 @@ void ArmorSolverNode::publishMarkers(const aerial_interfaces::msg::Target &targe
         trajectory_marker_.points.clear();
         trajectory_marker_.points = {start, end};
     } else {
+        geometry_msgs::msg::Point start, end;
+        start.x = start.y = start.z = 0;
+
+        // Trajectory marker: always along gun_link +X (forward), length equals target distance.
+        end.x = 25.0;
+        end.y = 0.0;
+        end.z = 0.0;
+        trajectory_marker_.action = visualization_msgs::msg::Marker::ADD;
+        trajectory_marker_.points.clear();
+        trajectory_marker_.points = {start, end};
         position_marker_.action = visualization_msgs::msg::Marker::DELETE;
         linear_v_marker_.action = visualization_msgs::msg::Marker::DELETE;
-        trajectory_marker_.action = visualization_msgs::msg::Marker::DELETE;
     }
 
     marker_array.markers.emplace_back(position_marker_);

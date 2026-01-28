@@ -73,6 +73,7 @@ private:
     double tf_timeout_s_{0.1};
 
     bool gimbal_cmd_tracking_{false};
+    bool gimbal_cmd_tentative_{false};
     double gimbal_cmd_yaw_deg_{0.0};
     double gimbal_cmd_pitch_deg_{0.0};
     rclcpp::Time last_gimbal_cmd_time_;

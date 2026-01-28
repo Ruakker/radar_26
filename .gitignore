@@ -1,4 +1,5 @@
 training_workspace/
+.venv/
 
 # 系统 / 缓存
 /.cache

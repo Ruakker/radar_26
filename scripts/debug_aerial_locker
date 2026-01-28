@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -e
+
+# 核心修正：获取项目根目录的绝对路径
+# BASH_SOURCE[0] 是脚本位置，.. 代表上一级
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SOURCE_CMD="source $PROJECT_ROOT/install/setup.bash"
+
+SESSION="aerial_locker"
+
+# --- 会话清理逻辑 ---
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+    echo "Killing existing tmux session: $SESSION"
+    tmux kill-session -t "$SESSION"
+    sleep 1
+fi
+
+tmux new-session -d -s "$SESSION" -n "debug_tf" \
+    "$SOURCE_CMD && ./scripts/debug_tf.py; exec bash"
+tmux new-window -t "$SESSION" -n "serial" \
+    "$SOURCE_CMD && ros2 launch serial_ec serial_ec.launch.py manual_control_enable:=true; exec bash"
+
+tmux new-window -t "$SESSION" -n "camera" \
+    "$SOURCE_CMD && ros2 launch camera_driver camera_driver.launch.py; exec bash"
+
+tmux new-window -t "$SESSION" -n "detector" \
+    "$SOURCE_CMD && ros2 launch armor_detector armor_detector.launch.py; exec bash"
+
+tmux new-window -t "$SESSION" -n "foxglove" \
+    "$SOURCE_CMD && ros2 launch foxglove_bridge foxglove_bridge_launch.xml; exec bash"
+
+tmux new-window -t "$SESSION" -n "manual_gimbal_ui" \
+    "$SOURCE_CMD && ./scripts/manual_gimbal_ui.py; exec bash"
+
+sleep 0.5
+
+tmux new-window -t "$SESSION" -n "solver" \
+    "$SOURCE_CMD && ros2 launch armor_solver armor_solver.launch.py; exec bash"
+
+
+echo "Attached to tmux session: $SESSION"
+tmux attach -t "$SESSION"

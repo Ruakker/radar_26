@@ -68,6 +68,7 @@ class ArmorSolverNode : public rclcpp::Node {
     // Armor tracker
     double lost_time_thres_;
     double tracking_thres_;
+    double min_position_diff_;
 
     double ekf_t_;
     std::shared_ptr<RobotStateEKF> ekf_;
@@ -75,6 +76,8 @@ class ArmorSolverNode : public rclcpp::Node {
     std::unique_ptr<Tracker> tracker_;
 
     // Armor Solver
+    double last_yaw_;
+    double last_pitch_;
     std::unique_ptr<Solver> solver_;
 
     // gun2gimbal offset

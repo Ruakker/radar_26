@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -e
+
+SESSION="aerial_locker"
+
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+    echo "Killing existing tmux session: $SESSION"
+    tmux kill-session -t "$SESSION"
+    sleep 1  # 等待会话完全终止
+    echo "Session $SESSION has been killed."
+else
+    echo "Session $SESSION does not exist."
+fi

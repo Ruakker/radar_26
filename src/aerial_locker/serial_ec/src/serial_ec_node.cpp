@@ -147,6 +147,7 @@ void SerialNode::handleGimbalCmd(const aerial_interfaces::msg::GimbalCmd::Shared
     gimbal_cmd_yaw_deg_ = msg->yaw / M_PI * 180.0;
     gimbal_cmd_pitch_deg_ = msg->pitch / M_PI * 180.0;
     gimbal_cmd_tracking_ = msg->tracking;
+    gimbal_cmd_tentative_ = msg->tentative;
     last_gimbal_cmd_time_ = this->now();
     has_gimbal_cmd_ = true;
 }
@@ -305,6 +306,11 @@ void SerialNode::applyScan() {
         return;
     }
     last_scan_update_time_ = now;
+
+    if (gimbal_cmd_tentative_) {
+        // Hold position if tentative command
+        return;
+    }
 
     scan_yaw_deg_ += scan_yaw_dir_ * scan_yaw_speed_deg_s_ * dt;
     scan_pitch_deg_ += scan_pitch_dir_ * scan_pitch_speed_deg_s_ * dt;
