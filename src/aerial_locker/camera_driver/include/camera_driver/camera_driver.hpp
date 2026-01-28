@@ -12,7 +12,6 @@
 #include <cv_bridge/cv_bridge.h>
 
 #include <camera_info_manager/camera_info_manager.hpp>
-#include <image_transport/image_transport.hpp>
 #include <rclcpp/logging.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp/utilities.hpp>
@@ -50,7 +49,8 @@ class CameraDriverNode : public rclcpp::Node {
 
     sensor_msgs::msg::Image image_msg_;
 
-    image_transport::CameraPublisher camera_pub_;
+    rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr image_pub_;
+    rclcpp::Publisher<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_pub_;
 
     std::unique_ptr<camera_info_manager::CameraInfoManager> camera_info_manager_;
 

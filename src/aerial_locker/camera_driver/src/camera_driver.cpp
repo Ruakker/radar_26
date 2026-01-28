@@ -241,7 +241,8 @@ void CameraDriverNode::createCameraThread(void* handle) {
 
                 camera_info_msg_.header = image_msg_.header;
 
-                camera_pub_.publish(image_msg_, camera_info_msg_);
+                image_pub_->publish(image_msg_);
+                camera_info_pub_->publish(camera_info_msg_);
 
                 MV_CC_FreeImageBuffer(camera_handle_, &out_frame);
                 fail_conut_ = 0;

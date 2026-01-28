@@ -55,8 +55,10 @@ CameraDriverNode::CameraDriverNode(const rclcpp::NodeOptions &options)
         record_path_ += '/';
     }
 
-    camera_pub_ =
-        image_transport::create_camera_publisher(this, "image_raw", rmw_qos_profile_sensor_data);
+    image_pub_ = this->create_publisher<sensor_msgs::msg::Image>(
+        "image_raw", rclcpp::SensorDataQoS());
+    camera_info_pub_ = this->create_publisher<sensor_msgs::msg::CameraInfo>(
+        "camera_info", rclcpp::SensorDataQoS());
 
     // Load camera info
     auto camera_info_manager =
