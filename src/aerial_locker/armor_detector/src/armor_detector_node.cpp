@@ -22,9 +22,11 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <iomanip>
 #include <map>
 #include <memory>
 #include <numeric>
+#include <sstream>
 #include <string>
 #include <vector>
 // ros2
@@ -46,6 +48,7 @@
 #include <opencv2/imgproc.hpp>
 // project
 #include "armor_detector/armor_detector_node.hpp"
+#include "armor_detector/armor_trt_detector.hpp"
 #include "armor_detector/types.hpp"
 #include "utils/assert.hpp"
 #include "utils/common.hpp"
@@ -59,6 +62,9 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     RCLCPP_INFO(this->get_logger(), "Starting ArmorDetectorNode!");
     // Detector
     detector_ = initDetector();
+
+    // TensorRT detector
+    initTrtDetector();
 
     // Armors Publisher
     armors_pub_ = this->create_publisher<aerial_interfaces::msg::Armors>("armor_detector/armors",
@@ -126,8 +132,74 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
 }
 
 void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr img_msg) {
-    // Detect armors
-    auto armors = detectArmors(img_msg);
+    auto img_rgb = cv_bridge::toCvShare(img_msg, "rgb8")->image;
+    auto img_bgr = cv_bridge::toCvShare(img_msg, "bgr8")->image;
+
+    std::vector<Armor> armors;
+    if (trt_enable_ && trt_detector_ && trt_detector_->isInitialized()) {
+        auto detections = trt_detector_->infer(img_bgr);
+        cv::Mat debug_img;
+        if (debug_) {
+            debug_img = img_rgb.clone();
+        }
+        for (const auto &det : detections) {
+            if (det.bbox.width <= 1.0F || det.bbox.height <= 1.0F) {
+                continue;
+            }
+
+            int pad_x = static_cast<int>(det.bbox.width * trt_params_.roi_padding);
+            int pad_y = static_cast<int>(det.bbox.height * trt_params_.roi_padding);
+
+            int x = std::max(0, static_cast<int>(det.bbox.x) - pad_x);
+            int y = std::max(0, static_cast<int>(det.bbox.y) - pad_y);
+            int w = std::min(img_rgb.cols - x,
+                             static_cast<int>(det.bbox.width) + pad_x * 2);
+            int h = std::min(img_rgb.rows - y,
+                             static_cast<int>(det.bbox.height) + pad_y * 2);
+            if (w <= 1 || h <= 1) {
+                continue;
+            }
+            cv::Rect roi(x, y, w, h);
+            cv::Mat roi_img = img_rgb(roi);
+
+            auto roi_armors = detectArmors(roi_img, img_msg->header, false, cv::Point2f(x, y));
+            armors.insert(armors.end(), roi_armors.begin(), roi_armors.end());
+
+            if (debug_) {
+                cv::Mat roi_canvas = debug_img(roi);
+                detector_->drawResults(roi_canvas);
+            }
+        }
+
+        if (debug_) {
+            for (const auto &det : detections) {
+                cv::rectangle(debug_img, det.bbox, cv::Scalar(255, 165, 0), 2);
+                std::ostringstream label;
+                label << std::fixed << std::setprecision(2) << det.score;
+                cv::putText(debug_img, label.str(),
+                            cv::Point(static_cast<int>(det.bbox.x),
+                                      std::max(0, static_cast<int>(det.bbox.y) - 5)),
+                            cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 165, 0), 1);
+            }
+            auto final_time = this->now();
+            auto latency = (final_time - img_msg->header.stamp).seconds() * 1000;
+            cv::circle(debug_img, cam_center_ - cam_img_offset_, 5, cv::Scalar(255, 0, 0), 2);
+            std::stringstream latency_ss;
+            latency_ss << "Latency: " << std::fixed << std::setprecision(2) << latency << "ms";
+            auto latency_s = latency_ss.str();
+            cv::putText(debug_img, latency_s, cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0,
+                        cv::Scalar(0, 255, 0), 2);
+            result_img_pub_.publish(
+                cv_bridge::CvImage(img_msg->header, "rgb8", debug_img).toImageMsg());
+            if (!detections.empty()) {
+                binary_img_pub_.publish(
+                    cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img)
+                        .toImageMsg());
+            }
+        }
+    } else {
+        armors = detectArmors(img_rgb, img_msg->header, true);
+    }
 
     if (cam_info_ == nullptr) {
         RCLCPP_ERROR(this->get_logger(),
@@ -216,32 +288,73 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
     return detector;
 }
 
-std::vector<Armor> ArmorDetectorNode::detectArmors(
-    const sensor_msgs::msg::Image::ConstSharedPtr &img_msg) {
-    // Convert ROS img to cv::Mat
-    auto img = cv_bridge::toCvShare(img_msg, "rgb8")->image;
+void ArmorDetectorNode::initTrtDetector() {
+    trt_enable_ = declare_parameter("trt.enable", true);
+    trt_params_.engine_path =
+        declare_parameter("trt.engine_path", std::string("package://armor_detector/model/armor.engine"));
+    trt_params_.input_width = declare_parameter("trt.input_width", 640);
+    trt_params_.input_height = declare_parameter("trt.input_height", 640);
+    trt_params_.num_classes = declare_parameter("trt.num_classes", 3);
+    trt_params_.conf_thres = declare_parameter("trt.conf_thres", 0.25);
+    trt_params_.iou_thres = declare_parameter("trt.iou_thres", 0.45);
+    trt_params_.max_det = declare_parameter("trt.max_det", 100);
+    trt_params_.input_rgb = declare_parameter("trt.input_rgb", true);
+    trt_params_.letterbox = declare_parameter("trt.letterbox", true);
+    trt_params_.bbox_format = declare_parameter("trt.bbox_format", std::string("xywh"));
+    trt_params_.output_normalized = declare_parameter("trt.output_normalized", false);
+    trt_params_.roi_padding = declare_parameter("trt.roi_padding", 0.1);
 
+    trt_params_.engine_path = utils::URLResolver::getResolvedPath(trt_params_.engine_path);
+    if (!trt_enable_) {
+        return;
+    }
+
+    trt_detector_ = std::make_unique<ArmorTrtDetector>(trt_params_, this->get_logger());
+    if (!trt_detector_->isInitialized()) {
+        RCLCPP_WARN(this->get_logger(), "TensorRT detector init failed, fallback to original detector");
+        trt_enable_ = false;
+        trt_detector_.reset();
+    }
+}
+
+std::vector<Armor> ArmorDetectorNode::detectArmors(const cv::Mat &img,
+                                                   const std_msgs::msg::Header &header,
+                                                   bool publish_debug,
+                                                   const cv::Point2f &offset) {
     auto armors = detector_->detect(img);
 
-    auto final_time = this->now();
-    auto latency = (final_time - img_msg->header.stamp).seconds() * 1000;
+    if (offset.x != 0.0F || offset.y != 0.0F) {
+        for (auto &armor : armors) {
+            auto apply_offset = [&](Light &light) {
+                light.cv::RotatedRect::center += offset;
+                light.center += offset;
+                light.left += offset;
+                light.right += offset;
+            };
+            apply_offset(armor.top_light);
+            apply_offset(armor.bottom_light);
+            armor.center = (armor.top_light.center + armor.bottom_light.center) / 2.0F;
+        }
+    }
 
-    // Publish debug info
-    if (debug_) {
+    if (publish_debug && debug_) {
+        auto final_time = this->now();
+        auto latency = (final_time - header.stamp).seconds() * 1000;
+
         binary_img_pub_.publish(
-            cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img).toImageMsg());
+            cv_bridge::CvImage(header, "mono8", detector_->binary_img).toImageMsg());
 
-        detector_->drawResults(img);
+        auto debug_img = img.clone();
+        detector_->drawResults(debug_img);
 
-        // Draw camera center on image
-        cv::circle(img, cam_center_ - cam_img_offset_, 5, cv::Scalar(255, 0, 0), 2);
-        // Draw latency
+        cv::circle(debug_img, cam_center_ - cam_img_offset_, 5, cv::Scalar(255, 0, 0), 2);
         std::stringstream latency_ss;
         latency_ss << "Latency: " << std::fixed << std::setprecision(2) << latency << "ms";
         auto latency_s = latency_ss.str();
-        cv::putText(img, latency_s, cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0,
+        cv::putText(debug_img, latency_s, cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0,
                     cv::Scalar(0, 255, 0), 2);
-        result_img_pub_.publish(cv_bridge::CvImage(img_msg->header, "rgb8", img).toImageMsg());
+        result_img_pub_.publish(
+            cv_bridge::CvImage(header, "rgb8", debug_img).toImageMsg());
     }
 
     return armors;

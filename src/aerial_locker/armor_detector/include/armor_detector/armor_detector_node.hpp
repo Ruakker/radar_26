@@ -30,12 +30,14 @@
 #include <image_transport/image_transport.hpp>
 #include <image_transport/publisher.hpp>
 #include <image_transport/subscriber_filter.hpp>
+#include <opencv2/core.hpp>
 #include <opencv2/core/types.hpp>
 #include <rcl_interfaces/msg/set_parameters_result.hpp>
 #include <rclcpp/publisher.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
+#include <std_msgs/msg/header.hpp>
 #include <std_srvs/srv/set_bool.hpp>
 #include <visualization_msgs/msg/marker_array.hpp>
 // std
@@ -45,6 +47,7 @@
 // project
 #include "armor_detector/armor_detector.hpp"
 #include "armor_detector/armor_pose_estimator.hpp"
+#include "armor_detector/armor_trt_detector.hpp"
 #include "aerial_interfaces/msg/armors.hpp"
 #include "aerial_interfaces/msg/target.hpp"
 
@@ -63,8 +66,11 @@ class ArmorDetectorNode : public rclcpp::Node {
     void updateCameraInfo();
 
     std::unique_ptr<Detector> initDetector();
+    void initTrtDetector();
 
-    std::vector<Armor> detectArmors(const sensor_msgs::msg::Image::ConstSharedPtr &img_msg);
+    std::vector<Armor> detectArmors(const cv::Mat &img, const std_msgs::msg::Header &header,
+                                   bool publish_debug,
+                                   const cv::Point2f &offset = cv::Point2f(0.0F, 0.0F));
 
     void createDebugPublishers() noexcept;
     void destroyDebugPublishers() noexcept;
@@ -78,6 +84,11 @@ class ArmorDetectorNode : public rclcpp::Node {
 
     // Armor Detector
     std::unique_ptr<Detector> detector_;
+
+    // TensorRT detector (ROI pre-detect)
+    bool trt_enable_{false};
+    ArmorTrtDetector::Params trt_params_;
+    std::unique_ptr<ArmorTrtDetector> trt_detector_;
 
     // Pose Solver
     bool use_ba_;
