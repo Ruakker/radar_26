@@ -1,0 +1,117 @@
+#pragma once
+
+#include <zmq.hpp>
+#include <thread>
+#include <atomic>
+#include <functional>
+#include <vector>
+#include <string>
+#include <iostream>
+
+class ZmqReceiver {
+public:
+    using CallbackFunc = std::function<void(const uint8_t* data, size_t len)>;
+
+    /**
+     * @brief 构造函数
+     * @param endpoint ZMQ 连接地址，例如 "tcp://127.0.0.1:5555"
+     * @param type socket 类型，默认为 ZMQ_PULL，也可以是 ZMQ_SUB
+     */
+    ZmqReceiver(const std::string& endpoint, int type = ZMQ_PULL) 
+        : context_(1), socket_(context_, type), endpoint_(endpoint) {
+        
+        // 设置接收超时时间 (100ms)，这对于线程能够优雅退出非常重要
+        // 如果不设置，recv 会无限阻塞，导致析构时线程 join 卡死
+        int timeout_ms = 100;
+        socket_.set(zmq::sockopt::rcvtimeo, timeout_ms);
+        
+        // 如果是 SUB 模式，必须设置订阅过滤器（空字符串表示接收所有）
+        if (type == ZMQ_SUB) {
+            socket_.set(zmq::sockopt::subscribe, "");
+        }
+    }
+
+    // 析构函数：确保线程停止
+    ~ZmqReceiver() {
+        stop();
+    }
+
+    // 禁止拷贝，因为 zmq::socket_t 不可拷贝
+    ZmqReceiver(const ZmqReceiver&) = delete;
+    ZmqReceiver& operator=(const ZmqReceiver&) = delete;
+
+    /**
+     * @brief 注册回调函数
+     */
+    void set_callback(CallbackFunc cb) {
+        callback_ = std::move(cb);
+    }
+
+    /**
+     * @brief 启动接收线程
+     */
+    void start() {
+        if (running_) return;
+
+        try {
+            std::cout << "[ZMQ] Connecting to " << endpoint_ << "..." << std::endl;
+            socket_.connect(endpoint_);
+            
+            running_ = true;
+            // 启动后台线程
+            worker_thread_ = std::thread(&ZmqReceiver::receive_loop, this);
+            std::cout << "[ZMQ] Receiver started." << std::endl;
+        } catch (const zmq::error_t& e) {
+            std::cerr << "[ZMQ] Connection failed: " << e.what() << std::endl;
+        }
+    }
+
+    /**
+     * @brief 停止接收线程
+     */
+    void stop() {
+        if (!running_) return;
+        
+        running_ = false; // 设置标志位，让线程循环在下一次超时后退出
+        
+        if (worker_thread_.joinable()) {
+            worker_thread_.join(); // 等待线程结束
+        }
+        
+        // 可选：显式关闭 socket
+        socket_.close();
+        std::cout << "[ZMQ] Receiver stopped." << std::endl;
+    }
+
+private:
+    /**
+     * @brief 内部接收循环
+     */
+    void receive_loop() {
+        std::cout << "[ZMQ] Receiver thread started." << std::endl;
+        while (running_) {
+            zmq::message_t msg;
+            
+            // recv 返回 std::optional (cppzmq 新版) 或 bool (旧版)
+            // 这里的 recv_flags::none 配合构造函数里的 rcvtimeo 使用
+            auto result = socket_.recv(msg, zmq::recv_flags::none);
+
+            if (result) {
+                // 收到数据
+                if (callback_) {
+                    callback_(static_cast<const uint8_t*>(msg.data()), msg.size());
+                }
+            } else {
+                // 超时或 EAGAIN，继续循环检查 running_ 标志
+            }
+        }
+    }
+
+    zmq::context_t context_;
+    zmq::socket_t socket_;
+    std::string endpoint_;
+    
+    std::thread worker_thread_;
+    std::atomic<bool> running_{false}; // 线程安全标志位
+    CallbackFunc callback_;
+};
