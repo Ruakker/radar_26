@@ -8,11 +8,25 @@
 
     use_pca: true # 使用PCA算法矫正灯条的角点
 
-    light.min_ratio: 0.0001
-    light.max_ratio: 1.0
-    light.max_angle: 40.0
-    light.color_diff_thresh: 20
-    armor.min_light_ratio: 0.6
-    armor.min_center_distance: 0.8
-    armor.max_center_distance: 3.5
-    armor.max_angle: 35.0
+    light:
+      min_ratio: 0.000001
+      max_ratio: 0.4
+      max_angle: 40.0 # 正放时为 0 度
+      color_diff_thresh: 20
+      min_light_ratio: 0.6
+    armor:
+      min_center_distance: 0.8
+      max_center_distance: 3.5
+      max_angle: 40.0 # 正放时为 0 度
+
+    trt:
+      enable: true
+      engine_path: "package://armor_detector/model/armor.engine"
+      input_width: 640
+      input_height: 640
+      num_classes: 3
+      conf_thres: 0.3
+      max_det: 3
+      input_rgb: true
+      letterbox: true
+      roi_padding: 0.1 # 检测框边界扩大比例

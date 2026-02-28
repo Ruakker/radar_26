@@ -251,8 +251,7 @@ std::vector<TrtDetection> ArmorTrtDetector::infer(const cv::Mat &bgr_img) {
     nvinfer1::Dims out_dims = context->getTensorShape(output_name_.c_str());
     std::vector<int> dims(out_dims.d, out_dims.d + out_dims.nbDims);
 
-    auto dets = decodeDetections(output_data, dims, lb_info, bgr_img.cols, bgr_img.rows);
-    return nms(dets);
+    return decodeDetections(output_data, dims, lb_info, bgr_img.cols, bgr_img.rows);
 }
 
 std::vector<TrtDetection> ArmorTrtDetector::decodeDetections(const std::vector<float> &output,
@@ -265,9 +264,35 @@ std::vector<TrtDetection> ArmorTrtDetector::decodeDetections(const std::vector<f
         return dets;
     }
 
-    int nb_dims = static_cast<int>(dims.size());
+    auto to_image_rect = [&](float x1, float y1, float x2, float y2) {
+        cv::Rect2f rect(x1, y1, x2 - x1, y2 - y1);
+
+        if (params_.letterbox) {
+            rect.x = (rect.x - info.pad_w) / info.scale;
+            rect.y = (rect.y - info.pad_h) / info.scale;
+            rect.width = rect.width / info.scale;
+            rect.height = rect.height / info.scale;
+        } else {
+            float sx = static_cast<float>(orig_w) / params_.input_width;
+            float sy = static_cast<float>(orig_h) / params_.input_height;
+            rect.x *= sx;
+            rect.y *= sy;
+            rect.width *= sx;
+            rect.height *= sy;
+        }
+
+        rect.x = std::max(0.0F, rect.x);
+        rect.y = std::max(0.0F, rect.y);
+        rect.width = std::max(0.0F,
+                              std::min(rect.width, static_cast<float>(orig_w) - rect.x));
+        rect.height = std::max(0.0F,
+                               std::min(rect.height, static_cast<float>(orig_h) - rect.y));
+        return rect;
+    };
+
     int rows = 0;
     bool col_major = false;
+    int nb_dims = static_cast<int>(dims.size());
     if (nb_dims == 3) {
         if (dims[2] == 6) {
             rows = dims[1];
@@ -287,7 +312,7 @@ std::vector<TrtDetection> ArmorTrtDetector::decodeDetections(const std::vector<f
     }
 
     if (rows <= 0) {
-        RCLCPP_WARN(logger_, "Unexpected output dims for TensorRT detector");
+        RCLCPP_WARN(logger_, "Unexpected YOLO26 end2end output dims for TensorRT detector");
         return dets;
     }
 
@@ -309,44 +334,12 @@ std::vector<TrtDetection> ArmorTrtDetector::decodeDetections(const std::vector<f
             continue;
         }
 
-        if (params_.output_normalized) {
-            x *= static_cast<float>(params_.input_width);
-            y *= static_cast<float>(params_.input_height);
-            w *= static_cast<float>(params_.input_width);
-            h *= static_cast<float>(params_.input_height);
-        }
-
-        cv::Rect2f rect;
-        if (params_.bbox_format == "xyxy") {
-            rect = cv::Rect2f(cv::Point2f(x, y), cv::Point2f(w, h));
-        } else {
-            rect = cv::Rect2f(x - w / 2.0F, y - h / 2.0F, w, h);
-        }
-
-        if (params_.letterbox) {
-            rect.x = (rect.x - info.pad_w) / info.scale;
-            rect.y = (rect.y - info.pad_h) / info.scale;
-            rect.width = rect.width / info.scale;
-            rect.height = rect.height / info.scale;
-        } else {
-            float sx = static_cast<float>(orig_w) / params_.input_width;
-            float sy = static_cast<float>(orig_h) / params_.input_height;
-            rect.x *= sx;
-            rect.y *= sy;
-            rect.width *= sx;
-            rect.height *= sy;
-        }
-
-        rect.x = std::max(0.0F, rect.x);
-        rect.y = std::max(0.0F, rect.y);
-        rect.width = std::min(rect.width, static_cast<float>(orig_w) - rect.x);
-        rect.height = std::min(rect.height, static_cast<float>(orig_h) - rect.y);
-
         TrtDetection det;
-        det.bbox = rect;
+        det.bbox = to_image_rect(x, y, w, h);
         det.score = conf;
         det.class_id = static_cast<int>(std::round(cls));
-        if (det.class_id < 0 || det.class_id >= params_.num_classes) {
+        if (det.class_id < 0 || det.class_id >= params_.num_classes || det.bbox.width <= 1.0F ||
+            det.bbox.height <= 1.0F) {
             continue;
         }
         dets.push_back(det);
@@ -361,50 +354,6 @@ std::vector<TrtDetection> ArmorTrtDetector::decodeDetections(const std::vector<f
     }
 
     return dets;
-}
-
-float ArmorTrtDetector::iou(const cv::Rect2f &a, const cv::Rect2f &b) {
-    float inter_x1 = std::max(a.x, b.x);
-    float inter_y1 = std::max(a.y, b.y);
-    float inter_x2 = std::min(a.x + a.width, b.x + b.width);
-    float inter_y2 = std::min(a.y + a.height, b.y + b.height);
-    float inter_w = std::max(0.0F, inter_x2 - inter_x1);
-    float inter_h = std::max(0.0F, inter_y2 - inter_y1);
-    float inter_area = inter_w * inter_h;
-    float union_area = a.area() + b.area() - inter_area;
-    if (union_area <= 0.0F) {
-        return 0.0F;
-    }
-    return inter_area / union_area;
-}
-
-std::vector<TrtDetection> ArmorTrtDetector::nms(const std::vector<TrtDetection> &dets) const {
-    std::vector<TrtDetection> result;
-    std::vector<bool> suppressed(dets.size(), false);
-
-    for (size_t i = 0; i < dets.size(); ++i) {
-        if (suppressed[i]) {
-            continue;
-        }
-        result.push_back(dets[i]);
-        for (size_t j = i + 1; j < dets.size(); ++j) {
-            if (suppressed[j]) {
-                continue;
-            }
-            if (dets[i].class_id != dets[j].class_id) {
-                continue;
-            }
-            if (iou(dets[i].bbox, dets[j].bbox) > params_.iou_thres) {
-                suppressed[j] = true;
-            }
-        }
-    }
-
-    if (params_.max_det > 0 && static_cast<int>(result.size()) > params_.max_det) {
-        result.resize(params_.max_det);
-    }
-
-    return result;
 }
 
 }  // namespace armor_detector

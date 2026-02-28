@@ -29,12 +29,9 @@ class ArmorTrtDetector {
         int input_height = 640;
         int num_classes = 3;
         float conf_thres = 0.25f;
-        float iou_thres = 0.45f;
         int max_det = 100;
         bool input_rgb = true;
         bool letterbox = true;
-        std::string bbox_format = "xywh";  // "xywh" or "xyxy"
-        bool output_normalized = false;
         float roi_padding = 0.1f;
     };
 
@@ -59,9 +56,6 @@ class ArmorTrtDetector {
                                                const LetterboxInfo &info,
                                                int orig_w,
                                                int orig_h) const;
-
-    static float iou(const cv::Rect2f &a, const cv::Rect2f &b);
-    std::vector<TrtDetection> nms(const std::vector<TrtDetection> &dets) const;
 
     bool initEngine();
 

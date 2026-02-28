@@ -142,11 +142,15 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
         if (debug_) {
             debug_img = img_rgb.clone();
         }
+
+        std::sort(detections.begin(), detections.end(),
+                  [](const TrtDetection &a, const TrtDetection &b) { return a.score > b.score; });
         for (const auto &det : detections) {
             if (det.bbox.width <= 1.0F || det.bbox.height <= 1.0F) {
                 continue;
             }
 
+            // Expand the ROI by a certain ratio to avoid cutting off the armor
             int pad_x = static_cast<int>(det.bbox.width * trt_params_.roi_padding);
             int pad_y = static_cast<int>(det.bbox.height * trt_params_.roi_padding);
 
@@ -162,13 +166,13 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
             cv::Rect roi(x, y, w, h);
             cv::Mat roi_img = img_rgb(roi);
 
-            auto roi_armors = detectArmors(roi_img, img_msg->header, false, cv::Point2f(x, y));
-            armors.insert(armors.end(), roi_armors.begin(), roi_armors.end());
+            armors = detectArmors(roi_img, img_msg->header, false, cv::Point2f(x, y));
 
             if (debug_) {
                 cv::Mat roi_canvas = debug_img(roi);
                 detector_->drawResults(roi_canvas);
             }
+            break;  // Only process the highest confidence detection
         }
 
         if (debug_) {
@@ -296,12 +300,9 @@ void ArmorDetectorNode::initTrtDetector() {
     trt_params_.input_height = declare_parameter("trt.input_height", 640);
     trt_params_.num_classes = declare_parameter("trt.num_classes", 3);
     trt_params_.conf_thres = declare_parameter("trt.conf_thres", 0.25);
-    trt_params_.iou_thres = declare_parameter("trt.iou_thres", 0.45);
     trt_params_.max_det = declare_parameter("trt.max_det", 100);
     trt_params_.input_rgb = declare_parameter("trt.input_rgb", true);
     trt_params_.letterbox = declare_parameter("trt.letterbox", true);
-    trt_params_.bbox_format = declare_parameter("trt.bbox_format", std::string("xywh"));
-    trt_params_.output_normalized = declare_parameter("trt.output_normalized", false);
     trt_params_.roi_padding = declare_parameter("trt.roi_padding", 0.1);
 
     trt_params_.engine_path = utils::URLResolver::getResolvedPath(trt_params_.engine_path);
