@@ -32,16 +32,23 @@ transform:
 
   # 以下是ENTERPRIZE 2025赛季雷达站的实际相机参数
   # 如果你要使用ENTERPRIZE开源的第视角视频,请务必修改以下参数为你的相机参数
-  K: [[5033.780199, 0.000000, 2829.234535],
-      [0.000000, 5036.139955, 1929.489557],
-      [0.000000, 0.000000, 1.000000]]
-  dist_coeffs: [-0.061883, 0.104794, 0.000434, -0.000036, 0.000000]
+  # K: [[5033.780199, 0.000000, 2829.234535],
+  #     [0.000000, 5036.139955, 1929.489557],
+  #     [0.000000, 0.000000, 1.000000]]
+  # dist_coeffs: [-0.061883, 0.104794, 0.000434, -0.000036, 0.000000]
 
   # gazebo 仿真用内参
   # K: [[5.00048614e+03, 0.00000000e+00, 2.73600000e+03],
   #     [0.00000000e+00, 5.00048669e+03, 1.82400000e+03],
   #     [0.00000000e+00, 0.00000000e+00, 1.00000000e+00]]
   # dist_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
+
+  # 家里标出来的
+  K: [[5142.3, 0.000000, 2718.9],
+      [0.000000, 5136.0, 1868.5],
+      [0.000000, 0.000000, 1.000000]]
+  dist_coeffs: [-0.06414050, 0.25515976, 0.00000000, 0.00000000, -0.27308605]
+
   verbose: true
 
   ## The below parameters are only used for mimic or demostration purposes
@@ -54,11 +61,12 @@ transform:
 
 field:
   # mesh_path: "field/RMUC2026.PLY"       ## 26赛季场地文件
-  mesh_path: "field/RMUC2025_National.PLY"       ## 全国赛场地文件
-  # mesh_path: "field/RMUC2025_Regional.PLY"     ## 区域赛场地文件
+  # mesh_path: "field/RMUC2025_National.PLY"       ## 全国赛场地文件
+  mesh_path: "field/RMUC2025_Regional.PLY"     ## 区域赛场地文件
   # keypoints: "transform/keypoint_6_2026.txt"          ## 全国赛场地关键点文件
-  keypoints: "transform/keypoint_6_2025.txt"     ## 全国赛场地关键点文件
+  # keypoints: "transform/keypoint_6_2025.txt"     ## 全国赛场地关键点文件
   # keypoints: "transform/keypoint_6_region.txt" ## 区域赛场地关键点文件
+  keypoints: "transform/keypoint_6_home.txt" ## 家里测试用
   
 referee:
   port: "/dev/ttyCH340"   ## 串口第一默认写入文件
@@ -66,7 +74,7 @@ referee:
   baudrate: 115200            ## 串口波特率
 
 debug:
-  inference_video: true                   # 是否启用视频推理
+  inference_video: false                   # 是否启用视频推理
   video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/7.27-南昌大学.mp4"  # 视频源路径
 
   inference_ros_image: false          # 是否启用ROS图像推理

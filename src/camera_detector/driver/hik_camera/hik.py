@@ -529,12 +529,13 @@ class SimpleHikCamera(Node):
                     dtype=np.uint8,
                 ).reshape(self.height, self.width)
 
-                rgb = cv2.cvtColor(np_data_buf, cv2.COLOR_BAYER_GR2RGB)
-                self.ring_buffer.put(rgb, time_stamp)
+                bgr = cv2.cvtColor(np_data_buf, cv2.COLOR_BAYER_GR2BGR)
+                self.ring_buffer.put(bgr, time_stamp)
 
                 # sace the frames
                 if self.enable_save and not self.save_queue.full():
                     try:
+                        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
                         rgb_view = rgb.view()
                         rgb_view.flags.writeable = False
                         self.save_queue.put(
