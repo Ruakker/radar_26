@@ -31,16 +31,16 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 // project
 #include "aerial_interfaces/msg/armor.hpp"
-#include "utils/math/pnp_solver.hpp"
 #include "armor_detector/types.hpp"
+#include "utils/math/pnp_solver.hpp"
 
 namespace armor_detector {
 class ArmorPoseEstimator {
    public:
     explicit ArmorPoseEstimator(sensor_msgs::msg::CameraInfo::SharedPtr camera_info);
 
-    std::vector<aerial_interfaces::msg::Armor> extractArmorPoses(const std::vector<Armor> &armors,
-                                                             Eigen::Matrix3d R_imu_camera);
+    aerial_interfaces::msg::Armor extractArmorPoses(const std::vector<Armor> &armors,
+                                                    Eigen::Matrix3d R_imu_camera);
 
    private:
     std::unique_ptr<utils::PnPSolver> pnp_solver_;
@@ -48,6 +48,11 @@ class ArmorPoseEstimator {
     // Image dimensions
     uint32_t image_width_;
     uint32_t image_height_;
+
+    // PnP input points
+    std::vector<cv::Point2f> image_points_;
+    std::vector<cv::Point3f> object_points_;
+    std::vector<cv::Point3f> all_object_points_;
 };
 }  // namespace armor_detector
 #endif  // ARMOR_POSE_ESTIMATOR_HPP_

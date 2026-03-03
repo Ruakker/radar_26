@@ -33,7 +33,6 @@
 * `light.min_ratio` (`double`, default: 0.08) - 灯条最小长宽比
 * `light.max_ratio` (`double`, default: 0.4) - 灯条最大长宽比
 * `light.max_angle` (`double`, default: 40) - 灯条最大倾斜角度
-* `light.color_diff_thresh` (`int`, default: 25) - 灯条颜色差异阈值`
 * `armor.min_light_ratio` (`double`, default: 0.6) - 装甲板最小长宽比
 * `armor.min_small_center_distance` (`double`, default: 0.8) - 小装甲板最小中心距离长宽比
 * `armor.max_small_center_distance` (`double`, default: 3.2) - 小装甲板最大中心距离长宽比
@@ -59,7 +58,7 @@
 
 通过 findContours 得到轮廓，再通过 minAreaRect 获得最小外接矩形，对其进行长宽比和倾斜角度的判断，可以高效的筛除形状不满足的亮斑。
 
-判断灯条颜色这里采用了对轮廓内的的R/B值求和，判断两和的的大小的方法，若 `sum_r > sum_b` 则认为是红色灯条，反之则认为是蓝色灯条。
+灯条颜色不再在传统视觉阶段计算，而是直接使用 TensorRT 检测结果中的 `class_id` 映射得到颜色。
 
 | ![](docs/red.png) | ![](docs/blue.png) |
 | :---------------: | :----------------: |

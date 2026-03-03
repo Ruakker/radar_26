@@ -18,6 +18,7 @@
 
 #include <Eigen/Dense>
 #include <opencv2/calib3d.hpp>
+#include <opencv2/core/mat.hpp>
 #include <opencv2/imgproc.hpp>
 #include <unordered_map>
 #include <vector>
@@ -27,36 +28,20 @@ class PnPSolver {
    public:
     PnPSolver(const std::array<double, 9> &camera_matrix,
               const std::vector<double> &distortion_coefficients,
-              cv::SolvePnPMethod method = cv::SOLVEPNP_IPPE);
-
-    // Set an object coord system
-    void setObjectPoints(const std::vector<cv::Point3f> &object_points) noexcept;
+              cv::SolvePnPMethod method = cv::SOLVEPNP_SQPNP);
 
     // Get 3d position of the object coord system using PnP algorithm
-    template <class InputArray>
-    bool solvePnPGeneric(const InputArray &image_points, std::vector<cv::Mat> &rvecs,
-                         std::vector<cv::Mat> &tvecs) {
-        rvecs.clear();
-        tvecs.clear();
-        int solutions = cv::solvePnPGeneric(object_points_, image_points, camera_matrix_,
-                                            distortion_coefficients_, rvecs, tvecs, false, method_);
-        return solutions > 0;
-    }
-
-    // Get 3d position of the object coord system using PnP algorithm
-    template <class InputArray>
-    bool solvePnP(const InputArray &image_points, cv::Mat &rvec, cv::Mat &tvec) {
-        return cv::solvePnP(object_points_, image_points, camera_matrix_, distortion_coefficients_,
+    bool solvePnP(cv::InputArray object_points, cv::InputArray image_points, cv::Mat &rvec, cv::Mat &tvec) {
+        return cv::solvePnP(object_points, image_points, camera_matrix_, distortion_coefficients_,
                             rvec, tvec, false, method_);
     }
 
     // Refine an existing PnP solution using Levenberg-Marquardt optimization
-    template <class InputArray>
-    bool refinePnPLM(const InputArray &image_points, cv::Mat &rvec, cv::Mat &tvec) {
+    bool refinePnPLM(cv::InputArray object_points, cv::InputArray image_points, cv::Mat &rvec, cv::Mat &tvec) {
         if (rvec.empty() || tvec.empty()) {
             return false;
         }
-        cv::solvePnPRefineLM(object_points_, image_points, camera_matrix_,
+        cv::solvePnPRefineLM(object_points, image_points, camera_matrix_,
                              distortion_coefficients_, rvec, tvec);
         return true;
     }
@@ -64,11 +49,11 @@ class PnPSolver {
     // Calculate the distance between armor center and image center
     float calculateDistanceToCenter(const cv::Point2f &image_point) const noexcept;
 
-    double calculateReprojectionError(const std::vector<cv::Point2f> &image_points,
+    double calculateReprojectionError(const std::vector<cv::Point3f> &object_points,
+                                      const std::vector<cv::Point2f> &image_points,
                                       const cv::Mat &rvec, const cv::Mat &tvec) const noexcept;
 
    private:
-    std::vector<cv::Point3f> object_points_;
     cv::Mat camera_matrix_;
     cv::Mat distortion_coefficients_;
     cv::SolvePnPMethod method_;

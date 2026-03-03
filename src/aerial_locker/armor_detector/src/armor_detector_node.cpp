@@ -27,6 +27,7 @@
 #include <memory>
 #include <numeric>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 // ros2
@@ -49,6 +50,7 @@
 // project
 #include "armor_detector/armor_detector_node.hpp"
 #include "armor_detector/armor_trt_detector.hpp"
+#include "armor_detector/light_subpix_corrector.hpp"
 #include "armor_detector/types.hpp"
 #include "utils/assert.hpp"
 #include "utils/common.hpp"
@@ -67,8 +69,8 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     initTrtDetector();
 
     // Armors Publisher
-    armors_pub_ = this->create_publisher<aerial_interfaces::msg::Armors>("armor_detector/armors",
-                                                                     rclcpp::SensorDataQoS());
+    armor_pub_ = this->create_publisher<aerial_interfaces::msg::Armor>("armor_detector/armor",
+                                                                       rclcpp::SensorDataQoS());
 
     // Transform initialize
     odom_frame_ = this->declare_parameter("target_frame", "odom");
@@ -76,23 +78,14 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
 
     // Visualization Marker Publisher
     // See http://wiki.ros.org/rviz/DisplayTypes/Marker
-    armor_marker_.ns = "armors";
+    armor_marker_.ns = "armor";
     armor_marker_.action = visualization_msgs::msg::Marker::ADD;
-    armor_marker_.type = visualization_msgs::msg::Marker::SPHERE;
-    armor_marker_.scale.x = armor_marker_.scale.y = armor_marker_.scale.z = 0.02;
+    armor_marker_.type = visualization_msgs::msg::Marker::CYLINDER;
+    armor_marker_.scale.x = armor_marker_.scale.y = 0.050;
+    armor_marker_.scale.z = 0.020;
     armor_marker_.color.a = 0.5;
-    armor_marker_.color.r = 1.0;
+    armor_marker_.color.b = 1.0;
     armor_marker_.lifetime = rclcpp::Duration::from_seconds(0.1);
-
-    text_marker_.ns = "classification";
-    text_marker_.action = visualization_msgs::msg::Marker::ADD;
-    text_marker_.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
-    text_marker_.scale.z = 0.1;
-    text_marker_.color.a = 1.0;
-    text_marker_.color.r = 1.0;
-    text_marker_.color.g = 1.0;
-    text_marker_.color.b = 1.0;
-    text_marker_.lifetime = rclcpp::Duration::from_seconds(0.1);
 
     marker_pub_ =
         this->create_publisher<visualization_msgs::msg::MarkerArray>("armor_detector/marker", 10);
@@ -109,6 +102,19 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
             debug_ = p.as_bool();
             debug_ ? createDebugPublishers() : destroyDebugPublishers();
         });
+
+    // Color
+    std::vector<std::string> detect_color_str =
+        declare_parameter("detect_color", std::vector<std::string>{"RED", "BLUE"});
+    for (const auto &color_str : detect_color_str) {
+        if (color_str == "RED") {
+            detect_colors.push_back(utils::EnemyColor::RED);
+        } else if (color_str == "BLUE") {
+            detect_colors.push_back(utils::EnemyColor::BLUE);
+        } else {
+            RCLCPP_ERROR(this->get_logger(), "Unknown color: %s", color_str.c_str());
+        }
+    }
 
     cam_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
         "camera_info", rclcpp::SensorDataQoS(),
@@ -136,88 +142,101 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
     auto img_bgr = cv_bridge::toCvShare(img_msg, "bgr8")->image;
 
     std::vector<Armor> armors;
-    if (trt_enable_ && trt_detector_ && trt_detector_->isInitialized()) {
-        auto detections = trt_detector_->infer(img_bgr);
-        cv::Mat debug_img;
-        if (debug_) {
-            debug_img = img_rgb.clone();
+    // auto detections = trt_detector_->infer(img_bgr);
+    std::vector<TrtDetection> detections = {{{750.0f, 750.0f, 250.0f, 250.0f}, 0.95f, 1}};
+    cv::Mat debug_img;
+    if (debug_) {
+        debug_img = img_rgb.clone();
+    }
+
+    std::sort(detections.begin(), detections.end(),
+              [](const TrtDetection &a, const TrtDetection &b) { return a.score > b.score; });
+    for (const auto &det : detections) {
+        if (det.bbox.width <= 1.0F || det.bbox.height <= 1.0F) {
+            continue;
+        }
+        utils::EnemyColor mapped_color = utils::EnemyColor::WHITE;
+        if (!mapTrtClassToColor(det.class_id, mapped_color)) {
+            continue;
+        }
+        if (std::find(detect_colors.begin(), detect_colors.end(), mapped_color) ==
+            detect_colors.end()) {
+            continue;
         }
 
-        std::sort(detections.begin(), detections.end(),
-                  [](const TrtDetection &a, const TrtDetection &b) { return a.score > b.score; });
+        // Expand the ROI by a certain ratio to avoid cutting off the armor
+        int pad_x = static_cast<int>(det.bbox.width * trt_params_.roi_padding);
+        int pad_y = static_cast<int>(det.bbox.height * trt_params_.roi_padding);
+
+        int x = std::max(0, static_cast<int>(det.bbox.x) - pad_x);
+        int y = std::max(0, static_cast<int>(det.bbox.y) - pad_y);
+        int w = std::min(img_rgb.cols - x, static_cast<int>(det.bbox.width) + pad_x * 2);
+        int h = std::min(img_rgb.rows - y, static_cast<int>(det.bbox.height) + pad_y * 2);
+        if (w <= 1 || h <= 1) {
+            continue;
+        }
+        cv::Rect roi(x, y, w, h);
+        cv::Mat roi_img = img_rgb(roi);
+
+        detector_->detect_color = mapped_color;
+        armors = detectArmors(roi_img, img_msg->header, cv::Point2f(x, y));
+
+        if (debug_) {
+            cv::Mat roi_canvas = debug_img(roi);
+            detector_->drawResults(roi_canvas);
+        }
+        break;  // Only process the highest confidence detection
+    }
+
+    if (debug_) {
         for (const auto &det : detections) {
-            if (det.bbox.width <= 1.0F || det.bbox.height <= 1.0F) {
-                continue;
-            }
-
-            // Expand the ROI by a certain ratio to avoid cutting off the armor
-            int pad_x = static_cast<int>(det.bbox.width * trt_params_.roi_padding);
-            int pad_y = static_cast<int>(det.bbox.height * trt_params_.roi_padding);
-
-            int x = std::max(0, static_cast<int>(det.bbox.x) - pad_x);
-            int y = std::max(0, static_cast<int>(det.bbox.y) - pad_y);
-            int w = std::min(img_rgb.cols - x,
-                             static_cast<int>(det.bbox.width) + pad_x * 2);
-            int h = std::min(img_rgb.rows - y,
-                             static_cast<int>(det.bbox.height) + pad_y * 2);
-            if (w <= 1 || h <= 1) {
-                continue;
-            }
-            cv::Rect roi(x, y, w, h);
-            cv::Mat roi_img = img_rgb(roi);
-
-            armors = detectArmors(roi_img, img_msg->header, false, cv::Point2f(x, y));
-
-            if (debug_) {
-                cv::Mat roi_canvas = debug_img(roi);
-                detector_->drawResults(roi_canvas);
-            }
-            break;  // Only process the highest confidence detection
+            cv::rectangle(debug_img, det.bbox, cv::Scalar(255, 165, 0), 2);
+            std::ostringstream label;
+            label << std::fixed << std::setprecision(2) << det.score;
+            cv::putText(debug_img, label.str(),
+                        cv::Point(static_cast<int>(det.bbox.x),
+                                  std::max(0, static_cast<int>(det.bbox.y) - 5)),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 165, 0), 1);
         }
-
-        if (debug_) {
-            for (const auto &det : detections) {
-                cv::rectangle(debug_img, det.bbox, cv::Scalar(255, 165, 0), 2);
-                std::ostringstream label;
-                label << std::fixed << std::setprecision(2) << det.score;
-                cv::putText(debug_img, label.str(),
-                            cv::Point(static_cast<int>(det.bbox.x),
-                                      std::max(0, static_cast<int>(det.bbox.y) - 5)),
-                            cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 165, 0), 1);
-            }
-            auto final_time = this->now();
-            auto latency = (final_time - img_msg->header.stamp).seconds() * 1000;
-            cv::circle(debug_img, cam_center_ - cam_img_offset_, 5, cv::Scalar(255, 0, 0), 2);
-            std::stringstream latency_ss;
-            latency_ss << "Latency: " << std::fixed << std::setprecision(2) << latency << "ms";
-            auto latency_s = latency_ss.str();
-            cv::putText(debug_img, latency_s, cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0,
-                        cv::Scalar(0, 255, 0), 2);
-            result_img_pub_.publish(
-                cv_bridge::CvImage(img_msg->header, "rgb8", debug_img).toImageMsg());
-            if (!detections.empty()) {
-                binary_img_pub_.publish(
-                    cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img)
-                        .toImageMsg());
-            }
+        auto final_time = this->now();
+        auto latency = (final_time - img_msg->header.stamp).seconds() * 1000;
+        cv::circle(debug_img, cam_center_ - cam_img_offset_, 5, cv::Scalar(255, 0, 0), 2);
+        std::stringstream latency_ss;
+        latency_ss << "Latency: " << std::fixed << std::setprecision(2) << latency << "ms";
+        auto latency_s = latency_ss.str();
+        cv::putText(debug_img, latency_s, cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0,
+                    cv::Scalar(0, 255, 0), 2);
+        result_img_pub_.publish(
+            cv_bridge::CvImage(img_msg->header, "rgb8", debug_img).toImageMsg());
+        if (!detections.empty()) {
+            binary_img_pub_.publish(
+                cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img).toImageMsg());
         }
-    } else {
-        armors = detectArmors(img_rgb, img_msg->header, true);
     }
 
     if (cam_info_ == nullptr) {
         RCLCPP_ERROR(this->get_logger(),
-                  "Camera info is not available, cannot compensate armor corners.");
+                     "Camera info is not available, cannot compensate armor corners.");
         return;
     }
 
-    // Init message
-    armors_msg_.header = img_msg->header;
-    armors_msg_.armors.clear();
-
     // Extract armor poses
+    armor_msg_.valid = false;
     if (armor_pose_estimator_ != nullptr) {
-        armors_msg_.armors = armor_pose_estimator_->extractArmorPoses(armors, imu_to_camera_);
+        // 按照灯条面积取前 3 armors
+        if (armors.size() > 3) {
+            std::nth_element(
+                armors.begin(), armors.begin() + 3, armors.end(),
+                [](const Armor &a1, const Armor &a2) { return a1.lights_area > a2.lights_area; });
+            armors.erase(armors.begin() + 3, armors.end());
+        }
+        std::sort(armors.begin(), armors.end(),
+                  [](const Armor &a1, const Armor &a2) { return a1.center.x < a2.center.x; });
+        armor_msg_ = armor_pose_estimator_->extractArmorPoses(armors, imu_to_camera_);
+        armor_msg_.header = img_msg->header;
+        if (armor_msg_.valid == false) {
+            RCLCPP_WARN(this->get_logger(), "Failed to extract armor pose.");
+        }
     } else {
         RCLCPP_WARN(this->get_logger(), "PnP Failed!");
     }
@@ -226,23 +245,27 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
     if (debug_) {
         marker_array_.markers.clear();
         armor_marker_.id = 0;
-        text_marker_.id = 0;
-        armor_marker_.header = text_marker_.header = armors_msg_.header;
+        armor_marker_.header = armor_msg_.header;
         // Fill the markers
-        for (const auto &armor : armors_msg_.armors) {
-            armor_marker_.pose = armor.pose;
-            armor_marker_.id++;
-            text_marker_.pose.position = armor.pose.position;
-            text_marker_.id++;
-            text_marker_.pose.position.y -= 0.1;
-            marker_array_.markers.emplace_back(armor_marker_);
-            marker_array_.markers.emplace_back(text_marker_);
-        }
+        armor_marker_.pose.position = armor_msg_.pose.position;
+        // PnP 解算得到的姿态以 Z 轴为前方（相机坐标系），但 CYLINDER 类型的 Marker 以 Y 轴为前方，需要进行坐标轴变换
+        tf2::Quaternion q_from_pnp;
+        tf2::fromMsg(armor_msg_.pose.orientation, q_from_pnp);
+
+        // 创建一个将 Z 轴旋转到 Y 轴的修正量 (绕 X 轴旋转 90 度)
+        tf2::Quaternion q_adj;
+        q_adj.setRPY(M_PI / 2.0, 0, 0);
+
+        // 合并旋转：先修正 Marker 轴向，再应用 PnP 姿态
+        tf2::Quaternion q_final = q_from_pnp * q_adj;
+        armor_marker_.pose.orientation = tf2::toMsg(q_final.normalize());
+        armor_marker_.id++;
+        marker_array_.markers.emplace_back(armor_marker_);
         publishMarkers();
     }
 
-    // Publishing detected armors
-    armors_pub_->publish(armors_msg_);
+    // Publishing detected armor
+    armor_pub_->publish(armor_msg_);
 }
 
 std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
@@ -252,37 +275,38 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
     param_desc.integer_range[0].from_value = 0;
     param_desc.integer_range[0].to_value = 255;
     int binary_thres = declare_parameter("binary_thres", 160, param_desc);
-    std::vector<std::string> detect_color_str =
-        declare_parameter("detect_color", std::vector<std::string>{"RED", "BLUE"});
-    std::vector<utils::EnemyColor> detect_color;
-    for (const auto &color_str : detect_color_str) {
-        if (color_str == "RED") {
-            detect_color.push_back(utils::EnemyColor::RED);
-        } else if (color_str == "BLUE") {
-            detect_color.push_back(utils::EnemyColor::BLUE);
-        } else {
-            RCLCPP_ERROR(this->get_logger(), "Unknown color: %s", color_str.c_str());
-        }
-    }
 
     Detector::LightParams l_params = {
         .min_ratio = declare_parameter("light.min_ratio", 0.08),
         .max_ratio = declare_parameter("light.max_ratio", 0.4),
+        .max_parallel_error = declare_parameter("light.max_parallel_error", 20.0),
         .max_angle = declare_parameter("light.max_angle", 40.0),
+        .min_area = declare_parameter("light.min_area", 8.0),
+        .max_area = declare_parameter("light.max_area", -1.0),
+        .poly_epsilon_ratio = declare_parameter("light.poly_epsilon_ratio", 0.02),
+        .max_lights = static_cast<int>(declare_parameter("light.max_lights", 20)),
         .color_diff_thresh = static_cast<int>(declare_parameter("light.color_diff_thresh", 25))};
 
     Detector::ArmorParams a_params = {
         .min_light_ratio = declare_parameter("armor.min_light_ratio", 0.6),
         .min_center_distance = declare_parameter("armor.min_center_distance", 0.8),
         .max_center_distance = declare_parameter("armor.max_center_distance", 3.2),
-        .max_angle = declare_parameter("armor.max_angle", 35.0)};
+        .max_angle = declare_parameter("armor.max_angle", 35.0),
+        .max_horizontal_offset = declare_parameter("armor.max_horizontal_offset", 1.2)};
 
-    auto detector = std::make_unique<Detector>(binary_thres, detect_color, l_params, a_params);
+    auto detector = std::make_unique<Detector>(binary_thres, l_params, a_params);
 
     // Init Corrector
-    bool use_pca = this->declare_parameter("use_pca", true);
-    if (use_pca) {
-        detector->corner_corrector = std::make_unique<LightCornerCorrector>();
+    bool use_subpix = this->declare_parameter("use_subpix", false);
+
+    if (use_subpix) {
+        LightSubpixCorrector::Params subpix_params{
+            .win_size = static_cast<int>(declare_parameter("subpix.win_size", 3)),
+            .zero_zone = static_cast<int>(declare_parameter("subpix.zero_zone", -1)),
+            .max_iters = static_cast<int>(declare_parameter("subpix.max_iters", 20)),
+            .epsilon = declare_parameter("subpix.epsilon", 0.01),
+        };
+        detector->subpix_corrector = std::make_unique<LightSubpixCorrector>(subpix_params);
     }
 
     // Set dynamic parameter callback
@@ -293,9 +317,8 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
 }
 
 void ArmorDetectorNode::initTrtDetector() {
-    trt_enable_ = declare_parameter("trt.enable", true);
-    trt_params_.engine_path =
-        declare_parameter("trt.engine_path", std::string("package://armor_detector/model/armor.engine"));
+    trt_params_.engine_path = declare_parameter(
+        "trt.engine_path", std::string("package://armor_detector/model/armor.engine"));
     trt_params_.input_width = declare_parameter("trt.input_width", 640);
     trt_params_.input_height = declare_parameter("trt.input_height", 640);
     trt_params_.num_classes = declare_parameter("trt.num_classes", 3);
@@ -304,61 +327,51 @@ void ArmorDetectorNode::initTrtDetector() {
     trt_params_.input_rgb = declare_parameter("trt.input_rgb", true);
     trt_params_.letterbox = declare_parameter("trt.letterbox", true);
     trt_params_.roi_padding = declare_parameter("trt.roi_padding", 0.1);
+    trt_class_id_red_ = declare_parameter("trt.class_id_red", 0);
+    trt_class_id_blue_ = declare_parameter("trt.class_id_blue", 1);
+    trt_class_id_white_ = declare_parameter("trt.class_id_white", 2);
 
     trt_params_.engine_path = utils::URLResolver::getResolvedPath(trt_params_.engine_path);
-    if (!trt_enable_) {
-        return;
-    }
 
     trt_detector_ = std::make_unique<ArmorTrtDetector>(trt_params_, this->get_logger());
     if (!trt_detector_->isInitialized()) {
-        RCLCPP_WARN(this->get_logger(), "TensorRT detector init failed, fallback to original detector");
-        trt_enable_ = false;
-        trt_detector_.reset();
+        RCLCPP_FATAL(this->get_logger(),
+                     "TensorRT detector init failed. Exiting because TRT is mandatory.");
+        throw std::runtime_error("TensorRT detector initialization failed");
     }
 }
 
 std::vector<Armor> ArmorDetectorNode::detectArmors(const cv::Mat &img,
                                                    const std_msgs::msg::Header &header,
-                                                   bool publish_debug,
                                                    const cv::Point2f &offset) {
     auto armors = detector_->detect(img);
 
     if (offset.x != 0.0F || offset.y != 0.0F) {
         for (auto &armor : armors) {
-            auto apply_offset = [&](Light &light) {
-                light.cv::RotatedRect::center += offset;
-                light.center += offset;
-                light.left += offset;
-                light.right += offset;
-            };
+            auto apply_offset = [&](Light &light) { light.translate(offset); };
             apply_offset(armor.top_light);
             apply_offset(armor.bottom_light);
             armor.center = (armor.top_light.center + armor.bottom_light.center) / 2.0F;
         }
     }
 
-    if (publish_debug && debug_) {
-        auto final_time = this->now();
-        auto latency = (final_time - header.stamp).seconds() * 1000;
-
-        binary_img_pub_.publish(
-            cv_bridge::CvImage(header, "mono8", detector_->binary_img).toImageMsg());
-
-        auto debug_img = img.clone();
-        detector_->drawResults(debug_img);
-
-        cv::circle(debug_img, cam_center_ - cam_img_offset_, 5, cv::Scalar(255, 0, 0), 2);
-        std::stringstream latency_ss;
-        latency_ss << "Latency: " << std::fixed << std::setprecision(2) << latency << "ms";
-        auto latency_s = latency_ss.str();
-        cv::putText(debug_img, latency_s, cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0,
-                    cv::Scalar(0, 255, 0), 2);
-        result_img_pub_.publish(
-            cv_bridge::CvImage(header, "rgb8", debug_img).toImageMsg());
-    }
-
     return armors;
+}
+
+bool ArmorDetectorNode::mapTrtClassToColor(int class_id, utils::EnemyColor &color) const noexcept {
+    if (class_id == trt_class_id_red_) {
+        color = utils::EnemyColor::RED;
+        return true;
+    }
+    if (class_id == trt_class_id_blue_) {
+        color = utils::EnemyColor::BLUE;
+        return true;
+    }
+    if (class_id == trt_class_id_white_) {
+        color = utils::EnemyColor::WHITE;
+        return true;
+    }
+    return false;
 }
 
 rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
@@ -372,8 +385,18 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
             detector_->light_params.min_ratio = param.as_double();
         } else if (param.get_name() == "light.max_ratio") {
             detector_->light_params.max_ratio = param.as_double();
+        } else if (param.get_name() == "light.max_parallel_error") {
+            detector_->light_params.max_parallel_error = param.as_double();
         } else if (param.get_name() == "light.max_angle") {
             detector_->light_params.max_angle = param.as_double();
+        } else if (param.get_name() == "light.min_area") {
+            detector_->light_params.min_area = param.as_double();
+        } else if (param.get_name() == "light.max_area") {
+            detector_->light_params.max_area = param.as_double();
+        } else if (param.get_name() == "light.poly_epsilon_ratio") {
+            detector_->light_params.poly_epsilon_ratio = param.as_double();
+        } else if (param.get_name() == "light.max_lights") {
+            detector_->light_params.max_lights = param.as_int();
         } else if (param.get_name() == "light.color_diff_thresh") {
             detector_->light_params.color_diff_thresh = param.as_int();
         } else if (param.get_name() == "armor.min_light_ratio") {
@@ -384,6 +407,8 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
             detector_->armor_params.max_center_distance = param.as_double();
         } else if (param.get_name() == "armor.max_angle") {
             detector_->armor_params.max_angle = param.as_double();
+        } else if (param.get_name() == "armor.max_horizontal_offset") {
+            detector_->armor_params.max_horizontal_offset = param.as_double();
         }
     }
     return result;
@@ -403,7 +428,8 @@ void ArmorDetectorNode::destroyDebugPublishers() noexcept {
 
 void ArmorDetectorNode::publishMarkers() noexcept {
     using Marker = visualization_msgs::msg::Marker;
-    armor_marker_.action = armors_msg_.armors.empty() ? Marker::DELETEALL : Marker::ADD;
+    armor_marker_.action =
+        armor_msg_ == aerial_interfaces::msg::Armor() ? Marker::DELETEALL : Marker::ADD;
     marker_array_.markers.emplace_back(armor_marker_);
     marker_pub_->publish(marker_array_);
 }

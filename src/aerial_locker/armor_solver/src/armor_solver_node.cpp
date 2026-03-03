@@ -22,6 +22,7 @@
 // std
 #include <angles/angles.h>
 #include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2/LinearMath/Quaternion.h>
 
 #include <iomanip>
 #include <memory>
@@ -103,16 +104,16 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
     tf2_buffer_->setCreateTimerInterface(timer_interface);
     tf2_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf2_buffer_);
     // subscriber and filter
-    armors_sub_.subscribe(this, "armor_detector/armors", rmw_qos_profile_sensor_data);
+    armor_sub_.subscribe(this, "armor_detector/armor", rmw_qos_profile_sensor_data);
     target_frame_ = this->declare_parameter("target_frame", "odom");
     gimbal_frame_ = this->declare_parameter("solver.gimbal_frame", "gimbal_link");
     gun_frame_ = this->declare_parameter("solver.gun_frame", "gun_link");
     tf2_filter_ = std::make_shared<tf2_filter>(
-        armors_sub_, *tf2_buffer_, target_frame_, 10, this->get_node_logging_interface(),
+        armor_sub_, *tf2_buffer_, target_frame_, 10, this->get_node_logging_interface(),
         this->get_node_clock_interface(), std::chrono::duration<int>(1));
     // Register a callback with tf2_ros::MessageFilter to be called when
     // transforms are available
-    tf2_filter_->registerCallback(&ArmorSolverNode::armorsCallback, this);
+    tf2_filter_->registerCallback(&ArmorSolverNode::armorCallback, this);
 
     // Measurement publisher (for debug usage)
     measure_pub_ =
@@ -189,13 +190,13 @@ void ArmorSolverNode::initMarkers() noexcept {
     // See http://wiki.ros.org/rviz/DisplayTypes/Marker
     position_marker_.ns = "position";
     position_marker_.type = visualization_msgs::msg::Marker::SPHERE;
-    position_marker_.scale.x = position_marker_.scale.y = position_marker_.scale.z = 0.02;
+    position_marker_.scale.x = position_marker_.scale.y = position_marker_.scale.z = 0.005;
     position_marker_.color.a = 0.5;
     position_marker_.color.g = 1.0;
     linear_v_marker_.type = visualization_msgs::msg::Marker::ARROW;
     linear_v_marker_.ns = "linear_v";
-    linear_v_marker_.scale.x = 0.01;
-    linear_v_marker_.scale.y = 0.02;
+    linear_v_marker_.scale.x = 0.005;
+    linear_v_marker_.scale.y = 0.01;
     linear_v_marker_.color.a = 0.5;
     linear_v_marker_.color.r = 1.0;
     linear_v_marker_.color.g = 1.0;
@@ -213,7 +214,7 @@ void ArmorSolverNode::initMarkers() noexcept {
         this->create_publisher<visualization_msgs::msg::MarkerArray>("armor_solver/marker", 10);
 }
 
-void ArmorSolverNode::armorsCallback(const aerial_interfaces::msg::Armors::SharedPtr armors_msg) {
+void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedPtr armor_ptr) {
     // Lazy initialize solver and tracker owing to weak_from_this() can't be
     // called in constructor
     if (solver_ == nullptr) {
@@ -226,49 +227,89 @@ void ArmorSolverNode::armorsCallback(const aerial_interfaces::msg::Armors::Share
         tracker_->min_position_diff = min_position_diff_;
     }
 
-    // Filter abnormal or unsatisfied armors
-    armors_msg->armors.erase(
-        std::remove_if(armors_msg->armors.begin(), armors_msg->armors.end(),
-                       [](const aerial_interfaces::msg::Armor &armor) {
-                            // distance > 30m
-                            auto p = armor.pose.position;
-                            double distance = std::hypot(p.x, p.y, p.z);
-                            if (distance > 30.0 || distance < 5.0) {
-                                return true;
-                            }
-                            return false;
-                       }),
-        armors_msg->armors.end());
+    // Create a new armor variable and transform it from camera frame to target frame.
+    auto aimed_pos = std::make_shared<aerial_interfaces::msg::Armor>(*armor_ptr);
 
     // Tranform armor position from camera frame to world coordinate
-    for (auto &armor : armors_msg->armors) {
-        geometry_msgs::msg::PoseStamped ps;
-        ps.header = armors_msg->header;
-        ps.pose = armor.pose;
-        try {
-            armor.pose = tf2_buffer_->transform(ps, target_frame_).pose;
-        } catch (const tf2::TransformException &ex) {
-            RCLCPP_ERROR(this->get_logger(), "Transform error: %s", ex.what());
-            return;
+    geometry_msgs::msg::PoseStamped ps;
+    ps.header = aimed_pos->header;
+    ps.pose = aimed_pos->pose;
+    try {
+        auto transformed_pose = tf2_buffer_->transform(ps, target_frame_);
+        aimed_pos->header = transformed_pose.header;
+        aimed_pos->pose = transformed_pose.pose;
+    } catch (const tf2::TransformException &ex) {
+        RCLCPP_ERROR(this->get_logger(), "Transform error: %s", ex.what());
+        return;
+    }
+
+    // Project to the nearest point on the cylinder center cross-section circle
+    // with respect to the gimbal frame origin.
+    // Cylinder radius: 42 mm / 2 = 21 mm.
+    constexpr double CYLINDER_RADIUS_M = 0.021;
+    constexpr double EPS = 1e-6;
+    try {
+        const auto tf_target_from_gimbal =
+            tf2_buffer_->lookupTransform(target_frame_, gimbal_frame_, tf2::TimePointZero);
+
+        const tf2::Vector3 gimbal_origin_in_target(
+            tf_target_from_gimbal.transform.translation.x,
+            tf_target_from_gimbal.transform.translation.y,
+            tf_target_from_gimbal.transform.translation.z);
+
+        const tf2::Vector3 center(aimed_pos->pose.position.x, aimed_pos->pose.position.y,
+                      aimed_pos->pose.position.z);
+
+        tf2::Quaternion q;
+        tf2::fromMsg(aimed_pos->pose.orientation, q);
+        tf2::Matrix3x3 rot(q);
+        tf2::Vector3 axis = rot * tf2::Vector3(0.0, 0.0, 1.0);
+        if (axis.length2() <= EPS) {
+            axis = tf2::Vector3(0.0, 0.0, 1.0);
+        } else {
+            axis.normalize();
         }
+
+        const tf2::Vector3 u = gimbal_origin_in_target - center;
+        tf2::Vector3 v = u - axis * u.dot(axis);
+
+        if (v.length2() <= EPS) {
+            tf2::Vector3 ref(1.0, 0.0, 0.0);
+            if (std::abs(axis.dot(ref)) > 0.9) {
+                ref = tf2::Vector3(0.0, 1.0, 0.0);
+            }
+            v = ref - axis * ref.dot(axis);
+        }
+
+        if (v.length2() > EPS) {
+            v.normalize();
+            const tf2::Vector3 nearest = center + v * CYLINDER_RADIUS_M;
+            aimed_pos->pose.position.x = nearest.x();
+            aimed_pos->pose.position.y = nearest.y();
+            aimed_pos->pose.position.z = nearest.z();
+        }
+    } catch (const tf2::TransformException &ex) {
+        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
+                             "Failed to get gimbal origin in %s: %s", target_frame_.c_str(),
+                             ex.what());
     }
 
     // Init message
     aerial_interfaces::msg::Measurement measure_msg;
     aerial_interfaces::msg::Target target_msg;
-    rclcpp::Time time = armors_msg->header.stamp;
+    rclcpp::Time time = aimed_pos->header.stamp;
     target_msg.header.stamp = time;
     target_msg.header.frame_id = target_frame_;
 
     // Update tracker
     if (tracker_->tracker_state == Tracker::LOST) {
-        tracker_->init(armors_msg);
+        tracker_->init(aimed_pos);
         target_msg.tracking = false;
     } else {
         dt_ = (time - last_time_).seconds();
         tracker_->lost_thres = std::abs(static_cast<int>(lost_time_thres_ / dt_));
         tracker_->ekf->setPredictFunc(Predict{dt_, MotionModel::CONSTANT_VELOCITY});
-        tracker_->update(armors_msg);
+        tracker_->update(aimed_pos);
         // Publish measurement
         double y = tracker_->measurement(0);
         double p = tracker_->measurement(1);

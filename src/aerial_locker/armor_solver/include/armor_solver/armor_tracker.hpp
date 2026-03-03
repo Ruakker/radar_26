@@ -32,7 +32,7 @@
 #include <Eigen/Eigen>
 // project
 #include "armor_solver/motion_model.hpp"
-#include "aerial_interfaces/msg/armors.hpp"
+#include "aerial_interfaces/msg/armor.hpp"
 #include "aerial_interfaces/msg/target.hpp"
 #include "utils/math/extended_kalman_filter.hpp"
 
@@ -42,12 +42,11 @@ class Tracker {
    public:
     Tracker(std::weak_ptr<rclcpp::Node> n);
 
-    using Armors = aerial_interfaces::msg::Armors;
     using Armor = aerial_interfaces::msg::Armor;
 
-    void init(const Armors::SharedPtr &armors_msg) noexcept;
+    void init(const Armor::SharedPtr &armor_msg) noexcept;
 
-    void update(const Armors::SharedPtr &armors_msg) noexcept;
+    void update(const Armor::SharedPtr &armor_msg) noexcept;
 
     enum State {
         LOST,

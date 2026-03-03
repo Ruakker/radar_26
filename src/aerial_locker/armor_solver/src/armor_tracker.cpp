@@ -42,56 +42,41 @@ Tracker::Tracker(std::weak_ptr<rclcpp::Node> n)
       last_yaw_(0.),
       node_(n) {}
 
-void Tracker::init(const Armors::SharedPtr &armors_msg) noexcept {
-    if (armors_msg->armors.empty()) {
-        return;
-    }
-
-    // Simply choose the armor that is closest to image center
-    tracked_armor = armors_msg->armors[0];
-    for (const auto &armor : armors_msg->armors) {
-        if (armor.distance_to_image_center < tracked_armor.distance_to_image_center) {
-            tracked_armor = armor;
-        }
-    }
-
-    initEKF(tracked_armor);
+void Tracker::init(const Armor::SharedPtr &armor_ptr) noexcept {
+    initEKF(*armor_ptr);
     RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Init EKF!");
 
     tracker_state = DETECTING;
 }
 
-void Tracker::update(const Armors::SharedPtr &armors_msg) noexcept {
+void Tracker::update(const Armor::SharedPtr &armor_ptr) noexcept {
+    if (armor_ptr == nullptr) {
+        RCLCPP_ERROR(rclcpp::get_logger("armor_tracker"), "Nullptr in update!");
+        return;
+    }
+
     // EKF predict
     Eigen::VectorXd ekf_prediction = ekf->predict();
 
     bool matched = false;
-    // Use EKF prediction as default target state if no matched armor is found
-    target_state = ekf_prediction;
-
-    if (!armors_msg->armors.empty()) {
+    if (armor_ptr->valid) {
         matched = true;
-        // Find the closest armor with the same id
-        std::vector<Armor> same_id_armors;
+        // Use EKF prediction as default target state if no matched armor is found
+        target_state = ekf_prediction;
+
+        matched = true;
         auto predicted_position =
             Eigen::Vector3d(ekf_prediction(0), ekf_prediction(2), ekf_prediction(4));
-        double min_diff = DBL_MAX;
-        Armor diff_tracked_armor;
-        for (const auto &armor : armors_msg->armors) {
-            // Calculate the difference between the predicted position and
-            // the current armor position
-            auto p = armor.pose.position;
-            Eigen::Vector3d current_position(p.x, p.y, p.z);
-            double position_diff = (predicted_position - current_position).norm();
-            if (position_diff < min_diff) {
-                // Find the closest armor
-                min_diff = position_diff;
-                tracked_armor = armor;
-            }
-        }
-        if (min_diff > this->min_position_diff) {
-            RCLCPP_WARN(rclcpp::get_logger("armor_tracker"),
-                        "State wrong! Min position diff: %.2f", min_diff);
+
+        // Calculate the difference between the predicted position and
+        // the current armor position
+        auto p = armor_ptr->pose.position;
+        Eigen::Vector3d current_position(p.x, p.y, p.z);
+        double position_diff = (predicted_position - current_position).norm();
+        tracked_armor = *armor_ptr;
+        if (position_diff > this->min_position_diff) {
+            RCLCPP_WARN(rclcpp::get_logger("armor_tracker"), "State wrong! Position diff: %.2f",
+                        position_diff);
             initEKF(tracked_armor);
         } else {
             auto p = tracked_armor.pose.position;

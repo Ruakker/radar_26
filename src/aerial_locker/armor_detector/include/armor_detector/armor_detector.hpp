@@ -22,40 +22,51 @@
 
 // std
 #include <cmath>
-#include <utils/common.hpp>
 #include <string>
+#include <utils/common.hpp>
 #include <vector>
 // third party
 #include <opencv2/core.hpp>
 #include <opencv2/core/types.hpp>
 // project
-#include "armor_detector/light_corner_corrector.hpp"
+#include "armor_detector/light_subpix_corrector.hpp"
 #include "armor_detector/types.hpp"
 
 namespace armor_detector {
 class Detector {
    public:
     struct LightParams {
-        // width / height
+        // short side / long side
         double min_ratio;
         double max_ratio;
-        // vertical angle
+        // max angle between opposite edges (deg)
+        double max_parallel_error;
+        // light bar long edge angle to horizontal (deg)
         double max_angle;
-        // judge color
+        // contour area range
+        double min_area;
+        double max_area;
+        // polygon approximation epsilon ratio
+        double poly_epsilon_ratio;
+        // keep top-k candidates by area
+        int max_lights;
+        // color difference threshold (R/B average diff on quad edges)
         int color_diff_thresh;
     };
 
     struct ArmorParams {
+        // size similarity ratio between top and bottom lights
         double min_light_ratio;
-        // light pairs distance
+        // normalized center distance range
         double min_center_distance;
         double max_center_distance;
-        // horizontal angle
+        // angle to vertical direction (deg)
         double max_angle;
+        // normalized horizontal offset limit
+        double max_horizontal_offset;
     };
 
-    Detector(const int &bin_thres, const std::vector<utils::EnemyColor> &color, const LightParams &l,
-             const ArmorParams &a);
+    Detector(const int &bin_thres, const LightParams &l, const ArmorParams &a);
 
     std::vector<Armor> detect(const cv::Mat &input) noexcept;
 
@@ -68,19 +79,19 @@ class Detector {
 
     // Parameters
     int binary_thres;
-    std::vector<utils::EnemyColor> detect_color;
+    utils::EnemyColor detect_color;
     LightParams light_params;
     ArmorParams armor_params;
 
-    std::unique_ptr<LightCornerCorrector> corner_corrector;
+    std::unique_ptr<LightSubpixCorrector> subpix_corrector;
 
     // Debug msgs
     cv::Mat binary_img;
 
    private:
     bool isLight(const Light &possible_light) noexcept;
-    bool containLight(const int i, const int j, const std::vector<Light> &lights) noexcept;
     bool isArmor(const Light &light_1, const Light &light_2) noexcept;
+    double pairCost(const Light &light_1, const Light &light_2) const noexcept;
 
     cv::Mat gray_img_;
 

@@ -48,7 +48,6 @@
 #include "armor_detector/armor_detector.hpp"
 #include "armor_detector/armor_pose_estimator.hpp"
 #include "armor_detector/armor_trt_detector.hpp"
-#include "aerial_interfaces/msg/armors.hpp"
 #include "aerial_interfaces/msg/target.hpp"
 
 namespace armor_detector {
@@ -69,8 +68,9 @@ class ArmorDetectorNode : public rclcpp::Node {
     void initTrtDetector();
 
     std::vector<Armor> detectArmors(const cv::Mat &img, const std_msgs::msg::Header &header,
-                                   bool publish_debug,
                                    const cv::Point2f &offset = cv::Point2f(0.0F, 0.0F));
+
+    bool mapTrtClassToColor(int class_id, utils::EnemyColor &color) const noexcept;
 
     void createDebugPublishers() noexcept;
     void destroyDebugPublishers() noexcept;
@@ -85,22 +85,26 @@ class ArmorDetectorNode : public rclcpp::Node {
     // Armor Detector
     std::unique_ptr<Detector> detector_;
 
+    // Detect colors
+    std::vector<utils::EnemyColor> detect_colors;
+
     // TensorRT detector (ROI pre-detect)
-    bool trt_enable_{false};
     ArmorTrtDetector::Params trt_params_;
     std::unique_ptr<ArmorTrtDetector> trt_detector_;
+    int trt_class_id_red_{0};
+    int trt_class_id_blue_{1};
+    int trt_class_id_white_{2};
 
     // Pose Solver
     bool use_ba_;
     std::unique_ptr<ArmorPoseEstimator> armor_pose_estimator_;
 
-    // Detected armors publisher
-    aerial_interfaces::msg::Armors armors_msg_;
-    rclcpp::Publisher<aerial_interfaces::msg::Armors>::SharedPtr armors_pub_;
+    // Detected armor publisher
+    aerial_interfaces::msg::Armor armor_msg_;
+    rclcpp::Publisher<aerial_interfaces::msg::Armor>::SharedPtr armor_pub_;
 
     // Visualization marker publisher
     visualization_msgs::msg::Marker armor_marker_;
-    visualization_msgs::msg::Marker text_marker_;
     visualization_msgs::msg::MarkerArray marker_array_;
     rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
 
@@ -113,11 +117,6 @@ class ArmorDetectorNode : public rclcpp::Node {
     // Image subscription
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr img_sub_;
     rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr img_sub_control_srv_;
-
-    // Target subscription
-    // rclcpp::Subscription<aerial_interfaces::msg::Target>::SharedPtr target_sub_;
-    // aerial_interfaces::msg::Target::SharedPtr tracked_target_;
-    std::deque<Armor> tracked_armors_;
 
     // ReceiveData subscripiton
     std::string odom_frame_;

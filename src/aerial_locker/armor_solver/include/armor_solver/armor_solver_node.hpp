@@ -39,19 +39,18 @@
 // project
 #include "armor_solver/armor_solver.hpp"
 #include "armor_solver/armor_tracker.hpp"
-#include "aerial_interfaces/msg/armors.hpp"
 #include "aerial_interfaces/msg/measurement.hpp"
 #include "aerial_interfaces/msg/target.hpp"
 #include "aerial_interfaces/msg/gimbal_cmd.hpp"
 
 namespace armor_solver {
-using tf2_filter = tf2_ros::MessageFilter<aerial_interfaces::msg::Armors>;
+using tf2_filter = tf2_ros::MessageFilter<aerial_interfaces::msg::Armor>;
 class ArmorSolverNode : public rclcpp::Node {
    public:
     explicit ArmorSolverNode(const rclcpp::NodeOptions &options);
 
    private:
-    void armorsCallback(const aerial_interfaces::msg::Armors::SharedPtr armors_ptr);
+    void armorCallback(const aerial_interfaces::msg::Armor::SharedPtr armor_ptr);
 
     void initMarkers() noexcept;
 
@@ -89,7 +88,7 @@ class ArmorSolverNode : public rclcpp::Node {
     std::string gun_frame_;
     std::shared_ptr<tf2_ros::Buffer> tf2_buffer_;
     std::shared_ptr<tf2_ros::TransformListener> tf2_listener_;
-    message_filters::Subscriber<aerial_interfaces::msg::Armors> armors_sub_;
+    message_filters::Subscriber<aerial_interfaces::msg::Armor> armor_sub_;
     aerial_interfaces::msg::Target armor_target_;
     std::shared_ptr<tf2_filter> tf2_filter_;
 

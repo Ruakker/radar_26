@@ -1,4 +1,3 @@
-float32 distance_to_image_center
-float32 x
-float32 y
+std_msgs/Header header
+bool valid
 geometry_msgs/Pose pose
