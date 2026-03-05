@@ -39,13 +39,18 @@ class Detector {
         // short side / long side
         double min_ratio;
         double max_ratio;
-        // max angle between opposite edges (deg)
-        double max_parallel_error;
         // light bar long edge angle to horizontal (deg)
         double max_angle;
         // contour area range
         double min_area;
         double max_area;
+        // contour_area / quad_area range
+        double min_quad_coverage;
+        double max_quad_coverage;
+        // max normalized opposite-edge length mismatch
+        double max_opposite_length_ratio_diff;
+        // max opposite-edge angle difference (deg)
+        double max_opposite_angle_diff_deg;
         // polygon approximation epsilon ratio
         double poly_epsilon_ratio;
         // keep top-k candidates by area
@@ -89,6 +94,8 @@ class Detector {
     cv::Mat binary_img;
 
    private:
+    bool extractAndValidateExtremalQuad(const std::vector<cv::Point> &contour,
+                                        std::vector<cv::Point2f> &quad) const noexcept;
     bool isLight(const Light &possible_light) noexcept;
     bool isArmor(const Light &light_1, const Light &light_2) noexcept;
     double pairCost(const Light &light_1, const Light &light_2) const noexcept;

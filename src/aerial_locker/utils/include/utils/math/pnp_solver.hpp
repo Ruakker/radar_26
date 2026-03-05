@@ -28,7 +28,7 @@ class PnPSolver {
    public:
     PnPSolver(const std::array<double, 9> &camera_matrix,
               const std::vector<double> &distortion_coefficients,
-              cv::SolvePnPMethod method = cv::SOLVEPNP_SQPNP);
+              cv::SolvePnPMethod method = cv::SOLVEPNP_ITERATIVE);
 
     // Get 3d position of the object coord system using PnP algorithm
     bool solvePnP(cv::InputArray object_points, cv::InputArray image_points, cv::Mat &rvec, cv::Mat &tvec) {

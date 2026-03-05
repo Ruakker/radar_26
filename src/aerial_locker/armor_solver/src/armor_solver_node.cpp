@@ -23,10 +23,12 @@
 #include <angles/angles.h>
 #include <tf2/LinearMath/Matrix3x3.h>
 #include <tf2/LinearMath/Quaternion.h>
+#include <tf2/time.h>
 
 #include <iomanip>
 #include <memory>
 #include <sstream>
+#include <chrono>
 #include <vector>
 // project
 #include "armor_solver/motion_model.hpp"
@@ -228,12 +230,13 @@ void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedP
     }
 
     // Create a new armor variable and transform it from camera frame to target frame.
-    auto aimed_pos = std::make_shared<aerial_interfaces::msg::Armor>(*armor_ptr);
+    aerial_interfaces::msg::Armor::SharedPtr aimed_pos;
+    aimed_pos->valid = armor_ptr->valid;
 
-    // Tranform armor position from camera frame to world coordinate
+    // Transform aimed_pos from its current frame to target frame for downstream tracker/solver.
     geometry_msgs::msg::PoseStamped ps;
-    ps.header = aimed_pos->header;
-    ps.pose = aimed_pos->pose;
+    ps.header = armor_ptr->header;
+    ps.pose = armor_ptr->pose;
     try {
         auto transformed_pose = tf2_buffer_->transform(ps, target_frame_);
         aimed_pos->header = transformed_pose.header;
@@ -244,33 +247,31 @@ void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedP
     }
 
     // Project to the nearest point on the cylinder center cross-section circle
-    // with respect to the gimbal frame origin.
+    // with respect to the current frame origin (0, 0, 0).
     // Cylinder radius: 42 mm / 2 = 21 mm.
     constexpr double CYLINDER_RADIUS_M = 0.021;
     constexpr double EPS = 1e-6;
-    try {
-        const auto tf_target_from_gimbal =
-            tf2_buffer_->lookupTransform(target_frame_, gimbal_frame_, tf2::TimePointZero);
-
-        const tf2::Vector3 gimbal_origin_in_target(
-            tf_target_from_gimbal.transform.translation.x,
-            tf_target_from_gimbal.transform.translation.y,
-            tf_target_from_gimbal.transform.translation.z);
-
+    {
+        const tf2::Vector3 origin(0.0, 0.0, 0.0);
         const tf2::Vector3 center(aimed_pos->pose.position.x, aimed_pos->pose.position.y,
-                      aimed_pos->pose.position.z);
+                                  aimed_pos->pose.position.z);
 
         tf2::Quaternion q;
         tf2::fromMsg(aimed_pos->pose.orientation, q);
+        if (q.length2() <= EPS) {
+            q.setRPY(0.0, 0.0, 0.0);
+        } else {
+            q.normalize();
+        }
         tf2::Matrix3x3 rot(q);
-        tf2::Vector3 axis = rot * tf2::Vector3(0.0, 0.0, 1.0);
+        tf2::Vector3 axis = rot * tf2::Vector3(0.0, 1.0, 0.0);
         if (axis.length2() <= EPS) {
             axis = tf2::Vector3(0.0, 0.0, 1.0);
         } else {
             axis.normalize();
         }
 
-        const tf2::Vector3 u = gimbal_origin_in_target - center;
+        const tf2::Vector3 u = origin - center;
         tf2::Vector3 v = u - axis * u.dot(axis);
 
         if (v.length2() <= EPS) {
@@ -288,10 +289,6 @@ void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedP
             aimed_pos->pose.position.y = nearest.y();
             aimed_pos->pose.position.z = nearest.z();
         }
-    } catch (const tf2::TransformException &ex) {
-        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
-                             "Failed to get gimbal origin in %s: %s", target_frame_.c_str(),
-                             ex.what());
     }
 
     // Init message

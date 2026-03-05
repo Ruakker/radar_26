@@ -20,6 +20,7 @@
 #include "armor_detector/armor_detector.hpp"
 // std
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <execution>
 #include <limits>
@@ -49,7 +50,6 @@ std::vector<Armor> Detector::detect(const cv::Mat &input) noexcept {
     binary_img = preprocessImage(input);
     // 2. Find lights
     lights_ = findLights(input, binary_img);
-    RCLCPP_INFO(rclcpp::get_logger("Detector"), "Found %zu light candidates", lights_.size());
     // 3. Match lights to armors
     armors_ = matchLights(lights_);
 
@@ -71,9 +71,125 @@ cv::Mat Detector::preprocessImage(const cv::Mat &rgb_img) noexcept {
     return binary_img;
 }
 
+bool Detector::extractAndValidateExtremalQuad(const std::vector<cv::Point> &contour,
+                                              std::vector<cv::Point2f> &quad) const noexcept {
+    if (contour.size() < 4) {
+        return false;
+    }
+
+    // 使用极值点构造四边形：
+    // top-left: min(x+y), top-right: max(x-y),
+    // bottom-right: max(x+y), bottom-left: min(x-y)
+    int idx_tl = -1;
+    int idx_tr = -1;
+    int idx_br = -1;
+    int idx_bl = -1;
+    float min_sum = std::numeric_limits<float>::infinity();
+    float max_sum = -std::numeric_limits<float>::infinity();
+    float min_diff = std::numeric_limits<float>::infinity();
+    float max_diff = -std::numeric_limits<float>::infinity();
+    for (size_t idx = 0; idx < contour.size(); ++idx) {
+        const float x = static_cast<float>(contour[idx].x);
+        const float y = static_cast<float>(contour[idx].y);
+        const float sum = x + y;
+        const float diff = x - y;
+        if (sum < min_sum) {
+            min_sum = sum;
+            idx_tl = static_cast<int>(idx);
+        }
+        if (sum > max_sum) {
+            max_sum = sum;
+            idx_br = static_cast<int>(idx);
+        }
+        if (diff > max_diff) {
+            max_diff = diff;
+            idx_tr = static_cast<int>(idx);
+        }
+        if (diff < min_diff) {
+            min_diff = diff;
+            idx_bl = static_cast<int>(idx);
+        }
+    }
+
+    if (idx_tl < 0 || idx_tr < 0 || idx_br < 0 || idx_bl < 0) {
+        return false;
+    }
+
+    std::array<int, 4> corner_indices = {idx_tl, idx_tr, idx_br, idx_bl};
+    std::sort(corner_indices.begin(), corner_indices.end());
+    if (std::adjacent_find(corner_indices.begin(), corner_indices.end()) != corner_indices.end()) {
+        return false;
+    }
+
+    quad.clear();
+    quad.reserve(4);
+    quad.emplace_back(static_cast<float>(contour[idx_tl].x), static_cast<float>(contour[idx_tl].y));
+    quad.emplace_back(static_cast<float>(contour[idx_tr].x), static_cast<float>(contour[idx_tr].y));
+    quad.emplace_back(static_cast<float>(contour[idx_br].x), static_cast<float>(contour[idx_br].y));
+    quad.emplace_back(static_cast<float>(contour[idx_bl].x), static_cast<float>(contour[idx_bl].y));
+
+    const double contour_area = std::fabs(cv::contourArea(contour));
+    const double quad_area = std::fabs(cv::contourArea(quad));
+    if (quad_area <= 1e-6) {
+        return false;
+    }
+
+    const double coverage = contour_area / quad_area;
+    if (coverage < light_params.min_quad_coverage || coverage > light_params.max_quad_coverage) {
+        return false;
+    }
+
+    const auto edge_length = [](const cv::Point2f &p0, const cv::Point2f &p1) {
+        return static_cast<double>(cv::norm(p0 - p1));
+    };
+    const auto edge_angle_deg = [](const cv::Point2f &p0, const cv::Point2f &p1) {
+        const double dx = static_cast<double>(p1.x - p0.x);
+        const double dy = static_cast<double>(p1.y - p0.y);
+        return std::atan2(dy, dx) * 180.0 / CV_PI;
+    };
+    const auto parallel_angle_diff_deg = [](double a_deg, double b_deg) {
+        double diff = std::fabs(a_deg - b_deg);
+        while (diff >= 180.0) {
+            diff -= 180.0;
+        }
+        if (diff > 90.0) {
+            diff = 180.0 - diff;
+        }
+        return diff;
+    };
+
+    const double top_len = edge_length(quad[0], quad[1]);
+    const double right_len = edge_length(quad[1], quad[2]);
+    const double bottom_len = edge_length(quad[2], quad[3]);
+    const double left_len = edge_length(quad[3], quad[0]);
+    if (top_len <= 1e-3 || right_len <= 1e-3 || bottom_len <= 1e-3 || left_len <= 1e-3) {
+        return false;
+    }
+
+    const double top_bottom_len_diff = std::abs(top_len - bottom_len) / std::max(top_len, bottom_len);
+    const double left_right_len_diff = std::abs(left_len - right_len) / std::max(left_len, right_len);
+    if (top_bottom_len_diff > light_params.max_opposite_length_ratio_diff ||
+        left_right_len_diff > light_params.max_opposite_length_ratio_diff) {
+        return false;
+    }
+
+    const double top_angle = edge_angle_deg(quad[0], quad[1]);
+    const double bottom_angle = edge_angle_deg(quad[2], quad[3]);
+    const double left_angle = edge_angle_deg(quad[3], quad[0]);
+    const double right_angle = edge_angle_deg(quad[1], quad[2]);
+
+    const double top_bottom_angle_diff = parallel_angle_diff_deg(top_angle, bottom_angle);
+    const double left_right_angle_diff = parallel_angle_diff_deg(left_angle, right_angle);
+    if (top_bottom_angle_diff > light_params.max_opposite_angle_diff_deg ||
+        left_right_angle_diff > light_params.max_opposite_angle_diff_deg) {
+        return false;
+    }
+
+    return true;
+}
+
 std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
                                         const cv::Mat &binary_img) noexcept {
-    (void)rgb_img;
     using std::vector;
     vector<vector<cv::Point>> contours;
     vector<cv::Vec4i> hierarchy;
@@ -85,11 +201,6 @@ std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
     vector<Light> lights;
 
     for (const auto &contour : contours) {
-        // 合法的四边形候选至少需要 4 个轮廓点。
-        if (contour.size() < 4) {
-            continue;
-        }
-
         // 面积过滤：在多边形拟合前剔除小噪声和大块粘连区域。
         const double contour_area = std::fabs(cv::contourArea(contour));
         if (contour_area < light_params.min_area) {
@@ -99,25 +210,26 @@ std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
             continue;
         }
 
-        // 轮廓拟合为多边形；epsilon 控制拟合强度。
-        // 本流程仅保留凸四边形，用于建模矩形灯条的透视投影。
-        const double perimeter = cv::arcLength(contour, true);
-        vector<cv::Point> approx;
-        cv::approxPolyDP(contour, approx, perimeter * light_params.poly_epsilon_ratio, true);
-        if (approx.size() != 4 || !cv::isContourConvex(approx)) {
+        vector<cv::Point2f> quad;
+        if (!extractAndValidateExtremalQuad(contour, quad)) {
             continue;
         }
 
-        auto light = Light(approx);
+        auto light = Light(quad);
 
         if (isLight(light)) {
             // 沿四边形边缘采样并累加 R/B 值，估计灯条颜色。
             long long sum_r = 0;
             long long sum_b = 0;
             int sample_count = 0;
-            for (size_t edge = 0; edge < approx.size(); ++edge) {
-                const cv::Point &p0 = approx[edge];
-                const cv::Point &p1 = approx[(edge + 1) % approx.size()];
+            for (size_t edge = 0; edge < quad.size(); ++edge) {
+                cv::Point p0(static_cast<int>(std::lround(quad[edge].x)),
+                             static_cast<int>(std::lround(quad[edge].y)));
+                cv::Point p1(static_cast<int>(std::lround(quad[(edge + 1) % quad.size()].x)),
+                             static_cast<int>(std::lround(quad[(edge + 1) % quad.size()].y)));
+                if (!cv::clipLine(rgb_img.size(), p0, p1)) {
+                    continue;
+                }
                 cv::LineIterator it(rgb_img, p0, p1, 8);
                 for (int idx = 0; idx < it.count; ++idx, ++it) {
                     const auto &pix = rgb_img.at<cv::Vec3b>(it.pos());
@@ -174,15 +286,11 @@ bool Detector::isLight(const Light &light) noexcept {
     // 图像中长边方向约束，用于抑制过度倾斜的误检。
     bool angle_ok = light.tilt_angle < light_params.max_angle;
 
-    // 四边形对边平行一致性。
-    // parallel_error 越小，候选越接近矩形透视投影。
-    bool parallel_ok = light.parallel_error < light_params.max_parallel_error;
-
     // 四边形转换后的二次面积约束。
     bool area_ok = light.area >= light_params.min_area &&
                    (light_params.max_area <= 0.0 || light.area <= light_params.max_area);
 
-    bool is_light = ratio_ok && angle_ok && parallel_ok && area_ok;
+    bool is_light = ratio_ok && angle_ok && area_ok;
 
     return is_light;
 }
@@ -244,7 +352,7 @@ bool Detector::isArmor(const Light &light_1, const Light &light_2) noexcept {
     bool light_ratio_ok = light_length_ratio >= armor_params.min_light_ratio;
 
     // 用平均灯条尺度归一化中心距，提升尺度鲁棒性。
-    float avg_light_length = static_cast<float>((light_1.length + light_2.length) / 2.0);
+    float avg_light_length = static_cast<float>(fabs((light_1.top.y - light_1.bottom.y) + (light_2.top.y - light_2.bottom.y)) / 2.0);
     if (avg_light_length <= 1e-3F) {
         return false;
     }

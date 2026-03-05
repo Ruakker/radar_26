@@ -60,11 +60,9 @@ void Tracker::update(const Armor::SharedPtr &armor_ptr) noexcept {
 
     bool matched = false;
     if (armor_ptr->valid) {
-        matched = true;
         // Use EKF prediction as default target state if no matched armor is found
         target_state = ekf_prediction;
 
-        matched = true;
         auto predicted_position =
             Eigen::Vector3d(ekf_prediction(0), ekf_prediction(2), ekf_prediction(4));
 
@@ -77,8 +75,8 @@ void Tracker::update(const Armor::SharedPtr &armor_ptr) noexcept {
         if (position_diff > this->min_position_diff) {
             RCLCPP_WARN(rclcpp::get_logger("armor_tracker"), "State wrong! Position diff: %.2f",
                         position_diff);
-            initEKF(tracked_armor);
         } else {
+            matched = true;
             auto p = tracked_armor.pose.position;
             // Update EKF
             double yaw =

@@ -81,7 +81,7 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     armor_marker_.ns = "armor";
     armor_marker_.action = visualization_msgs::msg::Marker::ADD;
     armor_marker_.type = visualization_msgs::msg::Marker::CYLINDER;
-    armor_marker_.scale.x = armor_marker_.scale.y = 0.050;
+    armor_marker_.scale.x = armor_marker_.scale.y = 0.042;
     armor_marker_.scale.z = 0.020;
     armor_marker_.color.a = 0.5;
     armor_marker_.color.b = 1.0;
@@ -143,7 +143,8 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
 
     std::vector<Armor> armors;
     // auto detections = trt_detector_->infer(img_bgr);
-    std::vector<TrtDetection> detections = {{{750.0f, 750.0f, 250.0f, 250.0f}, 0.95f, 1}};
+    // std::vector<TrtDetection> detections = {{{1030.0f, 1330.0f, 250.0f, 250.0f}, 0.95f, 1}};
+    std::vector<TrtDetection> detections = {{{0.0f, 0.0f, 2048.0f, 2048.0f}, 0.95f, 1}};
     cv::Mat debug_img;
     if (debug_) {
         debug_img = img_rgb.clone();
@@ -190,13 +191,23 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
 
     if (debug_) {
         for (const auto &det : detections) {
-            cv::rectangle(debug_img, det.bbox, cv::Scalar(255, 165, 0), 2);
+            utils::EnemyColor mapped_color = utils::EnemyColor::WHITE;
+            mapTrtClassToColor(det.class_id, mapped_color);
+
+            cv::Scalar box_color(255, 255, 255);
+            if (mapped_color == utils::EnemyColor::BLUE) {
+                box_color = cv::Scalar(80, 120, 255);
+            } else if (mapped_color == utils::EnemyColor::RED) {
+                box_color = cv::Scalar(255, 80, 80);
+            }
+
+            cv::rectangle(debug_img, det.bbox, box_color, 2);
             std::ostringstream label;
             label << std::fixed << std::setprecision(2) << det.score;
             cv::putText(debug_img, label.str(),
                         cv::Point(static_cast<int>(det.bbox.x),
                                   std::max(0, static_cast<int>(det.bbox.y) - 5)),
-                        cv::FONT_HERSHEY_SIMPLEX, 0.5, cv::Scalar(255, 165, 0), 1);
+                        cv::FONT_HERSHEY_SIMPLEX, 0.5, box_color, 1);
         }
         auto final_time = this->now();
         auto latency = (final_time - img_msg->header.stamp).seconds() * 1000;
@@ -223,19 +234,19 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
     // Extract armor poses
     armor_msg_.valid = false;
     if (armor_pose_estimator_ != nullptr) {
-        // 按照灯条面积取前 3 armors
-        if (armors.size() > 3) {
+        // 按照灯条面积取前 2 armors
+        if (armors.size() > 2) {
             std::nth_element(
-                armors.begin(), armors.begin() + 3, armors.end(),
+                armors.begin(), armors.begin() + 2, armors.end(),
                 [](const Armor &a1, const Armor &a2) { return a1.lights_area > a2.lights_area; });
-            armors.erase(armors.begin() + 3, armors.end());
+            armors.erase(armors.begin() + 2, armors.end());
         }
         std::sort(armors.begin(), armors.end(),
                   [](const Armor &a1, const Armor &a2) { return a1.center.x < a2.center.x; });
         armor_msg_ = armor_pose_estimator_->extractArmorPoses(armors, imu_to_camera_);
         armor_msg_.header = img_msg->header;
         if (armor_msg_.valid == false) {
-            RCLCPP_WARN(this->get_logger(), "Failed to extract armor pose.");
+            // RCLCPP_WARN(this->get_logger(), "Failed to extract armor pose.");
         }
     } else {
         RCLCPP_WARN(this->get_logger(), "PnP Failed!");
@@ -279,10 +290,15 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
     Detector::LightParams l_params = {
         .min_ratio = declare_parameter("light.min_ratio", 0.08),
         .max_ratio = declare_parameter("light.max_ratio", 0.4),
-        .max_parallel_error = declare_parameter("light.max_parallel_error", 20.0),
         .max_angle = declare_parameter("light.max_angle", 40.0),
         .min_area = declare_parameter("light.min_area", 8.0),
         .max_area = declare_parameter("light.max_area", -1.0),
+        .min_quad_coverage = declare_parameter("light.min_quad_coverage", 0.6),
+        .max_quad_coverage = declare_parameter("light.max_quad_coverage", 1.2),
+        .max_opposite_length_ratio_diff =
+            declare_parameter("light.max_opposite_length_ratio_diff", 0.35),
+        .max_opposite_angle_diff_deg =
+            declare_parameter("light.max_opposite_angle_diff_deg", 0.8),
         .poly_epsilon_ratio = declare_parameter("light.poly_epsilon_ratio", 0.02),
         .max_lights = static_cast<int>(declare_parameter("light.max_lights", 20)),
         .color_diff_thresh = static_cast<int>(declare_parameter("light.color_diff_thresh", 25))};
@@ -385,14 +401,20 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
             detector_->light_params.min_ratio = param.as_double();
         } else if (param.get_name() == "light.max_ratio") {
             detector_->light_params.max_ratio = param.as_double();
-        } else if (param.get_name() == "light.max_parallel_error") {
-            detector_->light_params.max_parallel_error = param.as_double();
         } else if (param.get_name() == "light.max_angle") {
             detector_->light_params.max_angle = param.as_double();
         } else if (param.get_name() == "light.min_area") {
             detector_->light_params.min_area = param.as_double();
         } else if (param.get_name() == "light.max_area") {
             detector_->light_params.max_area = param.as_double();
+        } else if (param.get_name() == "light.min_quad_coverage") {
+            detector_->light_params.min_quad_coverage = param.as_double();
+        } else if (param.get_name() == "light.max_quad_coverage") {
+            detector_->light_params.max_quad_coverage = param.as_double();
+        } else if (param.get_name() == "light.max_opposite_length_ratio_diff") {
+            detector_->light_params.max_opposite_length_ratio_diff = param.as_double();
+        } else if (param.get_name() == "light.max_opposite_angle_diff_deg") {
+            detector_->light_params.max_opposite_angle_diff_deg = param.as_double();
         } else if (param.get_name() == "light.poly_epsilon_ratio") {
             detector_->light_params.poly_epsilon_ratio = param.as_double();
         } else if (param.get_name() == "light.max_lights") {

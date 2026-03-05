@@ -107,6 +107,8 @@ struct Light {
             bottom_left = by_y[3];
             bottom_right = by_y[2];
         }
+        top = (top_left + top_right) * 0.5F;
+        bottom = (bottom_left + bottom_right) * 0.5F;
 
         std::array<float, 4> edge_length{};
         for (size_t i = 0; i < 4; ++i) {
@@ -166,7 +168,7 @@ struct Light {
     utils::EnemyColor color;
     std::array<cv::Point2f, 4> corners;
     cv::Point2f top_left, top_right, bottom_right, bottom_left;
-    cv::Point2f left, right, center;
+    cv::Point2f left, right, top, bottom, center;
     cv::Point2f axis;
     double length, width;
     double area;
@@ -204,35 +206,7 @@ struct Armor {
         double side_x = radial * kInvSqrt2;
         double side_z = -radial * kInvSqrt2;
 
-        return {// 正对面-上灯条
-                cv::Point3f(static_cast<float>(-half_light_w),
-                            static_cast<float>(-half_light_dis - half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(half_light_w),
-                            static_cast<float>(-half_light_dis - half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(half_light_w),
-                            static_cast<float>(-half_light_dis + half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(-half_light_w),
-                            static_cast<float>(-half_light_dis + half_light_h),
-                            static_cast<float>(-radial)),
-
-                // 正对面-下灯条
-                cv::Point3f(static_cast<float>(-half_light_w),
-                            static_cast<float>(half_light_dis - half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(half_light_w),
-                            static_cast<float>(half_light_dis - half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(half_light_w),
-                            static_cast<float>(half_light_dis + half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(-half_light_w),
-                            static_cast<float>(half_light_dis + half_light_h),
-                            static_cast<float>(-radial)),
-
-                // 左相邻面-上灯条
+        return {// 左相邻面-上灯条
                 cv::Point3f(static_cast<float>(-side_x - kInvSqrt2 * half_light_w),
                             static_cast<float>(-half_light_dis - half_light_h),
                             static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
@@ -259,6 +233,34 @@ struct Armor {
                 cv::Point3f(static_cast<float>(-side_x - kInvSqrt2 * half_light_w),
                             static_cast<float>(half_light_dis + half_light_h),
                             static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
+
+                // 正对面-上灯条
+                cv::Point3f(static_cast<float>(-half_light_w),
+                            static_cast<float>(-half_light_dis - half_light_h),
+                            static_cast<float>(-radial)),
+                cv::Point3f(static_cast<float>(half_light_w),
+                            static_cast<float>(-half_light_dis - half_light_h),
+                            static_cast<float>(-radial)),
+                cv::Point3f(static_cast<float>(half_light_w),
+                            static_cast<float>(-half_light_dis + half_light_h),
+                            static_cast<float>(-radial)),
+                cv::Point3f(static_cast<float>(-half_light_w),
+                            static_cast<float>(-half_light_dis + half_light_h),
+                            static_cast<float>(-radial)),
+
+                // 正对面-下灯条
+                cv::Point3f(static_cast<float>(-half_light_w),
+                            static_cast<float>(half_light_dis - half_light_h),
+                            static_cast<float>(-radial)),
+                cv::Point3f(static_cast<float>(half_light_w),
+                            static_cast<float>(half_light_dis - half_light_h),
+                            static_cast<float>(-radial)),
+                cv::Point3f(static_cast<float>(half_light_w),
+                            static_cast<float>(half_light_dis + half_light_h),
+                            static_cast<float>(-radial)),
+                cv::Point3f(static_cast<float>(-half_light_w),
+                            static_cast<float>(half_light_dis + half_light_h),
+                            static_cast<float>(-radial)),
 
                 // 右相邻面-上灯条
                 cv::Point3f(static_cast<float>(side_x - kInvSqrt2 * half_light_w),
