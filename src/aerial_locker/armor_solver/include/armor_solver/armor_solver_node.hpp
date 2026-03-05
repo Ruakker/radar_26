@@ -79,9 +79,6 @@ class ArmorSolverNode : public rclcpp::Node {
     double last_pitch_;
     std::unique_ptr<Solver> solver_;
 
-    // gun2gimbal offset
-    double common_pitch_offset_, common_yaw_offset_;
-
     // Subscriber with tf2 message_filter
     std::string target_frame_;
     std::string gimbal_frame_;

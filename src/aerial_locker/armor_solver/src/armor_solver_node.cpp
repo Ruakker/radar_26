@@ -229,9 +229,7 @@ void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedP
         tracker_->min_position_diff = min_position_diff_;
     }
 
-    // Create a new armor variable and transform it from camera frame to target frame.
-    aerial_interfaces::msg::Armor::SharedPtr aimed_pos;
-    aimed_pos->valid = armor_ptr->valid;
+    auto aimed_pos = std::make_shared<aerial_interfaces::msg::Armor>(*armor_ptr);
 
     // Transform aimed_pos from its current frame to target frame for downstream tracker/solver.
     geometry_msgs::msg::PoseStamped ps;
@@ -251,7 +249,7 @@ void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedP
     // Cylinder radius: 42 mm / 2 = 21 mm.
     constexpr double CYLINDER_RADIUS_M = 0.021;
     constexpr double EPS = 1e-6;
-    {
+    if (aimed_pos->valid) {
         const tf2::Vector3 origin(0.0, 0.0, 0.0);
         const tf2::Vector3 center(aimed_pos->pose.position.x, aimed_pos->pose.position.y,
                                   aimed_pos->pose.position.z);
@@ -300,7 +298,9 @@ void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedP
 
     // Update tracker
     if (tracker_->tracker_state == Tracker::LOST) {
-        tracker_->init(aimed_pos);
+        if (aimed_pos->valid) {
+            tracker_->init(aimed_pos);
+        }
         target_msg.tracking = false;
     } else {
         dt_ = (time - last_time_).seconds();

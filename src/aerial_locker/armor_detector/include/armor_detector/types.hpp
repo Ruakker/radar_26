@@ -196,100 +196,46 @@ struct Armor {
     // 对于所有灯条对，以从左到右的顺序。对于每个灯条对，以从上到下的顺序
     // 坐标系定义（相机坐标系）：z 向前，x 向右，y 向下，原点位于几何中心
     static inline std::vector<cv::Point3f> buildObjectPoints(const double &light_w,
-                                                             const double &light_h,
-                                                             const double &radial,
-                                                             const double &light_dis) noexcept {
-        double half_light_w = light_w * 0.5;
-        double half_light_h = light_h * 0.5;
-        double half_light_dis = light_dis * 0.5;
-        constexpr double kInvSqrt2 = 0.7071067811865476;
-        double side_x = radial * kInvSqrt2;
-        double side_z = -radial * kInvSqrt2;
+                                                         const double &light_h,
+                                                         const double &radial,
+                                                         const double &light_dis) noexcept {
+    double hw = light_w * 0.5;
+    double hh = light_h * 0.5;
+    double hd = light_dis * 0.5;
 
-        return {// 左相邻面-上灯条
-                cv::Point3f(static_cast<float>(-side_x - kInvSqrt2 * half_light_w),
-                            static_cast<float>(-half_light_dis - half_light_h),
-                            static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(-side_x + kInvSqrt2 * half_light_w),
-                            static_cast<float>(-half_light_dis - half_light_h),
-                            static_cast<float>(side_z + kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(-side_x + kInvSqrt2 * half_light_w),
-                            static_cast<float>(-half_light_dis + half_light_h),
-                            static_cast<float>(side_z + kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(-side_x - kInvSqrt2 * half_light_w),
-                            static_cast<float>(-half_light_dis + half_light_h),
-                            static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
+    // 22.5度的三角函数 (cos 22.5° ≈ 0.9239, sin 22.5° ≈ 0.3827)
+    constexpr double c = 0.9238795325112867;
+    constexpr double s = 0.3826834323650898;
 
-                // 左相邻面-下灯条
-                cv::Point3f(static_cast<float>(-side_x - kInvSqrt2 * half_light_w),
-                            static_cast<float>(half_light_dis - half_light_h),
-                            static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(-side_x + kInvSqrt2 * half_light_w),
-                            static_cast<float>(half_light_dis - half_light_h),
-                            static_cast<float>(side_z + kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(-side_x + kInvSqrt2 * half_light_w),
-                            static_cast<float>(half_light_dis + half_light_h),
-                            static_cast<float>(side_z + kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(-side_x - kInvSqrt2 * half_light_w),
-                            static_cast<float>(half_light_dis + half_light_h),
-                            static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
+    // 预计算坐标点，z 轴设为 -radial (即面中心到原点距离为 radial)
+    // 左面中心在 -22.5°，右面中心在 +22.5°
+    
+    return {
+        // --- 左倾斜面 (面中心位于 -22.5°) ---
+        // 上灯条 (4点: 左上, 右上, 右下, 左下)
+        cv::Point3f(static_cast<float>(-hw * c - (-radial) * (-s)), static_cast<float>(-hd - hh), static_cast<float>(-hw * (-s) + (-radial) * c)),
+        cv::Point3f(static_cast<float>( hw * c - (-radial) * (-s)), static_cast<float>(-hd - hh), static_cast<float>( hw * (-s) + (-radial) * c)),
+        cv::Point3f(static_cast<float>( hw * c - (-radial) * (-s)), static_cast<float>(-hd + hh), static_cast<float>( hw * (-s) + (-radial) * c)),
+        cv::Point3f(static_cast<float>(-hw * c - (-radial) * (-s)), static_cast<float>(-hd + hh), static_cast<float>(-hw * (-s) + (-radial) * c)),
+        // 下灯条
+        cv::Point3f(static_cast<float>(-hw * c - (-radial) * (-s)), static_cast<float>( hd - hh), static_cast<float>(-hw * (-s) + (-radial) * c)),
+        cv::Point3f(static_cast<float>( hw * c - (-radial) * (-s)), static_cast<float>( hd - hh), static_cast<float>( hw * (-s) + (-radial) * c)),
+        cv::Point3f(static_cast<float>( hw * c - (-radial) * (-s)), static_cast<float>( hd + hh), static_cast<float>( hw * (-s) + (-radial) * c)),
+        cv::Point3f(static_cast<float>(-hw * c - (-radial) * (-s)), static_cast<float>( hd + hh), static_cast<float>(-hw * (-s) + (-radial) * c)),
 
-                // 正对面-上灯条
-                cv::Point3f(static_cast<float>(-half_light_w),
-                            static_cast<float>(-half_light_dis - half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(half_light_w),
-                            static_cast<float>(-half_light_dis - half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(half_light_w),
-                            static_cast<float>(-half_light_dis + half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(-half_light_w),
-                            static_cast<float>(-half_light_dis + half_light_h),
-                            static_cast<float>(-radial)),
-
-                // 正对面-下灯条
-                cv::Point3f(static_cast<float>(-half_light_w),
-                            static_cast<float>(half_light_dis - half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(half_light_w),
-                            static_cast<float>(half_light_dis - half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(half_light_w),
-                            static_cast<float>(half_light_dis + half_light_h),
-                            static_cast<float>(-radial)),
-                cv::Point3f(static_cast<float>(-half_light_w),
-                            static_cast<float>(half_light_dis + half_light_h),
-                            static_cast<float>(-radial)),
-
-                // 右相邻面-上灯条
-                cv::Point3f(static_cast<float>(side_x - kInvSqrt2 * half_light_w),
-                            static_cast<float>(-half_light_dis - half_light_h),
-                            static_cast<float>(side_z + kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(side_x + kInvSqrt2 * half_light_w),
-                            static_cast<float>(-half_light_dis - half_light_h),
-                            static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(side_x + kInvSqrt2 * half_light_w),
-                            static_cast<float>(-half_light_dis + half_light_h),
-                            static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(side_x - kInvSqrt2 * half_light_w),
-                            static_cast<float>(-half_light_dis + half_light_h),
-                            static_cast<float>(side_z + kInvSqrt2 * half_light_w)),
-
-                // 右相邻面-下灯条
-                cv::Point3f(static_cast<float>(side_x - kInvSqrt2 * half_light_w),
-                            static_cast<float>(half_light_dis - half_light_h),
-                            static_cast<float>(side_z + kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(side_x + kInvSqrt2 * half_light_w),
-                            static_cast<float>(half_light_dis - half_light_h),
-                            static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(side_x + kInvSqrt2 * half_light_w),
-                            static_cast<float>(half_light_dis + half_light_h),
-                            static_cast<float>(side_z - kInvSqrt2 * half_light_w)),
-                cv::Point3f(static_cast<float>(side_x - kInvSqrt2 * half_light_w),
-                            static_cast<float>(half_light_dis + half_light_h),
-                            static_cast<float>(side_z + kInvSqrt2 * half_light_w))};
-    }
+        // --- 右倾斜面 (面中心位于 +22.5°) ---
+        // 上灯条
+        cv::Point3f(static_cast<float>(-hw * c - (-radial) * s), static_cast<float>(-hd - hh), static_cast<float>(-hw * s + (-radial) * c)),
+        cv::Point3f(static_cast<float>( hw * c - (-radial) * s), static_cast<float>(-hd - hh), static_cast<float>( hw * s + (-radial) * c)),
+        cv::Point3f(static_cast<float>( hw * c - (-radial) * s), static_cast<float>(-hd + hh), static_cast<float>( hw * s + (-radial) * c)),
+        cv::Point3f(static_cast<float>(-hw * c - (-radial) * s), static_cast<float>(-hd + hh), static_cast<float>(-hw * s + (-radial) * c)),
+        // 下灯条
+        cv::Point3f(static_cast<float>(-hw * c - (-radial) * s), static_cast<float>( hd - hh), static_cast<float>(-hw * s + (-radial) * c)),
+        cv::Point3f(static_cast<float>( hw * c - (-radial) * s), static_cast<float>( hd - hh), static_cast<float>( hw * s + (-radial) * c)),
+        cv::Point3f(static_cast<float>( hw * c - (-radial) * s), static_cast<float>( hd + hh), static_cast<float>( hw * s + (-radial) * c)),
+        cv::Point3f(static_cast<float>(-hw * c - (-radial) * s), static_cast<float>( hd + hh), static_cast<float>(-hw * s + (-radial) * c))
+    };
+}
 
     // Landmarks start from top left in clockwise order
     std::vector<cv::Point2f> landmarks() const {

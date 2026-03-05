@@ -45,11 +45,6 @@ aerial_interfaces::msg::Armor ArmorPoseEstimator::extractArmorPoses(
         image_points_.insert(image_points_.end(), landmarks.begin(), landmarks.end());
     }
     object_points_.clear();
-    const size_t available_face_count = all_object_points_.size() / Armor::N_LANDMARKS;
-    if (armors.size() > available_face_count) {
-        armor_msg.valid = false;
-        return armor_msg;
-    }
     object_points_.reserve(armors.size() * Armor::N_LANDMARKS);
     object_points_.insert(object_points_.end(), all_object_points_.begin(),
                           all_object_points_.begin() + armors.size() * Armor::N_LANDMARKS);
