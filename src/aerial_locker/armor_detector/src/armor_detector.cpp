@@ -279,8 +279,8 @@ bool Detector::isLight(const Light &light) noexcept {
         return false;
     }
 
-    // 灯条投影形状比例（短边 / 长边）。
-    float ratio = light.width / light.length;
+    // 灯条投影形状比例（横轴 / 纵轴）
+    float ratio = fabs(light.left.x - light.right.x) / fabs(light.bottom.y - light.top.y);
     bool ratio_ok = light_params.min_ratio < ratio && ratio < light_params.max_ratio;
 
     // 图像中长边方向约束，用于抑制过度倾斜的误检。
@@ -351,8 +351,10 @@ bool Detector::isArmor(const Light &light_1, const Light &light_2) noexcept {
         static_cast<float>(std::min(light_1.length, light_2.length) / len_max);
     bool light_ratio_ok = light_length_ratio >= armor_params.min_light_ratio;
 
-    // 用平均灯条尺度归一化中心距，提升尺度鲁棒性。
-    float avg_light_length = static_cast<float>(fabs((light_1.top.y - light_1.bottom.y) + (light_2.top.y - light_2.bottom.y)) / 2.0);
+    // 用两灯条投影短轴（top-bottom）平均尺度归一化中心距，提升尺度鲁棒性。
+    const float light_1_span = cv::norm(light_1.top - light_1.bottom);
+    const float light_2_span = cv::norm(light_2.top - light_2.bottom);
+    float avg_light_length = (light_1_span + light_2_span) * 0.5F;
     if (avg_light_length <= 1e-3F) {
         return false;
     }
@@ -360,17 +362,34 @@ bool Detector::isArmor(const Light &light_1, const Light &light_2) noexcept {
     bool center_distance_ok = (armor_params.min_center_distance <= center_distance &&
                                center_distance < armor_params.max_center_distance);
 
-    // 对于上下配对，中心连线应接近图像竖直方向。
-    // 允许一定透视和中等 roll 带来的偏差。
+    // 对于上下配对，中心连线应接近“两灯水平长轴的垂直方向”。
+    // 先融合两灯水平轴，再取其法向，避免依赖图像全局竖直方向。
     cv::Point2f diff = light_1.center - light_2.center;
-    if (std::abs(diff.y) <= 1e-3F) {
+    const float diff_norm = cv::norm(diff);
+    if (diff_norm <= 1e-3F) {
         return false;
     }
-    float angle = std::abs(std::atan(diff.x / diff.y)) / CV_PI * 180.F;
+
+    cv::Point2f axis_1 = light_1.axis;
+    cv::Point2f axis_2 = light_2.axis;
+    if (axis_1.dot(axis_2) < 0.F) {
+        axis_2 = -axis_2;
+    }
+    cv::Point2f avg_axis = axis_1 + axis_2;
+    const float avg_axis_norm = cv::norm(avg_axis);
+    if (avg_axis_norm <= 1e-3F) {
+        return false;
+    }
+    avg_axis /= avg_axis_norm;
+
+    const cv::Point2f axis_normal(-avg_axis.y, avg_axis.x);
+    float cosine = std::abs(diff.dot(axis_normal)) / diff_norm;
+    cosine = std::min(1.0F, std::max(0.0F, cosine));
+    float angle = std::acos(cosine) / CV_PI * 180.F;
     bool angle_ok = angle < armor_params.max_angle;
 
-    // 归一化横向偏移，用于抑制跨面的错误配对。
-    float horizontal_offset = std::abs(diff.x) / avg_light_length;
+    // 归一化横向偏移（沿两灯平均水平长轴方向），用于抑制跨面的错误配对。
+    float horizontal_offset = std::abs(diff.dot(avg_axis)) / avg_light_length;
     bool offset_ok = horizontal_offset < armor_params.max_horizontal_offset;
 
     return light_ratio_ok && center_distance_ok && angle_ok && offset_ok;
@@ -381,15 +400,38 @@ double Detector::pairCost(const Light &light_1, const Light &light_2) const noex
     const cv::Point2f diff = light_1.center - light_2.center;
     const double size_ratio =
         std::min(light_1.length, light_2.length) / std::max(light_1.length, light_2.length);
-    const double angle_to_vertical = std::abs(std::atan2(diff.x, diff.y)) / CV_PI * 180.0;
-    const double horizontal_offset = std::abs(diff.x) / avg_length;
+
+    cv::Point2f axis_1 = light_1.axis;
+    cv::Point2f axis_2 = light_2.axis;
+    if (axis_1.dot(axis_2) < 0.F) {
+        axis_2 = -axis_2;
+    }
+    cv::Point2f avg_axis = axis_1 + axis_2;
+    const double avg_axis_norm = cv::norm(avg_axis);
+    double angle_to_axis_normal = 90.0;
+    if (avg_axis_norm > 1e-6) {
+        avg_axis /= static_cast<float>(avg_axis_norm);
+        const cv::Point2f axis_normal(-avg_axis.y, avg_axis.x);
+        const double diff_norm = cv::norm(diff);
+        if (diff_norm > 1e-6) {
+            double cosine = std::abs(diff.dot(axis_normal)) / diff_norm;
+            cosine = std::clamp(cosine, 0.0, 1.0);
+            angle_to_axis_normal = std::acos(cosine) / CV_PI * 180.0;
+        }
+    }
+
+    double horizontal_offset = std::abs(diff.x) / avg_length;
+    if (avg_axis_norm > 1e-6) {
+        horizontal_offset = std::abs(diff.dot(avg_axis)) / avg_length;
+    }
 
     // 代价越小越优：
     // 1) 尺寸越接近越好；
-    // 2) 中心连线越接近竖直越好；
-    // 3) 归一化横向偏移越小越好。
-    return (1.0 - size_ratio) + 0.6 * (angle_to_vertical / std::max(armor_params.max_angle, 1.0)) +
-           0.4 * (horizontal_offset / std::max(armor_params.max_horizontal_offset, 1e-3));
+    // 2) 中心连线越接近两灯水平长轴法向越好；
+    // 3) 沿两灯平均水平长轴方向的归一化偏移越小越好。
+        return (1.0 - size_ratio) +
+            0.2 * (angle_to_axis_normal / std::max(armor_params.max_angle, 1.0)) +
+           0.2 * (horizontal_offset / std::max(armor_params.max_horizontal_offset, 1e-3));
 }
 
 void Detector::drawResults(cv::Mat &img) const noexcept {

@@ -65,7 +65,7 @@ class Detector {
         // normalized center distance range
         double min_center_distance;
         double max_center_distance;
-        // angle to vertical direction (deg)
+        // angle to the normal of averaged light horizontal axes (deg)
         double max_angle;
         // normalized horizontal offset limit
         double max_horizontal_offset;

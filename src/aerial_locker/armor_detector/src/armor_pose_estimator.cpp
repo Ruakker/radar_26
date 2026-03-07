@@ -82,7 +82,13 @@ aerial_interfaces::msg::Armor ArmorPoseEstimator::extractArmorPoses(
             return armor_msg;
         }
 
-        RCLCPP_INFO(rclcpp::get_logger("armor_detector"), "Reprojection error: %.2f pixels", pnp_solver_->calculateReprojectionError(object_points_, image_points_, rvec, tvec));
+        float reproj_error = pnp_solver_->calculateReprojectionError(object_points_, image_points_, rvec, tvec);
+        if (reproj_error > 100.0F) {
+            RCLCPP_WARN(rclcpp::get_logger("armor_detector"), "High reprojection error: %.2f", reproj_error);
+            armor_msg.valid = false;
+            return armor_msg;
+        }
+        RCLCPP_INFO(rclcpp::get_logger("armor_detector"), "PnP reprojection error: %.2f", reproj_error);
         armor_msg.valid = true;
     } else {
         RCLCPP_WARN(rclcpp::get_logger("armor_detector"), "PnP Failed!");
