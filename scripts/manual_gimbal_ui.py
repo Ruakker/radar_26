@@ -74,13 +74,13 @@ class ManualGimbalUI:
         ttk.Button(controls, text="Pitch + (W)", command=lambda: self._adjust(0, 1)).grid(
             row=0, column=1, padx=5, pady=5
         )
-        ttk.Button(controls, text="Yaw - (A)", command=lambda: self._adjust(1, 0)).grid(
+        ttk.Button(controls, text="Yaw - (A)", command=lambda: self._adjust(-1, 0)).grid(
             row=1, column=0, padx=5, pady=5
         )
         ttk.Button(controls, text="Center", command=self._center).grid(
             row=1, column=1, padx=5, pady=5
         )
-        ttk.Button(controls, text="Yaw + (D)", command=lambda: self._adjust(-1, 0)).grid(
+        ttk.Button(controls, text="Yaw + (D)", command=lambda: self._adjust(1, 0)).grid(
             row=1, column=2, padx=5, pady=5
         )
         ttk.Button(controls, text="Pitch - (S)", command=lambda: self._adjust(0, -1)).grid(
