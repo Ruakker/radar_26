@@ -24,12 +24,6 @@ rosidl_generate_interfaces(radar_interfaces
   "msg/SentryInfo.msg"
   "msg/TargetPos.msg"
 
-  "msg/Armor.msg"
-  "msg/Armors.msg"
-  "msg/GimbalCmd.msg"
-  "msg/Measurement.msg"
-  "msg/Target.msg"
-
   DEPENDENCIES
     std_msgs
     geometry_msgs

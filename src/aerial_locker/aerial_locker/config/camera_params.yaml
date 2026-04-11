@@ -13,5 +13,5 @@
     FPS: 20
 
     # Default params when no mode is specified
-    ExposureTime: 5000.0
+    ExposureTime: 8000.0
     Gain: 12.0

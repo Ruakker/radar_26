@@ -1,12 +1,12 @@
 /serial_ec:
   ros__parameters:
-    # port_name: "/dev/ttyUSB0"
-    port_name: "/dev/pts/7"
+    port_name: "/dev/ttyEC"
+    # port_name: "/dev/pts/7"
     baud_rate: 115200
     gimbal_frame: "gimbal_link"
     timestamp_offset: 0.00
-    gimbal_cmd_timeout: 0.2
-    aerial_pos_timeout: 0.2
+    gimbal_cmd_timeout: 0.5
+    aerial_pos_timeout: 0.5
     tf_timeout: 0.1
 
     yaw_min_deg: 0.0
@@ -14,12 +14,12 @@
     pitch_min_deg: 3.0
     pitch_max_deg: 59.0
 
-    scan_yaw_min_deg: 40.0
-    scan_yaw_max_deg: 70.0
-    scan_pitch_min_deg: 20.0
-    scan_pitch_max_deg: 40.0
-    scan_yaw_speed_deg_s: 3.0
-    scan_pitch_speed_deg_s: 25.0
+    scan_yaw_min_deg: 25.0
+    scan_yaw_max_deg: 25.0
+    scan_pitch_min_deg: 24.0
+    scan_pitch_max_deg: 24.0
+    scan_yaw_speed_deg_s: 5.0
+    scan_pitch_speed_deg_s: 5.0
 
     manual_control_enable: false
     manual_yaw_init_deg: 60.0
