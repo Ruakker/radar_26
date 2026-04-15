@@ -1,0 +1,18 @@
+map_builder:
+  ros__parameters:
+    input_topic: /livox/lidar
+    output_pcd_path: /tmp/radar_map.pcd
+    save_every_n_frames: 20
+    min_range: 1.0
+    max_range: 80.0
+    min_x: -80.0
+    max_x: 80.0
+    min_y: -80.0
+    max_y: 80.0
+    min_z: -5.0
+    max_z: 10.0
+    voxel_leaf_size: 0.10
+    pass_leaf_size: 0.05
+    max_points: 1200000
+    publish_topic: /livox/built_map
+    publish_period_ms: 1000
