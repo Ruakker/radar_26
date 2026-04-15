@@ -29,20 +29,29 @@ ${OpenCV_INCLUDE_DIRS}
 )
 
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64")
-  target_link_directories(${PROJECT_NAME} PUBLIC hikSDK/lib/64)
-  install(
-    DIRECTORY hikSDK/lib/64/
-    DESTINATION lib
-  )
+  set(HIK_SDK_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/hikSDK/lib/64)
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64")
-  target_link_directories(${PROJECT_NAME} PUBLIC hikSDK/lib/aarch64)
-  install(
-    DIRECTORY hikSDK/lib/aarch64/
-    DESTINATION lib
-  )
+  set(HIK_SDK_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/hikSDK/lib/aarch64)
 else()
   message(FATAL_ERROR "Unsupport host system architecture: ${CMAKE_HOST_SYSTEM_PROCESSOR}!")
 endif()
+
+target_link_directories(${PROJECT_NAME} PRIVATE ${HIK_SDK_LIB_DIR})
+
+# Keep Hik SDK runtime libs private to this package to avoid polluting
+# global LD_LIBRARY_PATH for other ROS2 packages.
+install(
+  DIRECTORY ${HIK_SDK_LIB_DIR}/
+  DESTINATION lib/${PROJECT_NAME}/hiksdk
+)
+
+set(HIK_RUNTIME_RPATH "$ORIGIN;$ORIGIN/..;$ORIGIN/hiksdk;$ORIGIN/${PROJECT_NAME}/hiksdk")
+
+set_target_properties(${PROJECT_NAME} PROPERTIES
+  BUILD_RPATH "${HIK_SDK_LIB_DIR}"
+  INSTALL_RPATH "${HIK_RUNTIME_RPATH}"
+  INSTALL_RPATH_USE_LINK_PATH FALSE
+)
 
 target_link_libraries(${PROJECT_NAME}
   FormatConversion
@@ -62,6 +71,12 @@ ament_target_dependencies(${PROJECT_NAME}
 rclcpp_components_register_node(${PROJECT_NAME}
   PLUGIN camera_driver::CameraDriverNode
   EXECUTABLE ${PROJECT_NAME}_node
+)
+
+set_target_properties(${PROJECT_NAME}_node PROPERTIES
+  BUILD_RPATH "${HIK_SDK_LIB_DIR}"
+  INSTALL_RPATH "${HIK_RUNTIME_RPATH}"
+  INSTALL_RPATH_USE_LINK_PATH FALSE
 )
 
 if(BUILD_TESTING)
