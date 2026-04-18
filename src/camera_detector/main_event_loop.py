@@ -25,6 +25,32 @@ import os
 class MainEventLoop:
 
     _instance = None
+    TRACK_TO_DIVISION_IDX = {
+        0: 0,   # B1
+        1: 1,   # B2
+        2: 2,   # B3
+        3: 3,   # B4
+        4: 5,   # B7
+        5: 6,   # R1
+        6: 7,   # R2
+        7: 8,   # R3
+        8: 9,   # R4
+        9: 11,  # R7
+    }
+    DIVISION_PREFIXES = [
+        "b1_hero",
+        "b2_engineer",
+        "b3_infantry",
+        "b4_infantry",
+        "b6_aerial",
+        "b7_sentry",
+        "r1_hero",
+        "r2_engineer",
+        "r3_infantry",
+        "r4_infantry",
+        "r6_aerial",
+        "r7_sentry",
+    ]
 
     def __init__(self, camera, referee: RefereeRosClient):
         # print(f"In initializer: {calibrated_R}, {calibrated_T}")
@@ -38,9 +64,9 @@ class MainEventLoop:
 
         os.environ["OPENBLAS_FPE"] = "0"
 
-        # 0 - 4 for blue, 5 - 9 for red
+        # 12 slots: B1/B2/B3/B4/B6/B7 + R1/R2/R3/R4/R6/R7
         self.divisions_pos = [
-            RefereeDivision2dPosition(-1, -1, False) for _ in range(10)
+            RefereeDivision2dPosition(-1, -1, False) for _ in range(12)
         ]
 
         # Load weight to the cuda during the initialization
@@ -87,22 +113,9 @@ class MainEventLoop:
 
     def _get_radar_msg_data(self, time_stamp):
         """生成雷达消息通用的坐标数据字典"""
-        prefixes = [
-            "b1_hero",
-            "b2_engineer",
-            "b3_infantry",
-            "b4_infantry",
-            "b7_sentry",
-            "r1_hero",
-            "r2_engineer",
-            "r3_infantry",
-            "r4_infantry",
-            "r7_sentry",
-        ]
-
         data = {"time_stamp": time_stamp}
 
-        for i, prefix in enumerate(prefixes):
+        for i, prefix in enumerate(self.DIVISION_PREFIXES):
             pos = self.divisions_pos[i]
             x = pos.x if pos.is_valid else 0
             y = pos.y if pos.is_valid else 0
@@ -117,7 +130,12 @@ class MainEventLoop:
         打包雷达发给其他机器人的消息
         """
         data = self._get_radar_msg_data(time_stamp)
-        return RadarCustomCmdMessage(**data, dart_warning=0)
+        dart_warning = (
+            1
+            if getattr(self.referee.enemy_aerial_dart_info, "enemy_dart_gate_active", False)
+            else 0
+        )
+        return RadarCustomCmdMessage(**data, dart_warning=dart_warning)
 
     def _pack_radar_client_cmd_msg(self, time_stamp) -> RadarClientCmdMessage:
         """
@@ -125,6 +143,28 @@ class MainEventLoop:
         """
         data = self._get_radar_msg_data(time_stamp)
         return RadarClientCmdMessage(**data)
+
+    def _enemy_aerial_division_idx(self):
+        # Enemy is RED when we are BLUE; otherwise enemy is BLUE.
+        return 10 if self.faction == FACTION.BLUE else 4
+
+    def _track_to_division_idx(self, class_id: int):
+        return self.TRACK_TO_DIVISION_IDX.get(class_id, -1)
+
+    def _apply_enemy_aerial_from_lidar(self):
+        self.divisions_pos[4] = RefereeDivision2dPosition(x=-1, y=-1, is_valid=False)
+        self.divisions_pos[10] = RefereeDivision2dPosition(x=-1, y=-1, is_valid=False)
+
+        aerial_info = getattr(self.referee, "enemy_aerial_dart_info", None)
+        if aerial_info is None or (not aerial_info.enemy_aerial_valid):
+            return
+
+        enemy_idx = self._enemy_aerial_division_idx()
+        self.divisions_pos[enemy_idx] = RefereeDivision2dPosition(
+            x=int(aerial_info.enemy_aerial_x * 100),
+            y=int(aerial_info.enemy_aerial_y * 100),
+            is_valid=True,
+        )
 
     def main_loop_thread(self):
         logger.info(
@@ -150,8 +190,12 @@ class MainEventLoop:
 
                 # Get faction of the image
                 for track in self.tracks:
+                    division_idx = self._track_to_division_idx(track.class_id)
+                    if division_idx == -1:
+                        continue
+
                     if track.is_active:
-                        self.divisions_pos[track.class_id] = RefereeDivision2dPosition(
+                        self.divisions_pos[division_idx] = RefereeDivision2dPosition(
                             x=int(track.pos_2d_uwb[0] * 100),
                             y=int(track.pos_2d_uwb[1] * 100),
                             is_valid=True,
@@ -164,7 +208,7 @@ class MainEventLoop:
                             track.class_id
                         ].is_valid
                     ):  # friendly BLUE
-                        self.divisions_pos[track.class_id] = deepcopy(
+                        self.divisions_pos[division_idx] = deepcopy(
                             self.referee.sentry_info_msg.f_target_pos[track.class_id]
                         )
 
@@ -179,23 +223,26 @@ class MainEventLoop:
                             track.class_id - 5
                         ].is_valid
                     ):  # friendly RED or UNKNOWN
-                        self.divisions_pos[track.class_id] = deepcopy(
+                        self.divisions_pos[division_idx] = deepcopy(
                             self.referee.sentry_info_msg.f_target_pos[
                                 track.class_id - 5
                             ]
                         )
 
                     elif track.is_start_guess:
-                        self.divisions_pos[track.class_id] = RefereeDivision2dPosition(
+                        self.divisions_pos[division_idx] = RefereeDivision2dPosition(
                             x=int(track.guess_point[0] * 100),
                             y=int(track.guess_point[1] * 100),
                             is_valid=True,
                         )
 
                     else:
-                        self.divisions_pos[track.class_id] = RefereeDivision2dPosition(
+                        self.divisions_pos[division_idx] = RefereeDivision2dPosition(
                             x=-1, y=-1, is_valid=False
                         )
+
+                # Enemy-only aerial integration from LiDAR.
+                self._apply_enemy_aerial_from_lidar()
                 # send the message to other robots and the referee
                 self.referee.radar_custom_cmd_msg = self._pack_radar_custom_cmd_msg(
                     time_stamp=time_stamp

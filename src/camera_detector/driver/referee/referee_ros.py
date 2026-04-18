@@ -10,6 +10,7 @@ from builtin_interfaces.msg import Time
 from tracker.CascadeMatchTracker.type import RefereeDivision2dPosition
 
 from radar_interfaces.msg import (
+    EnemyAerialDartStatus,
     GameStatus,
     GameRobotHP,
     TargetPos,
@@ -131,6 +132,24 @@ class DartStatusMessage:
         self.selected_target: int = kwargs.get("selected_target", 0)
 
 
+class EnemyAerialDartStatusMessage:
+    """
+    敌方无人机与敌方飞镖闸门状态（来自LiDAR检测）
+    """
+
+    def __init__(self, **kwargs):
+        self.enemy_aerial_valid: bool = kwargs.get("enemy_aerial_valid", False)
+        self.enemy_aerial_x: float = kwargs.get("enemy_aerial_x", 0.0)
+        self.enemy_aerial_y: float = kwargs.get("enemy_aerial_y", 0.0)
+        self.enemy_aerial_z: float = kwargs.get("enemy_aerial_z", 0.0)
+        self.aerial_largest_cluster_size: int = kwargs.get(
+            "aerial_largest_cluster_size", 0
+        )
+        self.aerial_total_clusters: int = kwargs.get("aerial_total_clusters", 0)
+        self.enemy_dart_gate_active: bool = kwargs.get("enemy_dart_gate_active", False)
+        self.dart_gate_cloud_size: int = kwargs.get("dart_gate_cloud_size", 0)
+
+
 class RadarMarkProgressMessage:
     """
     雷达标记进度信息
@@ -204,6 +223,11 @@ class RefereeRosClient(Node):
             "referee.topic_radar_decision", "/referee/radar_decision"
         )
         self.declare_parameter("referee.topic_sentry_info", "/referee/sentry_info")
+        self.declare_parameter(
+            "perception.topic_enemy_aerial_dart_status",
+            "/perception/enemy_aerial_dart_status",
+        )
+        self.declare_parameter("perception.enemy_aerial_dart_timeout_sec", 1.2)
 
         self.declare_parameter(
             "referee.topic_radar_client_cmd", "/referee/radar_client_cmd"
@@ -220,6 +244,7 @@ class RefereeRosClient(Node):
         self.referee_connected_flag = False
         self.last_sentry_msg_time = 0.0
         self.last_referee_msg_time = 0.0
+        self.last_enemy_aerial_dart_msg_time = 0.0
         self.faction = FACTION.UNKNOWN
 
         # Data containers
@@ -227,6 +252,7 @@ class RefereeRosClient(Node):
         self.radar_client_cmd_msg = RadarClientCmdMessage()
         self.sentry_info_msg = SentryInfoMessage()
         self.dart_info = DartStatusMessage()
+        self.enemy_aerial_dart_info = EnemyAerialDartStatusMessage()
         self.radar_mark_progress_msg = RadarMarkProgressMessage()
         self.radar_decision_msg = RadarDecisionMessage()
         self.radar_decision_cmd_msg = RadarDecisionCmdMessage()
@@ -306,6 +332,17 @@ class RefereeRosClient(Node):
                     msg_type=SentryInfo,
                     topic=topic_name,
                     callback=self.sentry_info_cb,
+                    qos_profile=qos_profile_sensor_data,
+                )
+        if EnemyAerialDartStatus:
+            topic_name = self.get_parameter(
+                "perception.topic_enemy_aerial_dart_status"
+            ).value
+            if topic_name:
+                self.create_subscription(
+                    msg_type=EnemyAerialDartStatus,
+                    topic=topic_name,
+                    callback=self.enemy_aerial_dart_status_cb,
                     qos_profile=qos_profile_sensor_data,
                 )
         # Publishers
@@ -527,6 +564,24 @@ class RefereeRosClient(Node):
             self.sentry_info_msg.f_target_pos[i].x = target.x
             self.sentry_info_msg.f_target_pos[i].y = target.y
 
+    def enemy_aerial_dart_status_cb(self, msg: EnemyAerialDartStatus):
+        self.last_enemy_aerial_dart_msg_time = time.time()
+
+        self.enemy_aerial_dart_info.enemy_aerial_valid = msg.enemy_aerial_valid
+        self.enemy_aerial_dart_info.enemy_aerial_x = msg.enemy_aerial_x
+        self.enemy_aerial_dart_info.enemy_aerial_y = msg.enemy_aerial_y
+        self.enemy_aerial_dart_info.enemy_aerial_z = msg.enemy_aerial_z
+        self.enemy_aerial_dart_info.aerial_largest_cluster_size = (
+            msg.aerial_largest_cluster_size
+        )
+        self.enemy_aerial_dart_info.aerial_total_clusters = msg.aerial_total_clusters
+        self.enemy_aerial_dart_info.enemy_dart_gate_active = msg.enemy_dart_gate_active
+        self.enemy_aerial_dart_info.dart_gate_cloud_size = msg.dart_gate_cloud_size
+
+    def is_enemy_aerial_dart_connected(self):
+        timeout_sec = self.get_parameter("perception.enemy_aerial_dart_timeout_sec").value
+        return (time.time() - self.last_enemy_aerial_dart_msg_time) <= timeout_sec
+
     def _pack_multi_target_pos(self, source_msg):
         """Helper to pack target positions from a message object."""
         all_units_coords = [
@@ -619,6 +674,11 @@ class RefereeRosClient(Node):
 
         if now - self.last_referee_msg_time > 1.2:  # 1.2s timeout
             self.referee_connected_flag = False
+
+        if not self.is_enemy_aerial_dart_connected():
+            self.enemy_aerial_dart_info.enemy_aerial_valid = False
+            self.enemy_aerial_dart_info.enemy_dart_gate_active = False
+            self.enemy_aerial_dart_info.dart_gate_cloud_size = 0
 
         self.timer_cnt += 1
         if (

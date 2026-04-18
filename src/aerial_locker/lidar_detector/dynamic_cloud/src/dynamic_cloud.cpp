@@ -8,6 +8,7 @@
 #include <pcl/segmentation/extract_clusters.h>
 #include <pcl_conversions/pcl_conversions.h>
 #include <rclcpp/time.hpp>
+
 namespace tdt_radar {
 DynamicCloud::DynamicCloud(const rclcpp::NodeOptions& node_options)
     : rclcpp::Node("dynamic_cloud", node_options),
@@ -21,6 +22,8 @@ DynamicCloud::DynamicCloud(const rclcpp::NodeOptions& node_options)
         this->declare_parameter<int>("aerial_min_cluster_size", 5);
     aerial_max_cluster_size_ =
         this->declare_parameter<int>("aerial_max_cluster_size", 1000);
+    dart_gate_min_cloud_size_ =
+        this->declare_parameter<int>("dart_gate_min_cloud_size", 5);
 
     auto temp_cloud = pcl::PointCloud<pcl::PointXYZ>::Ptr(
         new pcl::PointCloud<pcl::PointXYZ>);
@@ -58,6 +61,9 @@ DynamicCloud::DynamicCloud(const rclcpp::NodeOptions& node_options)
         "/livox/lidar_dynamic", 10);
     other_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(
         "/livox/lidar_other", 10);
+    enemy_aerial_dart_pub_ =
+        this->create_publisher<radar_interfaces::msg::EnemyAerialDartStatus>(
+            "/perception/enemy_aerial_dart_status", 10);
     RCLCPP_INFO(rclcpp::get_logger("rclcpp"), "Dynamic Cloud Launch!");
 }
 
@@ -162,10 +168,10 @@ void DynamicCloud::callback(
     };  // 飞镖检测
 
     auto aerial_cloud_filter = [](pcl::PointXYZ& point) {
-        return (point.x > 13 && point.x < 28 - 2.7) &&
+        return (point.x > 13 && point.x < 28 - 1.0) &&
                (point.y > 0.2 && point.y < 1.356 + 2.4 + 0.8) &&
                (point.z > 1.7 && point.z < 3);
-    };  // 飞机飞到中场
+    };  // 飞机点云
 
     auto receive_cloud = pcl::PointCloud<pcl::PointXYZ>();
     pcl::fromROSMsg(*msg, receive_cloud);
@@ -261,7 +267,9 @@ void DynamicCloud::callback(
         }
     }
 
-    if (dart_cloud.size() > 5) {
+    const bool enemy_dart_gate_active =
+        dart_cloud.size() > static_cast<size_t>(dart_gate_min_cloud_size_);
+    if (enemy_dart_gate_active) {
         RCLCPP_WARN(rclcpp::get_logger("rclcpp"), "Find dart cloud!");
         RCLCPP_WARN(rclcpp::get_logger("rclcpp"), "Dart cloud size: %zu",
                     dart_cloud.size());
@@ -276,6 +284,18 @@ void DynamicCloud::callback(
             aerial_cloud.push_back(point);
         }
     }
+
+    radar_interfaces::msg::EnemyAerialDartStatus enemy_state_msg;
+    enemy_state_msg.header = msg->header;
+    enemy_state_msg.header.frame_id = "rm_frame";
+    enemy_state_msg.enemy_aerial_valid = false;
+    enemy_state_msg.enemy_aerial_x = 0.0f;
+    enemy_state_msg.enemy_aerial_y = 0.0f;
+    enemy_state_msg.enemy_aerial_z = 0.0f;
+    enemy_state_msg.aerial_largest_cluster_size = 0;
+    enemy_state_msg.aerial_total_clusters = 0;
+    enemy_state_msg.enemy_dart_gate_active = enemy_dart_gate_active;
+    enemy_state_msg.dart_gate_cloud_size = static_cast<uint32_t>(dart_cloud.size());
 
     if (aerial_cloud.empty()) {
         RCLCPP_INFO(rclcpp::get_logger("rclcpp"),
@@ -311,6 +331,15 @@ void DynamicCloud::callback(
             pcl::compute3DCentroid(
                 *aerial_cloud_ptr, largest_cluster->indices, centroid);
 
+            enemy_state_msg.enemy_aerial_valid = true;
+            enemy_state_msg.enemy_aerial_x = centroid[0];
+            enemy_state_msg.enemy_aerial_y = centroid[1];
+            enemy_state_msg.enemy_aerial_z = centroid[2];
+            enemy_state_msg.aerial_largest_cluster_size =
+                static_cast<uint32_t>(largest_cluster->indices.size());
+            enemy_state_msg.aerial_total_clusters =
+                static_cast<uint32_t>(cluster_indices.size());
+
             RCLCPP_INFO(
                 rclcpp::get_logger("rclcpp"),
                 "Aerial centroid: x=%.3f, y=%.3f, z=%.3f, largest_cluster_size=%zu, total_clusters=%zu",
@@ -318,6 +347,8 @@ void DynamicCloud::callback(
                 largest_cluster->indices.size(), cluster_indices.size());
         }
     }
+
+    enemy_aerial_dart_pub_->publish(enemy_state_msg);
 
 
     // detect_pub_->publish(lidar_detect);

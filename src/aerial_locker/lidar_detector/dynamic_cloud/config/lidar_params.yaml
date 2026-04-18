@@ -3,3 +3,4 @@ dynamic_cloud_node:
     aerial_cluster_tolerance: 0.35
     aerial_min_cluster_size: 5
     aerial_max_cluster_size: 1000
+    dart_gate_min_cloud_size: 5

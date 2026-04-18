@@ -1,0 +1,11 @@
+std_msgs/Header header
+
+bool enemy_aerial_valid
+float32 enemy_aerial_x
+float32 enemy_aerial_y
+float32 enemy_aerial_z
+uint32 aerial_largest_cluster_size
+uint32 aerial_total_clusters
+
+bool enemy_dart_gate_active
+uint32 dart_gate_cloud_size

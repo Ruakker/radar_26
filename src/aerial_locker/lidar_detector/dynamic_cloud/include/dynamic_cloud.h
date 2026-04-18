@@ -13,6 +13,7 @@
 #include "pcl/point_cloud.h"
 #include "pcl/point_types.h"
 #include "pcl_conversions/pcl_conversions.h"
+#include "radar_interfaces/msg/enemy_aerial_dart_status.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
 #include "sensor_msgs/point_cloud2_iterator.hpp"
@@ -29,6 +30,7 @@ private:
     double                                           aerial_cluster_tolerance_ = 0.35;
     int                                              aerial_min_cluster_size_ = 5;
     int                                              aerial_max_cluster_size_ = 1000;
+    int                                              dart_gate_min_cloud_size_ = 5;
     pcl::PointCloud<pcl::PointXYZ>::Ptr              map_cloud;
     std::vector<pcl::PointCloud<pcl::PointXYZ>::Ptr> accumulated_clouds_;
     std::vector<pcl::PointCloud<pcl::PointXYZ>::Ptr>
@@ -36,6 +38,8 @@ private:
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr sub_;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr    pub_;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr other_pub_;
+    rclcpp::Publisher<radar_interfaces::msg::EnemyAerialDartStatus>::SharedPtr
+        enemy_aerial_dart_pub_;
     void callback(const sensor_msgs::msg::PointCloud2::SharedPtr msg);
     void GetDynamicCloud(pcl::PointCloud<pcl::PointXYZ>& input_cloud,
                          pcl::PointCloud<pcl::PointXYZ>& output_cloud,

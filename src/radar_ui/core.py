@@ -312,6 +312,10 @@ class RadarStationMainWindow(QMainWindow):
         self.double_damage_count.setStyleSheet("color: blue; font-weight: bold;")
         layout.addWidget(self.double_damage_count)
 
+        self.enemy_dart_gate_status = QLabel("敌方飞镖闸门状态: 无数据")
+        self.enemy_dart_gate_status.setStyleSheet("color: gray; font-weight: bold;")
+        layout.addWidget(self.enemy_dart_gate_status)
+
         # 机器人标记状态面板
         robot_mark_panel = QGroupBox("机器人标记状态")
         robot_mark_layout = QGridLayout(robot_mark_panel)
@@ -610,6 +614,37 @@ class RadarStationMainWindow(QMainWindow):
         self.update_robot_mark_status()
 
         if (
+            self.referee
+            and hasattr(self.referee, "enemy_aerial_dart_info")
+            and hasattr(self, "enemy_dart_gate_status")
+        ):
+            gate_info = self.referee.enemy_aerial_dart_info
+            gate_connected = (
+                self.referee.is_enemy_aerial_dart_connected()
+                if hasattr(self.referee, "is_enemy_aerial_dart_connected")
+                else False
+            )
+            if not gate_connected:
+                self.enemy_dart_gate_status.setText("敌方飞镖闸门状态: 数据超时")
+                self.enemy_dart_gate_status.setStyleSheet(
+                    "color: gray; font-weight: bold;"
+                )
+            elif gate_info.enemy_dart_gate_active:
+                self.enemy_dart_gate_status.setText(
+                    f"敌方飞镖闸门状态: 开启 (点云={gate_info.dart_gate_cloud_size})"
+                )
+                self.enemy_dart_gate_status.setStyleSheet(
+                    "color: red; font-weight: bold; background-color: #ffeeee;"
+                )
+            else:
+                self.enemy_dart_gate_status.setText(
+                    f"敌方飞镖闸门状态: 关闭 (点云={gate_info.dart_gate_cloud_size})"
+                )
+                self.enemy_dart_gate_status.setStyleSheet(
+                    "color: green; font-weight: bold;"
+                )
+
+        if (
             hasattr(self, "main_event_loop")
             and self.main_event_loop is not None
             and hasattr(self.main_event_loop, "divisions_pos") and hasattr(self.main_event_loop, "faction") and hasattr(self.field_view, "update_vehicle_data")
@@ -878,6 +913,33 @@ class FieldProjectionWidget(QWidget):
                 self.draw_field(painter)
                 self.draw_vehicles(painter)
 
+    def _enemy_aerial_class_id(self):
+        from camera_detector.driver.referee.referee_ros import FACTION
+
+        if self.faction is None:
+            return None
+        if self.faction == FACTION.BLUE:
+            return 10  # enemy R6
+        return 4  # enemy B6 for RED/UNKNOWN
+
+    def _should_draw_vehicle(self, class_id, pos):
+        if not pos.is_valid:
+            return False
+        if class_id in (4, 10):
+            enemy_aerial_id = self._enemy_aerial_class_id()
+            return enemy_aerial_id is not None and class_id == enemy_aerial_id
+        return True
+
+    def _vehicle_color(self, class_id):
+        return QColor(0, 100, 255) if class_id < 6 else QColor(255, 50, 50)
+
+    def _vehicle_label(self, class_id):
+        if class_id < 6:
+            robot_names = ["B1", "B2", "B3", "B4", "B6", "B7"]
+            return robot_names[class_id]
+        robot_names = ["R1", "R2", "R3", "R4", "R6", "R7"]
+        return robot_names[class_id - 6]
+
     def draw_vehicles_without_text(self, painter):
         """绘制车辆位置（不包含文本）"""
         if not hasattr(self, "vehicles") or not self.vehicles:
@@ -914,7 +976,7 @@ class FieldProjectionWidget(QWidget):
             offset_y = 0
 
         for class_id, pos in enumerate(self.vehicles):
-            if not pos.is_valid:
+            if not self._should_draw_vehicle(class_id, pos):
                 continue
 
             # 坐标转换
@@ -932,10 +994,7 @@ class FieldProjectionWidget(QWidget):
             y_widget = max(int(offset_y), min(int(offset_y + display_height), y_widget))
 
             # 确定颜色
-            if class_id < 5:  # 蓝方
-                color = QColor(0, 100, 255)
-            else:  # 红方
-                color = QColor(255, 50, 50)
+            color = self._vehicle_color(class_id)
 
             # 绘制机器人位置
             painter.setBrush(color)
@@ -996,7 +1055,7 @@ class FieldProjectionWidget(QWidget):
             offset_y = 0
 
         for class_id, pos in enumerate(self.vehicles):
-            if not pos.is_valid:
+            if not self._should_draw_vehicle(class_id, pos):
                 continue
 
             # 坐标转换
@@ -1030,14 +1089,8 @@ class FieldProjectionWidget(QWidget):
             y_widget = max(int(offset_y), min(int(offset_y + display_height), y_widget))
 
             # 确定标签和颜色
-            if class_id < 5:  # 蓝方
-                text_color = QColor(0, 100, 255)
-                robot_names = ["B1", "B2", "B3", "B4", "B7"]
-                label = robot_names[class_id]
-            else:  # 红方
-                text_color = QColor(255, 50, 50)
-                robot_names = ["R1", "R2", "R3", "R4", "R7"]
-                label = robot_names[class_id - 5]
+            text_color = self._vehicle_color(class_id)
+            label = self._vehicle_label(class_id)
 
             # 准备显示文本
             coord_text = f"{label}\n({pos.x:.0f}, {pos.y:.0f})"
@@ -1166,7 +1219,7 @@ class FieldProjectionWidget(QWidget):
             offset_y = 0
 
         for class_id, pos in enumerate(self.vehicles):
-            if not pos.is_valid:
+            if not self._should_draw_vehicle(class_id, pos):
                 continue
             # 坐标范围限制 (clamp)
             # pos.x 对应场地的高度方向(0-2800)，pos.y 对应场地的宽度方向(0-1500)
@@ -1190,16 +1243,9 @@ class FieldProjectionWidget(QWidget):
             y_widget = max(int(offset_y), min(int(offset_y + display_height), y_widget))
 
             # 确定颜色和标签
-            if class_id < 5:  # 蓝方 B1-B4, B7
-                color = QColor(0, 100, 255)  # 蓝色
-                text_color = QColor(0, 100, 255)  # 蓝色文字
-                robot_names = ["B1", "B2", "B3", "B4", "B7"]
-                label = robot_names[class_id]
-            else:  # 红方 R1-R4, R7
-                color = QColor(255, 50, 50)  # 红色
-                text_color = QColor(255, 50, 50)  # 红色文字
-                robot_names = ["R1", "R2", "R3", "R4", "R7"]
-                label = robot_names[class_id - 5]
+            color = self._vehicle_color(class_id)
+            text_color = self._vehicle_color(class_id)
+            label = self._vehicle_label(class_id)
 
             # 绘制机器人位置
             painter.setBrush(color)
