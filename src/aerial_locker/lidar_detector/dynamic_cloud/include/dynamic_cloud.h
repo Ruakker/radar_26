@@ -26,6 +26,9 @@ public:
 private:
     int                                              accumulate_time = 3;
     int                                              accumulate_count = 0;
+    double                                           aerial_cluster_tolerance_ = 0.35;
+    int                                              aerial_min_cluster_size_ = 5;
+    int                                              aerial_max_cluster_size_ = 1000;
     pcl::PointCloud<pcl::PointXYZ>::Ptr              map_cloud;
     std::vector<pcl::PointCloud<pcl::PointXYZ>::Ptr> accumulated_clouds_;
     std::vector<pcl::PointCloud<pcl::PointXYZ>::Ptr>

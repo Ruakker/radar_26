@@ -1,17 +1,27 @@
 #include "dynamic_cloud.h"
 #include <ament_index_cpp/get_package_share_directory.hpp>
+#include <pcl/common/centroid.h>
 #include <pcl/common/transforms.h>
 #include <pcl/filters/voxel_grid.h>
 #include <pcl/point_cloud.h>
+#include <pcl/search/kdtree.h>
+#include <pcl/segmentation/extract_clusters.h>
 #include <pcl_conversions/pcl_conversions.h>
 #include <rclcpp/time.hpp>
 namespace tdt_radar {
 DynamicCloud::DynamicCloud(const rclcpp::NodeOptions& node_options)
-    : rclcpp::Node("dynamic_cloud_node", node_options),
+    : rclcpp::Node("dynamic_cloud", node_options),
       tf_buffer_(this->get_clock()),
       tf_listener_(tf_buffer_)
 {
     RCLCPP_INFO(this->get_logger(), "Dynamic_cloud Node start");
+    aerial_cluster_tolerance_ =
+        this->declare_parameter<double>("aerial_cluster_tolerance", 0.35);
+    aerial_min_cluster_size_ =
+        this->declare_parameter<int>("aerial_min_cluster_size", 5);
+    aerial_max_cluster_size_ =
+        this->declare_parameter<int>("aerial_max_cluster_size", 1000);
+
     auto temp_cloud = pcl::PointCloud<pcl::PointXYZ>::Ptr(
         new pcl::PointCloud<pcl::PointXYZ>);
     std::string map_pcd_path;
@@ -253,7 +263,7 @@ void DynamicCloud::callback(
 
     if (dart_cloud.size() > 5) {
         RCLCPP_WARN(rclcpp::get_logger("rclcpp"), "Find dart cloud!");
-        RCLCPP_WARN(rclcpp::get_logger("rclcpp"), "Dart cloud size: %d",
+        RCLCPP_WARN(rclcpp::get_logger("rclcpp"), "Dart cloud size: %zu",
                     dart_cloud.size());
         // lidar_detect.dart_state = 1;
     }
@@ -264,6 +274,48 @@ void DynamicCloud::callback(
         auto& point = other_accumulated_cloud.points[i];
         if (aerial_cloud_filter(point)) {
             aerial_cloud.push_back(point);
+        }
+    }
+
+    if (aerial_cloud.empty()) {
+        RCLCPP_INFO(rclcpp::get_logger("rclcpp"),
+                    "Aerial cluster not found: aerial_cloud is empty.");
+    } else {
+        auto aerial_cloud_ptr = aerial_cloud.makeShared();
+        auto cluster_tree =
+            pcl::search::KdTree<pcl::PointXYZ>::Ptr(
+                new pcl::search::KdTree<pcl::PointXYZ>);
+        cluster_tree->setInputCloud(aerial_cloud_ptr);
+
+        std::vector<pcl::PointIndices> cluster_indices;
+        pcl::EuclideanClusterExtraction<pcl::PointXYZ> ec;
+        ec.setClusterTolerance(aerial_cluster_tolerance_);
+        ec.setMinClusterSize(aerial_min_cluster_size_);
+        ec.setMaxClusterSize(aerial_max_cluster_size_);
+        ec.setSearchMethod(cluster_tree);
+        ec.setInputCloud(aerial_cloud_ptr);
+        ec.extract(cluster_indices);
+
+        if (cluster_indices.empty()) {
+            RCLCPP_INFO(rclcpp::get_logger("rclcpp"),
+                        "Aerial cluster not found: cluster_indices is empty.");
+        } else {
+            const pcl::PointIndices* largest_cluster = &cluster_indices.front();
+            for (const auto& cluster : cluster_indices) {
+                if (cluster.indices.size() > largest_cluster->indices.size()) {
+                    largest_cluster = &cluster;
+                }
+            }
+
+            Eigen::Vector4f centroid;
+            pcl::compute3DCentroid(
+                *aerial_cloud_ptr, largest_cluster->indices, centroid);
+
+            RCLCPP_INFO(
+                rclcpp::get_logger("rclcpp"),
+                "Aerial centroid: x=%.3f, y=%.3f, z=%.3f, largest_cluster_size=%zu, total_clusters=%zu",
+                centroid[0], centroid[1], centroid[2],
+                largest_cluster->indices.size(), cluster_indices.size());
         }
     }
 

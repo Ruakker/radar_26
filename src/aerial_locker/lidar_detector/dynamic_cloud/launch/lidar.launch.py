@@ -3,23 +3,38 @@ import sys
 import yaml
 from launch_ros.descriptions import ComposableNode
 from launch_ros.actions import ComposableNodeContainer, Node
-from launch.actions import TimerAction, Shutdown
+from launch.actions import TimerAction, Shutdown, DeclareLaunchArgument
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
 import launch
+from ament_index_python.packages import get_package_share_directory
 
 def dump_params(param_file_path, node_name):
     with open(param_file_path, 'r') as file:
         return [yaml.safe_load(file)[node_name]['ros__parameters']]
 
 def generate_launch_description():
+    dynamic_cloud_param_file = os.path.join(
+        get_package_share_directory('dynamic_cloud'),
+        'config',
+        'lidar_params.yaml'
+    )
+    default_map = os.path.join(
+        get_package_share_directory("localization"), "config", "RM2026.pcd"
+    )
     
     def get_localization_node(package, plugin):
         return ComposableNode(
             package=package,
             plugin=plugin,
             name='localization_node',
+            parameters=[
+                {
+                    "map_pcd_path": LaunchConfiguration("map_pcd_path"),
+                }
+            ],
             extra_arguments=[{'use_intra_process_comms': True},
                              {'use_multi_threaded_executor': True}],
         )
@@ -29,22 +44,7 @@ def generate_launch_description():
             package=package,
             plugin=plugin,
             name='dynamic_cloud_node',
-            extra_arguments=[{'use_intra_process_comms': True}]
-        )
-        
-    def get_cluster_node(package, plugin):
-        return ComposableNode(
-            package=package,
-            plugin=plugin,
-            name='cluster_node',
-            extra_arguments=[{'use_intra_process_comms': True}]
-        )
-        
-    def get_kalman_filter_node(package, plugin):
-        return ComposableNode(
-            package=package,
-            plugin=plugin,
-            name='kalman_filter_node',
+            parameters=dump_params(dynamic_cloud_param_file, 'dynamic_cloud_node'),
             extra_arguments=[{'use_intra_process_comms': True}]
         )
 
@@ -63,16 +63,17 @@ def generate_launch_description():
         
     localization_node = get_localization_node('localization', 'tdt_radar::Localization')
     dynamic_cloud_node = get_dynamic_cloud_node('dynamic_cloud', 'tdt_radar::DynamicCloud')
-    cluster_node = get_cluster_node('cluster', 'tdt_radar::Cluster')
-    kalman_filter_node = get_kalman_filter_node('kalman_filter', 'tdt_radar::KalmanFilter')
 
     lidar_detector = get_container(
                                     localization_node,
-                                    dynamic_cloud_node,
-                                    cluster_node,
-                                    kalman_filter_node
+                                    dynamic_cloud_node
                                    )
     
     return LaunchDescription([
+            DeclareLaunchArgument(
+                "map_pcd_path",
+                default_value=default_map,
+                description="Absolute path to localization map PCD"
+            ),
             lidar_detector
             ])
