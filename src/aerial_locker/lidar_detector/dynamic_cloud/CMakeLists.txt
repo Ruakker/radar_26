@@ -23,6 +23,7 @@ rclcpp_components_register_node(${DYNAMIC_CLOUD}
 target_link_libraries(dynamic_cloud_node ${PCL_LIBRARIES})
 install(DIRECTORY
   launch
+  config
   DESTINATION share/${PROJECT_NAME}/
 )
 ament_auto_package ()

@@ -1,4 +1,5 @@
 #include "dynamic_cloud.h"
+#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <pcl/common/transforms.h>
 #include <pcl/filters/voxel_grid.h>
 #include <pcl/point_cloud.h>
@@ -13,9 +14,23 @@ DynamicCloud::DynamicCloud(const rclcpp::NodeOptions& node_options)
     RCLCPP_INFO(this->get_logger(), "Dynamic_cloud Node start");
     auto temp_cloud = pcl::PointCloud<pcl::PointXYZ>::Ptr(
         new pcl::PointCloud<pcl::PointXYZ>);
-    if (pcl::io::loadPCDFile<pcl::PointXYZ>("config/RM2025.pcd",
-                                            *temp_cloud) == -1) {
-        PCL_ERROR("Couldn't read file map.pcd \n");
+    std::string map_pcd_path;
+    try {
+        map_pcd_path =
+            ament_index_cpp::get_package_share_directory("localization") +
+            "/config/RM2026.pcd";
+    }
+    catch (const std::exception& ex) {
+        RCLCPP_ERROR(this->get_logger(),
+                     "Failed to resolve localization share directory: %s",
+                     ex.what());
+        return;
+    }
+
+    if (pcl::io::loadPCDFile<pcl::PointXYZ>(map_pcd_path, *temp_cloud) ==
+        -1) {
+        RCLCPP_ERROR(this->get_logger(), "Couldn't read map file: %s",
+                     map_pcd_path.c_str());
     }
     pcl::VoxelGrid<pcl::PointXYZ> sor;
     sor.setInputCloud(temp_cloud);
@@ -135,20 +150,9 @@ void DynamicCloud::callback(
                (point.y > 3.925 && point.y < 4.525) &&
                (point.z > 2.4722 - 0.859 + 0.1 && point.z < 2.4722);
     };  // 飞镖检测
-    auto fly_safe_filter = [](pcl::PointXYZ& point) {
-        return (point.x > 28 - 2.775 && point.x < 27.5) &&
-               (point.y > 0.2 && point.y < 2.2) &&
-               (point.z > 1.7 && point.z < 3);
-    };  // 飞机起飞
 
-    auto fly_warn_filter = [](pcl::PointXYZ& point) {
-        return (point.x > 19.83 && point.x < 28 - 2.7) &&
-               (point.y > 0.2 && point.y < 1.356 + 2.4 + 0.8) &&
-               (point.z > 1.7 && point.z < 3);
-    };  // 飞机飞到半场
-
-    auto fly_alarm_filter = [](pcl::PointXYZ& point) {
-        return (point.x > 13 && point.x < 20.5) &&
+    auto aerial_cloud_filter = [](pcl::PointXYZ& point) {
+        return (point.x > 13 && point.x < 28 - 2.7) &&
                (point.y > 0.2 && point.y < 1.356 + 2.4 + 0.8) &&
                (point.z > 1.7 && point.z < 3);
     };  // 飞机飞到中场
@@ -254,52 +258,15 @@ void DynamicCloud::callback(
         // lidar_detect.dart_state = 1;
     }
 
-    pcl::PointCloud<pcl::PointXYZ> fly_safe_cloud;
-    pcl::PointCloud<pcl::PointXYZ> fly_warn_cloud;
-    pcl::PointCloud<pcl::PointXYZ> fly_alarm_cloud;
+    pcl::PointCloud<pcl::PointXYZ> aerial_cloud;
 
     for (size_t i = 0; i < other_accumulated_cloud.size(); i++) {
         auto& point = other_accumulated_cloud.points[i];
-        if (fly_safe_filter(point)) {
-            fly_safe_cloud.push_back(point);
-        }
-        if (fly_warn_filter(point)) {
-            fly_warn_cloud.push_back(point);
-        }
-        if (fly_alarm_filter(point)) {
-            fly_alarm_cloud.push_back(point);
+        if (aerial_cloud_filter(point)) {
+            aerial_cloud.push_back(point);
         }
     }
-    // if (fly_safe_cloud.size() > 40) {
-    //     lidar_detect.fly_state = 1;
-    // }
 
-    // if (fly_warn_cloud.size() > 40) {
-    //     lidar_detect.fly_state = 2;
-    // }
-
-    // if (fly_alarm_cloud.size() > 40) {
-    //     lidar_detect.fly_state = 3;
-    // }
-
-    // switch (lidar_detect.fly_state) {
-    // case 0:
-    //     break;
-    // case 1:
-    //     RCLCPP_WARN(rclcpp::get_logger("rclcpp"),
-    //                 "Safe fly object detected!");
-    //     break;
-    // case 2:
-    //     RCLCPP_WARN(rclcpp::get_logger("rclcpp"),
-    //                 "Warn fly object detected!");
-    //     break;
-    // case 3:
-    //     RCLCPP_ERROR(rclcpp::get_logger("rclcpp"),
-    //                  "Alarm fly object detected!");
-    //     break;
-    // default:
-    //     break;
-    // }
 
     // detect_pub_->publish(lidar_detect);
     std::chrono::steady_clock::time_point t2 =

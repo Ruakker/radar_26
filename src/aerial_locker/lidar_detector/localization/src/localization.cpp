@@ -25,17 +25,13 @@ namespace tdt_radar {
 class Localization : public rclcpp::Node {
 public:
     Localization(const rclcpp::NodeOptions& node_options) : Node("localization", node_options) {
-        const std::string default_map_path = "config/RM2026.pcd";
-        const std::string legacy_map_path = "config/RM2025.pcd";
-        const std::string target_pcd_file = this->declare_parameter<std::string>("map_pcd_path", default_map_path);
+        const std::string map_path = "config/RM2026.pcd";
+        const std::string target_pcd_file = this->declare_parameter<std::string>("map_pcd_path", map_path);
         // 从pcd读取场地点云
         target_cloud_.reset(new pcl::PointCloud<pcl::PointXYZ>());
         if (pcl::io::loadPCDFile(target_pcd_file, *target_cloud_)) {
-            RCLCPP_WARN(this->get_logger(), "Failed to load %s, fallback to %s", target_pcd_file.c_str(), legacy_map_path.c_str());
-            if (pcl::io::loadPCDFile(legacy_map_path, *target_cloud_)) {
-                RCLCPP_ERROR(this->get_logger(), "Failed to load fallback map %s", legacy_map_path.c_str());
-                return;
-            }
+            RCLCPP_ERROR(this->get_logger(), "Failed to load %s", target_pcd_file.c_str());
+            return;
         }
 
         subscription_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
