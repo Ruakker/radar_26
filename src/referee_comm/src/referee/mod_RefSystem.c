@@ -1,279 +1,266 @@
+#include "mod_RefSystem.h"
+
+static struct rt_messagequeue DJI_mq;                 /* 消息队列控制块 */
+static uint8_t msg_pool[1024];       /* 消息队列中用到的放置消息的内存池 存储字节大小和设备供读取串口DMA时使用*/
+static uint8_t DJI_buffer[1024 + 1]; // 串口接受的原始数据 DMA
+
+/* 对裁判系统解析后的数据存放结构体 */
+DJI_Data_t DJI_ReadData;//完整数据存放结构体
+RefID_t refId;//裁判机ID结构体
+static package_t package;//拼包相关结构体
+DJI_info_t DJI_info;//裁判系统状态结构体
+
 /**
- * @file mod_RefSystem.c
- * @brief RoboMaster 裁判系统解析 (Linux C 纯净版)
+ * @brief 注册裁判系统数据更新的回调函数
+ * 
+ * @param CmdIDIndex            对应数据的索引
+ * @param RefData_CallBack_ptr  回调函数
  */
-
-#include "referee/mod_RefSystem.h"
-
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <errno.h>
-#include <termios.h>
-#include <pthread.h>
-#include <sys/ioctl.h>
-
-/* =================================================================================
- * 全局变量与配置
- * ================================================================================= */
-
-// 如果头文件中没有定义缓冲区大小，提供默认值
-#ifndef RT_SERIAL_RB_BUFSZ
-#define RT_SERIAL_RB_BUFSZ 256
-#endif
-
-// 串口接收缓冲区
-static uint8_t DJI_buffer[RT_SERIAL_RB_BUFSZ * 2];
-
-// 核心数据结构
-DJI_Data_t DJI_ReadData;    // 完整数据存放结构体
-RefID_t refId;              // 裁判机ID结构体
-static package_t package;   // 拼包相关结构体
-DJI_info_t DJI_info;        // 裁判系统状态结构体
-
-// Linux 线程与同步控制
-static int serial_fd = -1;                      // 串口文件描述符
-static pthread_t dji_thread_id;                 // 线程句柄
-static pthread_mutex_t dji_mutex = PTHREAD_MUTEX_INITIALIZER; // 数据互斥锁
-static volatile int thread_running = 0;         // 线程运行标志
-
-// 外部 CRC 函数声明
-extern uint8_t Verify_CRC8_Check_Sum(uint8_t *pchMessage, uint32_t dwLength);
-extern uint8_t Verify_CRC16_Check_Sum(uint8_t *pchMessage, uint32_t dwLength);
-
-/* =================================================================================
- * 接口函数实现
- * ================================================================================= */
-
-void Attach_Ref_rec_callback(CmdIDIndex_e CmdIDIndex, RefData_CallBack_ptr refdata_callback)
+void Attach_Ref_rec_callback(CmdIDIndex_e CmdIDIndex,RefData_CallBack_ptr refdata_callback)
 {
     DJI_info.data_pack_info[CmdIDIndex].RefData_CallBack = refdata_callback;
 }
 
-uint8_t IsRefDataValid(CmdIDIndex_e CmdIDIndex, uint32_t out_time)
+/**
+ * @brief 判断裁判系统下某数据包数据是否有效
+ * 
+ * @param CmdIDIndex 数据/事件索引
+ * @param out_time   认为裁判系统数据有效的最大时间(tick)
+ * @return int       裁判系统是否有效,Ref_OK==1,Ref_ERROR==0
+ */
+uint8_t IsRefDataValid(CmdIDIndex_e CmdIDIndex,uint32_t out_time)
 {
     if (rt_tick_get() - GetRefDataRefreshTick(CmdIDIndex) <= out_time)
         return Ref_OK;
-    else
+    else    
         return Ref_ERROR;
 }
 
+/**
+ * @brief 判断裁判系统数据是否有效
+ * 
+ * @return uint8_t 
+ */
 uint8_t ISRefValid(void)
 {
     return DJI_info.isValid;
 }
 
+/**
+ * @brief Get the Ref Data Refresh Tick object（获取索引对应数据上一次更新时间）
+ * 
+ * @param CmdIDIndex    索引
+ * @return uint32_t    上一次数据更新时间
+ */
 uint32_t GetRefDataRefreshTick(CmdIDIndex_e CmdIDIndex)
 {
     return DJI_info.data_pack_info[CmdIDIndex].rec_time;
 }
 
 /**
- * @brief 线程安全地获取数据 (推荐在应用层调用此函数)
+ * @brief 获取裁判系统中的数据
+ * 
+ * @param ptr 存储目的地址
+ * @param data_size 数据大小
+ * @param outer_offset 外层数据位移增量
+ * @param inner_offset 内层数据位移增量
+ * @param bit_start    起始位
+ * @param bit_num      需要几位
  */
-void getRefData(void* ptr, size_t data_size, size_t outer_offset, size_t inner_offset, uint8_t bit_start, uint8_t bit_num)
+void getRefData(void* ptr, size_t data_size, unsigned int outer_offset, unsigned int inner_offset,uint8_t bit_start,uint8_t bit_num)
 {
     void* tempt_prt;
     uint32_t tempt_data;
 
-    // 加锁读取，防止读到一半被写线程修改
-    pthread_mutex_lock(&dji_mutex);
-
     tempt_prt = (char *)&DJI_ReadData + outer_offset + inner_offset;
 
-    if (bit_num != 0)
+    if (bit_num != 0)//读取到位数据
     {
-        memcpy(&tempt_data, tempt_prt, data_size);
-        tempt_data = (tempt_data & (((1 << bit_num) - 1) << bit_start)) >> bit_start;
+        memcpy(&tempt_data,tempt_prt,data_size);
+        tempt_data = (tempt_data &(((1 << bit_num) - 1) << bit_start)) >> bit_start;
         tempt_prt = &tempt_data;
     }
     
-    memcpy(ptr, tempt_prt, data_size);
-
-    pthread_mutex_unlock(&dji_mutex);
+    memcpy(ptr,tempt_prt,data_size);
 }
 
-/* =================================================================================
- * 内部逻辑函数
- * ================================================================================= */
 
-static void RefDataProcess(DataPack_info_t *data_pack_info, void *data)
+
+/**
+ * @brief 数据接收后的处理（计算包频率、调用回调函数）
+ * 
+ * @param data_pack_info    对应的数据包信息存储结构体
+ */
+static void RefDataProcess(DataPack_info_t *data_pack_info,void *data)
 {
+    /*计算各个包的频率*/
     uint32_t now_tick = rt_tick_get();
     data_pack_info->rec_time = now_tick;
     if ((now_tick - data_pack_info->last_time) != 0)
-        data_pack_info->frame = TICK_PER_SECOND / (float)(now_tick - data_pack_info->last_time);
+        data_pack_info->frame = TICK_PER_SECOND / (float)(now_tick - data_pack_info->last_time); /*单位hz*/
     data_pack_info->last_time = now_tick;
 
-    if (data_pack_info->RefData_CallBack)
+    /*调用注册的回调函数*/
+    if (data_pack_info->RefData_CallBack) // 如果回调函数已注册
     {
-        data_pack_info->RefData_CallBack(data);
+        data_pack_info->RefData_CallBack(data); // 调用回调函数
     }
 }
 
 static void recordRefID(uint16_t ID)
 {
     uint8_t flag = 0;
-    for (int i = 0; i < refIndex_all; i++) {
-        if (refId.RefID[i] == ID) {
+    for (int i = 0; i < refIndex_all; i++)
+    {
+        if (refId.RefID[i] == ID)
+        {
             flag = 1;
             refId.refTick[i] = rt_tick_get();
         }
     }
-    if (!flag) {
+    if (!flag)
+    {
         if (refId.IDNum < refIndex_all)
             refId.RefID[refId.IDNum] = ID;
+
         refId.IDNum++;
     }
 }
 
-static void updateDJIinfo(void)
-{
-    if (rt_tick_get() - DJI_info.lastT > DJI_OUT_TIME)
-        DJI_info.isValid = Ref_ERROR;
-    else
-        DJI_info.isValid = Ref_OK;
-    DJI_info.lastT = rt_tick_get();
-}
-
-/* =================================================================================
- * 核心解析逻辑
- * ================================================================================= */
-
+/**
+ * @brief 解析裁判系统的数据(校验解析->存储数据->更新频率、调用回调函数)
+ * @param {Frame_t} *tempData 指向裁判系统的一包数据，起始地址为帧头
+ * @param {uint16_t} PakLen 本包一整包的数据长度 包括帧头以及末尾的crc校验等
+ * @param {DJI_Data_t} *pRecBuf 解析后的数据的存放地址
+ */
 static void RecRefData(const Frame_t *const tempData, uint16_t PakLen, DJI_Data_t *const pRecBuf)
 {
+    /*得到数据后正常处理*/
     if (Verify_CRC8_Check_Sum((uint8_t *)tempData, LEN_HEADER) &&
-        Verify_CRC16_Check_Sum((uint8_t *)tempData, PakLen))
+        Verify_CRC16_Check_Sum((uint8_t *)tempData, PakLen)) // 帧头CRC8校验和全包CRC16校验
     {
-        // === 临界区开始：写入全局数据 ===
-        pthread_mutex_lock(&dji_mutex);
-
-        DJI_info.errState = noErr;
+        DJI_info.errState = noErr; // 通过校验
         pRecBuf->FrameHeader = tempData->FrameHeader;
         pRecBuf->CmdID = tempData->CmdID;
         recordRefID(tempData->CmdID);
-
         switch (tempData->CmdID)
         {
-        case ID_game_state:
+        case ID_game_state: // 0x0001
             pRecBuf->ext_game_state = tempData->Data.ext_game_state;
-            RefDataProcess(&DJI_info.data_pack_info[Index_game_state], (void *)(&pRecBuf->ext_game_state));
+            RefDataProcess(&DJI_info.data_pack_info[Index_game_state],(void *)(&pRecBuf->ext_game_state));
             break;
-        case ID_game_result:
+        case ID_game_result: // 0x0002
             pRecBuf->ext_game_result = tempData->Data.ext_game_result;
-            RefDataProcess(&DJI_info.data_pack_info[Index_game_result], (void *)(&pRecBuf->ext_game_result));
+            RefDataProcess(&DJI_info.data_pack_info[Index_game_result],(void *)(&pRecBuf->ext_game_result));
             break;
-        case ID_game_robot_survivors:
+        case ID_game_robot_survivors: // 0x0003
             pRecBuf->ext_game_robot_survivors = tempData->Data.ext_game_robot_survivors;
-            RefDataProcess(&DJI_info.data_pack_info[Index_game_robot_survivors], (void *)(&pRecBuf->ext_game_robot_survivors));
+            RefDataProcess(&DJI_info.data_pack_info[Index_game_robot_survivors],(void *)(&pRecBuf->ext_game_robot_survivors));
             break;
-        case ID_event_data:
+        case ID_event_data: // 0x0101
             pRecBuf->ext_event_data = tempData->Data.ext_event_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_event_data], (void *)(&pRecBuf->ext_event_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_event_data],(void *)(&pRecBuf->ext_event_data));
             break;
-        case ID_referee_warning:
+        case ID_referee_warning: // 0x0104
             pRecBuf->ext_referee_warning = tempData->Data.ext_referee_warning;
-            RefDataProcess(&DJI_info.data_pack_info[Index_referee_warning], (void *)(&pRecBuf->ext_referee_warning));
+            RefDataProcess(&DJI_info.data_pack_info[Index_referee_warning],(void *)(&pRecBuf->ext_referee_warning));
             break;
-        case ID_dart_info:
+        case ID_dart_info: // 0x0105
             pRecBuf->ext_dart_info = tempData->Data.ext_dart_info;
-            RefDataProcess(&DJI_info.data_pack_info[Index_dart_info], (void *)(&pRecBuf->ext_dart_info));
+            RefDataProcess(&DJI_info.data_pack_info[Index_dart_info],(void *)(&pRecBuf->ext_dart_info));
             break;
-        case ID_game_robot_state:
+        case ID_game_robot_status: // 0x0201
             pRecBuf->ext_game_robot_status = tempData->Data.ext_game_robot_status;
-            RefDataProcess(&DJI_info.data_pack_info[Index_game_robot_state], (void *)(&pRecBuf->ext_game_robot_status));
+            RefDataProcess(&DJI_info.data_pack_info[Index_game_robot_status],(void *)(&pRecBuf->ext_game_robot_status));
             break;
-        case ID_power_heat_data:
+        case ID_power_heat_data: // 0x0202
             pRecBuf->ext_power_heat_data = tempData->Data.ext_power_heat_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_power_heat_data], (void *)(&pRecBuf->ext_power_heat_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_power_heat_data],(void *)(&pRecBuf->ext_power_heat_data));
             break;
-        case ID_game_robot_pos:
+        case ID_game_robot_pos: // 0x0203
             pRecBuf->ext_game_robot_pos = tempData->Data.ext_game_robot_pos;
-            RefDataProcess(&DJI_info.data_pack_info[Index_game_robot_pos], (void *)(&pRecBuf->ext_game_robot_pos));
+            RefDataProcess(&DJI_info.data_pack_info[Index_game_robot_pos],(void *)(&pRecBuf->ext_game_robot_pos));
             break;
-        case ID_buff_musk:
+        case ID_buff_musk: // 0x0204
             pRecBuf->ext_buff_musk = tempData->Data.ext_buff_musk;
-            RefDataProcess(&DJI_info.data_pack_info[Index_buff_musk], (void *)(&pRecBuf->ext_buff_musk));
+            RefDataProcess(&DJI_info.data_pack_info[Index_buff_musk],(void *)(&pRecBuf->ext_buff_musk));
             break;
-        case ID_robot_hurt:
+        case ID_robot_hurt: // 0x0206
             pRecBuf->ext_robot_hurt = tempData->Data.ext_robot_hurt;
-            RefDataProcess(&DJI_info.data_pack_info[Index_robot_hurt], (void *)(&pRecBuf->ext_robot_hurt));
+            RefDataProcess(&DJI_info.data_pack_info[Index_robot_hurt],(void *)(&pRecBuf->ext_robot_hurt));
             break;
-        case ID_shoot_data:
+        case ID_shoot_data: // 0x0207
             pRecBuf->ext_shoot_data = tempData->Data.ext_shoot_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_shoot_data], (void *)(&pRecBuf->ext_shoot_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_shoot_data],(void *)(&pRecBuf->ext_shoot_data));
             break;
-        case ID_bullet_remaining:
+        case ID_bullet_remaining: // 0x0208
             pRecBuf->ext_bullet_remaining = tempData->Data.ext_bullet_remaining;
-            RefDataProcess(&DJI_info.data_pack_info[Index_bullet_remaining], (void *)(&pRecBuf->ext_bullet_remaining));
+            RefDataProcess(&DJI_info.data_pack_info[Index_bullet_remaining],(void *)(&pRecBuf->ext_bullet_remaining));
             break;
-        case ID_rfid_status:
+        case ID_rfid_status: // 0x0209
             pRecBuf->ext_rfid_status = tempData->Data.ext_rfid_status;
-            RefDataProcess(&DJI_info.data_pack_info[Index_rfid_status], (void *)(&pRecBuf->ext_rfid_status));
+            RefDataProcess(&DJI_info.data_pack_info[Index_rfid_status],(void *)(&pRecBuf->ext_rfid_status));
             break;
-        case ID_dart_client_cmd:
+        case ID_dart_client_cmd: // 0x020A
             pRecBuf->ext_dart_client_cmd = tempData->Data.ext_dart_client_cmd;
-            RefDataProcess(&DJI_info.data_pack_info[Index_dart_client_cmd], (void *)(&pRecBuf->ext_dart_client_cmd));
+            RefDataProcess(&DJI_info.data_pack_info[Index_dart_client_cmd],(void *)(&pRecBuf->ext_dart_client_cmd));
             break;
-        case ID_land_robot_location_info:
+        case ID_land_robot_location_info: // 0x020B
             pRecBuf->ext_ground_robot_position = tempData->Data.ext_ground_robot_position;
-            RefDataProcess(&DJI_info.data_pack_info[Index_land_robot_location_info], (void *)(&pRecBuf->ext_ground_robot_position));
+            RefDataProcess(&DJI_info.data_pack_info[Index_land_robot_location_info],(void *)(&pRecBuf->ext_ground_robot_position));
             break;
-        case ID_radar_mark_data_t:
+        case ID_radar_mark_data_t: // 0x020C
             pRecBuf->ext_radar_mark_data = tempData->Data.ext_radar_mark_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_radar_mark_data_t], (void *)(&pRecBuf->ext_radar_mark_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_radar_mark_data_t],(void *)(&pRecBuf->ext_radar_mark_data));
             break;
-        case ID_sentry_info:
+        case ID_sentry_info: // 0x020D
             pRecBuf->ext_sentry_info = tempData->Data.ext_sentry_info;
-            RefDataProcess(&DJI_info.data_pack_info[Index_sentry_info], (void *)(&pRecBuf->ext_sentry_info));
+            RefDataProcess(&DJI_info.data_pack_info[Index_sentry_info],(void *)(&pRecBuf->ext_sentry_info));
             break;
-        case ID_radar_info_t:
+        case ID_radar_info_t: // 0x020E
             pRecBuf->ext_radar_info = tempData->Data.ext_radar_info;
-            RefDataProcess(&DJI_info.data_pack_info[Index_radar_info_t], (void *)(&pRecBuf->ext_radar_info));
+            RefDataProcess(&DJI_info.data_pack_info[Index_radar_info_t],(void *)(&pRecBuf->ext_radar_info));
             break;
-        case ID_student_interactive_data:
+        case ID_student_interactive_data: // 0x0301 /*机器人间通信*/
             pRecBuf->ext_rec_user_data = tempData->Data.ext_rec_user_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_student_interactive_data], (void *)(&pRecBuf->ext_rec_user_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_student_interactive_data],(void *)(&pRecBuf->ext_rec_user_data));
             break;
-        case ID_robot_interactive_data:
+        case ID_robot_interactive_data: // 0x302/*自定义控制器数据*/
             pRecBuf->robot_interactive_data = tempData->Data.robot_interactive_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_robot_interactive_data], (void *)(&pRecBuf->robot_interactive_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_robot_interactive_data],(void *)(&pRecBuf->robot_interactive_data));
             break;
-        case ID_robot_command_map:
+        case ID_robot_command_map: // 0x303 /*小地图下发信息标识：0x0303。发送频率：触发时发送
             pRecBuf->ext_robot_command_map = tempData->Data.ext_robot_command_map;
-            RefDataProcess(&DJI_info.data_pack_info[Index_robot_command_map], (void *)(&pRecBuf->ext_robot_command_map));
+            RefDataProcess(&DJI_info.data_pack_info[Index_robot_command_map],(void *)(&pRecBuf->ext_robot_command_map));
             break;
-        case ID_robot_command_remote:
-            pRecBuf->ext_robot_command_remote = tempData->Data.ext_robot_command_remote;
-            RefDataProcess(&DJI_info.data_pack_info[Index_robot_command_remote], (void *)(&pRecBuf->ext_robot_command_remote));
-            break;
-        case ID_client_mini_map_receive:
+        //case ID_robot_command_remote: // 0x304
+            //pRecBuf->ext_robot_command_remote = tempData->Data.ext_robot_command_remote;
+            //RefDataProcess(&DJI_info.data_pack_info[Index_robot_command_remote],(void *)(&pRecBuf->ext_robot_command_remote));
+            //break;
+        case ID_client_mini_map_receive: // 0x305
             pRecBuf->map_robot_data = tempData->Data.map_robot_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_client_mini_map_receive], (void *)(&pRecBuf->map_robot_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_client_mini_map_receive],(void *)(&pRecBuf->map_robot_data));
             break;
-        case ID_custom_client_data_t:
+        case ID_custom_client_data_t: // 0x306
             pRecBuf->custom_client_data = tempData->Data.custom_client_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_custom_client_data_t], (void *)(&pRecBuf->custom_client_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_custom_client_data_t],(void *)(&pRecBuf->custom_client_data));
             break;
-        case ID_map_data_t:
+        case ID_map_data_t: // 0x307
             pRecBuf->map_data = tempData->Data.map_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_map_data_t], (void *)(&pRecBuf->map_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_map_data_t],(void *)(&pRecBuf->map_data));
             break;
-        case ID_custom_data:
+        case ID_custom_data: // 0x308
             pRecBuf->custom_info = tempData->Data.custom_info;
-            RefDataProcess(&DJI_info.data_pack_info[Index_custom_data], (void *)(&pRecBuf->custom_info));
+            RefDataProcess(&DJI_info.data_pack_info[Index_custom_data],(void *)(&pRecBuf->custom_info));
             break;
-        case ID_robot_custom_data_t:
+        case ID_robot_custom_data_t: // 0x309
             pRecBuf->robot_custom_data = tempData->Data.robot_custom_data;
-            RefDataProcess(&DJI_info.data_pack_info[Index_robot_custom_data_t], (void *)(&pRecBuf->robot_custom_data));
+            RefDataProcess(&DJI_info.data_pack_info[Index_robot_custom_data_t],(void *)(&pRecBuf->robot_custom_data));
             break;
+        
         default:
             break;
         }
-
-        pthread_mutex_unlock(&dji_mutex);
-        // === 临界区结束 ===
     }
     else
     {
@@ -284,35 +271,62 @@ static void RecRefData(const Frame_t *const tempData, uint16_t PakLen, DJI_Data_
     }
 }
 
-#define GetNowPackageLen(dataLen) (sizeof(FrameHeader_t) + LEN_CMDID + dataLen + LEN_TAIL)
-
-void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
+/**
+ * @brief 更新裁判系统时间数据，判断裁判系统是否可信
+ * 
+ */
+static void updateDJIinfo(void)
 {
+    if (rt_tick_get() - DJI_info.lastT > DJI_OUT_TIME)
+        DJI_info.isValid = Ref_ERROR;
+    else
+        DJI_info.isValid = Ref_OK;
+    DJI_info.lastT = rt_tick_get();
+}
+
+
+
+#define GetNowPackageLen(dataLen) (sizeof(FrameHeader_t) + LEN_CMDID + dataLen + LEN_TAIL)
+uint16_t nowFrameLens = 0;
+/**
+ * @brief 解析裁判系统数据的逻辑代码
+ *
+ * @param SrcData 收到的源数据地址
+ * @param srcSize 收到的源数据长度
+ */
+static void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
+{
+    /*指向帧头*/
+    uint16_t bufSize = sizeof(DJI_ReadData);
     uint8_t *pSrcData = SrcData;
     Frame_t *tempData;
-    uint16_t length = 0;
+    uint16_t length = 0; /*本包纯数据的长度*/
     int16_t realSrcSize = 0;
-    uint16_t nowFrameLens = 0;
 
-    updateDJIinfo();
+    volatile uint16_t lenTest = sizeof(FrameHeader_t);
+    updateDJIinfo(); // 更新裁判系统数据的时间戳，判断数据是否超时
 
-    // --- 拼包逻辑 ---
-    if (package.flag)
+    if (package.flag) // 判断是否需要拼包
     {
         DJI_info.errState = needPakage;
-        if (package.needLen >= Rec_MAX_SIZE) {
-            DJI_info.errState = pakageLenErr;
+        if (package.needLen >= Rec_MAX_SIZE) // 判断数据包所需长度是否超过数据包最大长度
+        {
+            DJI_info.errState = pakageLenErr; // 超过则判断为数据包长度错误
             return;
         }
-        
-        if (package.needLen <= srcSize) {
-            memcpy(package.data + package.nowLen, SrcData, package.needLen);
-            tempData = (Frame_t *)package.data;
+        if (package.needLen <= srcSize) // 若拼接数据包所需长度小于等于接收到的数据长度，说明可以拼包并解析
+        {
+            memcpy(package.data + package.nowLen, SrcData, package.needLen); // 将数据拼接到数据包中
+            tempData = (Frame_t *)package.data;                              // 得到一包数据
+            /*正常处理数据*/
             RecRefData(tempData, package.nowLen + package.needLen, &DJI_ReadData);
             package.flag = 0;
+            /*指向下一数据头*/
             pSrcData += package.needLen;
-        } else {
-            memcpy(package.data + package.nowLen, SrcData, srcSize);
+        }
+        else
+        { /*考虑多次拼包需要*/
+            memcpy(package.data + package.nowLen, SrcData, package.needLen);
             package.nowLen += srcSize;
             package.needLen -= srcSize;
             package.flag = 1;
@@ -320,41 +334,55 @@ void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
         }
     }
 
-    // --- 寻找帧头 ---
+    /*首先找到帧头*/
     while (*pSrcData != HEADER_SOF)
     {
         DJI_info.errState = firstHeadErr;
         pSrcData++;
-        if (pSrcData - SrcData > srcSize - 1) {
-            DJI_info.errState = headErr;
-            return;
+        if (pSrcData - SrcData > srcSize - 1) // 若二者差值大于本次接收数据，则说明本次数据中未找到帧头
+        {
+            DJI_info.errState = headErr; // 未找到帧头错误
+            return;                      /*最大偏移量为Size-1*/
         }
     }
 
+    /*从帧头开始剩余源数长度-包含帧头*/
     realSrcSize = srcSize - (pSrcData - SrcData);
-    if (realSrcSize <= 0) return;
+    if (realSrcSize <= 0)
+        return;
 
-    // --- 循环解析 ---
-    while (pSrcData < SrcData + srcSize - 1)
+    while (pSrcData < SrcData + srcSize - 1) // 指针未到达数据末尾
     {
+        /*得到一包数据*/
         tempData = (Frame_t *)pSrcData;
+
+        /*得到本包纯数据的长度*/
         length = tempData->FrameHeader.DataLength;
 
-        if (length > Rec_DATA_MAX_SIZE || length == 0) {
+        /*判断串口数据是否合理*/
+        if (length > Rec_DATA_MAX_SIZE || length == 0)
+        {
             DJI_info.errState = lenErr;
             return;
         }
 
+        /*得到本次一帧的完整数据长度*/
         nowFrameLens = GetNowPackageLen(length);
-        if ((uint32_t)(nowFrameLens) > Rec_MAX_SIZE) {
+
+        // 判断是否会出现数组越界
+        if ((uint32_t)(nowFrameLens) > (uint32_t)bufSize)
+        {
             DJI_info.errState = bufSizeErr;
             return;
         }
 
-        if (realSrcSize < nowFrameLens) {
+        /*当发现本次需要拼包时*/
+        if (realSrcSize < nowFrameLens)
+        {
             package.nowLen = realSrcSize;
             package.needLen = nowFrameLens - realSrcSize;
-            if (package.needLen <= 0 || package.needLen >= Rec_DATA_MAX_SIZE) {
+            if (package.needLen <= 0 || package.needLen >= Rec_DATA_MAX_SIZE)
+            {
                 package.needLen = 0;
                 DJI_info.errState = pakageLenErr;
                 return;
@@ -362,124 +390,141 @@ void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
             memcpy(package.data, pSrcData, realSrcSize);
             package.flag = 1;
             return;
-        } else {
-            package.flag = 0;
         }
+        else
+            package.flag = 0;
 
+        // 正常解析数据
         RecRefData(tempData, nowFrameLens, &DJI_ReadData);
 
+        /*指向下一数据头*/
         pSrcData += nowFrameLens;
-        realSrcSize -= nowFrameLens;
-        if (realSrcSize <= 0) break;
     }
 }
 
-/* =================================================================================
- * Linux 平台相关实现：串口配置、线程
- * ================================================================================= */
-
-static int linux_serial_init(const char *device_path)
+/***
+ * @brief:   接收裁判系统的帧数据并进行解析的线程
+ *			接收周期不定,有1Hz的，10Hz的，50Hz的等，具体看裁判系统手册
+ * @param:   parameter: None
+ * @return:  None
+ ***/
+static void DJI_Process_thread(void *parameter)
 {
-    int fd = open(device_path, O_RDWR | O_NOCTTY | O_SYNC);
-    if (fd < 0) {
-        perror("[DJI] Error opening serial port");
-        return -1;
-    }
+    struct DJI_Mxg msg;
+    rt_err_t result;
+    CREAT_ID(id);
+    ADDTOMONITOR_ID("DJI_Process_thread", 1000, MONITOR_DEHANDLER, ALARM_RED, 0, id);
+    SWDG_START(id);
 
-    struct termios tty;
-    if (tcgetattr(fd, &tty) != 0) {
-        perror("[DJI] Error from tcgetattr");
-        close(fd);
-        return -1;
-    }
-
-    cfsetospeed(&tty, B115200);
-    cfsetispeed(&tty, B115200);
-
-    tty.c_cflag = (tty.c_cflag & ~CSIZE) | CS8; // 8数据位
-    tty.c_cflag |= (CLOCAL | CREAD);
-    tty.c_cflag &= ~(PARENB | PARODD);          // 无校验
-    tty.c_cflag &= ~CSTOPB;                     // 1停止位
-    tty.c_cflag &= ~CRTSCTS;                    // 无硬件流控
-
-    // 原始模式 (Raw Mode)
-    tty.c_lflag = 0;
-    tty.c_oflag = 0;
-    tty.c_iflag &= ~(IXON | IXOFF | IXANY);
-
-    // 阻塞读取设置: 至少读到1字节才返回
-    tty.c_cc[VMIN] = 1; 
-    tty.c_cc[VTIME] = 0;
-
-    if (tcsetattr(fd, TCSANOW, &tty) != 0) {
-        perror("[DJI] Error from tcsetattr");
-        close(fd);
-        return -1;
-    }
-    return fd;
-}
-
-static void* DJI_Process_thread(void *parameter)
-{
-    printf("[DJI] Thread listening on serial port...\n");
-    
-    while (thread_running)
+    CREAT_ID(id1);
+    ADDTOMONITOR_ID("RefUsartRx", 500, NULL, ALARM_RED, 1, id1);
+    while (1)
     {
-        // 阻塞读取，不用担心空转占用 CPU
-        ssize_t n = read(serial_fd, DJI_buffer, sizeof(DJI_buffer));
-        if (n > 0)
+        rt_memset(&msg, 0, sizeof(msg));
+        result = rt_mq_recv(&DJI_mq, &msg, sizeof(msg), 500); // 等待回调函数的消息队列
+        if (result == RT_EOK)
         {
-            DJI_protocol(DJI_buffer, (uint16_t)n);
+            rt_device_read(msg.dev, 0, DJI_buffer, msg.size);
+            SWDG_FEED(id1);
+            DJI_protocol(DJI_buffer, msg.size); // 对裁判系统数据进行解析
+            rt_memset(&DJI_buffer, 0, sizeof(DJI_buffer));
         }
-        else if (n < 0)
-        {
-             // 简单的错误过滤
-             if(errno != EAGAIN && errno != EINTR) {
-                // 严重错误可以尝试重连或者打印日志
-                usleep(100000); 
-             }
-        }
+        SWDG_FEED(id);
     }
-    return NULL;
+}
+
+/***
+ * @brief	串口回调
+ * @param	dev 设备，size 字节数
+ * @return	成功or失败
+ ***/
+static rt_err_t DJI_Callback(rt_device_t dev, rt_size_t size)
+{
+    struct DJI_Mxg msg;
+    rt_err_t result;
+    msg.dev = dev;
+    msg.size = size;
+
+    result = rt_mq_send(&DJI_mq, &msg, sizeof(msg));
+    if (result == -RT_EFULL)
+        rt_kprintf("DJI: message queue full\n");
+    return result;
 }
 
 /**
- * @brief 初始化裁判系统解析模块 (Linux版)
- * * @param serial_device 串口设备路径，如 "/dev/ttyUSB0"
- * @return rt_err_t RT_EOK 成功，RT_ERROR 失败
+ * @brief 初始化裁判系统线程
+ * 
+ * @return rt_err_t 
  */
-rt_err_t DJI_Init(const char* serial_device)
+rt_err_t DJI_Init(void)
 {
-    if (serial_device == NULL) return RT_ERROR;
+    rt_err_t res = RT_EOK;
+    rt_device_t DJI_Serial;
 
-    // 1. 初始化串口
-    serial_fd = linux_serial_init(serial_device);
-    if (serial_fd < 0) {
+#ifndef BSP_REF_USART_NAME
+#error "please Choose ref usart device!"
+#endif
+
+    /* 初始化消息队列 */
+    res = rt_mq_init(&DJI_mq, "DJI_mq",
+                     msg_pool,
+                     sizeof(struct DJI_Mxg),
+                     sizeof(msg_pool),
+                     RT_IPC_FLAG_FIFO);
+    if (res != RT_EOK)
+        return res;
+
+   rt_thread_t DJI_thread = rt_thread_create("DJI_Read",
+                                             DJI_Process_thread,
+                                             RT_NULL,
+                                             REF_THREAD_STACK_DJI,
+                                             REF_THREAD_PRIO_DJI,
+                                             REF_THREAD_TICK_DJI);
+   if (DJI_thread != RT_NULL)
+   {
+       rt_thread_startup(DJI_thread);
+   }
+   else
+   {
+       return RT_ERROR;
+   }
+
+    /* 查找串口设备 */
+    struct serial_configure config = RT_SERIAL_CONFIG_DEFAULT; /* 初始化配置参数 */
+
+    /* step1：查找串口设备 */
+    DJI_Serial = rt_device_find(BSP_REF_USART_NAME);
+    if (!DJI_Serial)
+    {
+        rt_kprintf("rt_device_find DJI_UART failed !\n"); // while(1);
         return RT_ERROR;
     }
 
-    // 2. 启动处理线程
-    thread_running = 1;
-    int ret = pthread_create(&dji_thread_id, NULL, DJI_Process_thread, NULL);
-    if (ret != 0) {
-        printf("[DJI] Thread creation failed\n");
-        close(serial_fd);
-        return RT_ERROR;
-    }
+    /* step2：修改串口配置参数 */
+     config.baud_rate = BAUD_RATE_115200; // 修改波特率为 BAUD_RATE_921600
+     config.data_bits = DATA_BITS_8;      // 数据位 8
+     config.stop_bits = STOP_BITS_1;      // 停止位 1
+     config.bufsz = RT_SERIAL_RB_BUFSZ;     //这里传冲区要和RTT系统配置的保持一致
+     
+    /* step3：控制串口设备。通过控制接口传入命令控制字，与控制参数 */
+    rt_device_control(DJI_Serial, RT_DEVICE_CTRL_CONFIG, &config);
 
-    return RT_EOK;
-}
+    /* step4：配置发送/接收模式 */
+#ifdef RT_SERIAL_USING_DMA
+    /* DMA 接收模式 */
+    res = rt_device_open(DJI_Serial, RT_DEVICE_FLAG_DMA_RX | RT_DEVICE_FLAG_DMA_TX);
+    if (res != RT_EOK)
+        return res;
+#else 
+    /* 中断接收模式 */
+    res = rt_device_open(DJI_Serial, RT_DEVICE_FLAG_INT_RX | RT_DEVICE_FLAG_INT_TX);
+    if (res != RT_EOK)
+        return res;
+#endif
+    /*挂回调*/
+    res = rt_device_set_rx_indicate(DJI_Serial, DJI_Callback);
+    if (res != RT_EOK)
+        return res;
 
-/**
- * @brief 停止模块并释放资源
- */
-void DJI_Stop(void)
-{
-    thread_running = 0;
-    if (serial_fd >= 0) {
-        close(serial_fd);
-        serial_fd = -1;
-    }
-    pthread_join(dji_thread_id, NULL);
-    pthread_mutex_destroy(&dji_mutex);
+	return RT_EOK;
 }

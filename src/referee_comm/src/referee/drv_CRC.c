@@ -8,7 +8,7 @@
  * @copyright Copyright (c) 2025
  * 
  */
-#include "referee/drv_CRC.h"
+#include "drv_CRC.h"
 
 const uint8_t CRC8_INIT = 0xff;
 const uint16_t CRC16_INIT = 0xffff;
@@ -76,7 +76,7 @@ uint8_t Get_CRC8_Check_Sum(uint8_t *pchMessage, uint32_t dwLength, uint8_t ucCRC
 ** Input: Data to Verify,Stream length = Data + checksum
 ** Output: True or False (CRC Verify Result)
 */
-uint8_t Verify_CRC8_Check_Sum(uint8_t *pchMessage, uint32_t dwLength)
+uint32_t Verify_CRC8_Check_Sum(uint8_t *pchMessage, uint32_t dwLength)
 {
 	uint8_t ucExpected = 0;
 	if ((pchMessage == 0) || (dwLength <= 2))
@@ -124,7 +124,7 @@ uint16_t Get_CRC16_Check_Sum(uint8_t *pchMessage, uint32_t dwLength, uint16_t wC
 ** Input: Data to Verify,Stream length = Data + checksum
 ** Output: True or False (CRC Verify Result)
 */
-uint8_t Verify_CRC16_Check_Sum(uint8_t *pchMessage, uint32_t dwLength)
+uint32_t Verify_CRC16_Check_Sum(uint8_t *pchMessage, uint32_t dwLength)
 {
 	uint16_t wExpected = 0;
 	if ((pchMessage == NULL) || (dwLength <= 2))

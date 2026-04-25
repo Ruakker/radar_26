@@ -7,8 +7,6 @@
 #include <board.h>
 #include <string.h>
 #include <stddef.h>
-#include "app_monitor.h"
-
 #define TICK_PER_SECOND 1000
 
 #elif defined _WIN32
@@ -22,40 +20,24 @@
 #define TICK_PER_SECOND 1000
 
 #elif defined __linux__
-#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <time.h>
-
-typedef uint32_t rt_tick_t;
-typedef int8_t   rt_err_t;
-typedef size_t   rt_size_t;
-typedef void*    rt_device_t;
-#define TICK_PER_SECOND 1000
-#define RT_EOK          0
-#define RT_ERROR        1
-
-static inline rt_tick_t linux_get_ms(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (rt_tick_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
-}
-
-#define rt_tick_get linux_get_ms
-
-#define __packed __attribute__((packed))
+#define rt_tick_t uint32_t
+#define rt_tick_get clock
+#define TICK_PER_SECOND 1000000
 
 #endif 
 
 #include "HRef_ID.h"
 #include "drv_CRC.h"
+#include "app_monitor.h"
 
 /*************************更新记录（以后裁判系统的更新记录写在这里，标明什么时候更新了什么数据，是按照哪个协议的版本更新的）********************************** */
 //  2025年7月21日上午国赛出发前更新，参照7月3日发布的1.90串口协议附录，更新0x101场地事件数据，0x206伤害状态数据,0x208剩余发弹量和剩余金币，0x209机器人RFID模块状态
 //  2025.10.12，参照1.90版本添补了内容，删改了少许冗余与拼写错误，为放入公共库做准备
-//  2025.11.30，依据26赛季新的串口协议更改（具体信息请阅读md文件）
-//  2026.01.27，适配Linux
+//  2025.11.30，依据26赛季新的串口协议更改（具体信息请阅读md文件，之后的更新信息统一在md文件中记录）
 
 /*串口协议格式 */
 #define FRAME_SIZE 9          // size of frame and id   5位帧头，2位命令码，2位CRC16
@@ -75,7 +57,7 @@ static inline rt_tick_t linux_get_ms(void) {
 #define LEN_event_data 4                    // 0x0101
 #define LEN_referee_warning 3               // 0x0104
 #define LEN_dart_info 3                     // 0x0105
-#define LEN_game_robot_state 13             // 0x0201
+#define LEN_game_robot_status 13             // 0x0201
 #define LEN_power_heat_data 14              // 0x0202
 #define LEN_game_robot_pos 16               // 0x0203
 #define LEN_buff_musk 8                     // 0x0204
@@ -88,11 +70,11 @@ static inline rt_tick_t linux_get_ms(void) {
 #define LEN_radar_mark_data_t 2             // 0x020C
 #define LEN_sentry_info 6                   // 0x020D
 #define LEN_radar_info_t 1                  // 0x020E
-#define LEN_student_interactive_data 127    // 0x0301
+#define LEN_student_interactive_data 118    // 0x0301
 #define LEN_robot_interactive_data 30       // 0x0302
 #define LEN_robot_command_map 15            // 0x0303
-#define LEN_robot_command_remote 12         // 0x0304
-#define LEN_client_mini_map_receive 24      // 0x0305
+// #define LEN_robot_command_remote 12      // 0x0304   26赛季v1.20删除
+#define LEN_client_mini_map_receive 48      // 0x0305
 #define LEN_custom_client_data_t 8          // 0x0306
 #define LEN_map_data_t 103                  // 0x0307
 #define LEN_custom_data 34                  // 0x0308
@@ -101,12 +83,12 @@ static inline rt_tick_t linux_get_ms(void) {
 #define Robot_Interact_DataLen 112         // 0x0301 机器人间交互数据 包括UI 最大为112字节
 #define Custom_Control_Interact_DataLen 30 // 0x0302 发送的内容数据段最大为 30 字节
 
-#define DJI_OUT_TIME 500    //认为裁判系统有效最大数据更新时间间隔(ms)
+#define DJI_OUT_TIME 1000    //认为裁判系统有效最大数据更新时间间隔(ms)
 #define Ref_OK 1
 #define Ref_ERROR 0
 
 /*位移增量计算*/
-#define offset_of(type, member) ( (size_t)&(((type *)(0))->member) )
+#define offset_of(type, member) ( (unsigned int)&(((type *)(0))->member) )
 /*简化传参*/
 #define structGet_pram(destination,Struct_name) &(destination),sizeof(destination),offset_of(DJI_Data_t,Struct_name),0,0,0
 #define memberGet_parm(destination,Struct_name,member)   &(destination),sizeof(destination),offset_of(DJI_Data_t,Struct_name),offset_of(Struct_name##_t,member),0,0
@@ -121,7 +103,7 @@ typedef enum
     ID_event_data = 0x0101,                 // 场地事件数据
     ID_referee_warning = 0x0104,            // 裁判警告数据
     ID_dart_info = 0x0105,                  // 飞镖发射口倒计时
-    ID_game_robot_state = 0x0201,           // 机器人状态数据
+    ID_game_robot_status = 0x0201,           // 机器人状态数据
     ID_power_heat_data = 0x0202,            // 实时功率热量数据
     ID_game_robot_pos = 0x0203,             // 机器人位置数据
     ID_buff_musk = 0x0204,                  // 机器人增益数据
@@ -137,7 +119,7 @@ typedef enum
     ID_student_interactive_data = 0x0301,   // 机器人间交互数据
     ID_robot_interactive_data = 0x0302,     // 自定义控制器交互数据接口
     ID_robot_command_map = 0x0303,          // 客户端小地图交互数据，触发发送
-    ID_robot_command_remote = 0x0304,       // 键盘、鼠标信息，通过图传串口发送
+    // ID_robot_command_remote = 0x0304,       // 键盘、鼠标信息，通过图传串口发送
     ID_client_mini_map_receive = 0x0305,   // 客户端小地图接收信息
     ID_custom_client_data_t=0x0306,         //自定义控制器与选手端交互数据，发送方触发发送，频率上限为30Hz
     ID_map_data_t=0x0307,                   //选手端小地图接收哨兵数据，频率上限为1Hz 
@@ -154,7 +136,7 @@ typedef enum
     Index_event_data,                // 场地事件数据
     Index_referee_warning,           // 裁判警告数据
     Index_dart_info,                 // 飞镖发射相关数据
-    Index_game_robot_state,          // 机器人状态数据
+    Index_game_robot_status,          // 机器人状态数据
     Index_power_heat_data,           // 实时功率热量数据
     Index_game_robot_pos,            // 机器人位置数据
     Index_buff_musk,                 // 机器人增益数据
@@ -170,7 +152,7 @@ typedef enum
     Index_student_interactive_data,  // 机器人间交互数据
     Index_robot_interactive_data,    // 自定义控制器交互数据接口
     Index_robot_command_map,         // 客户端小地图交互数据，触发发送
-    Index_robot_command_remote,      // 键盘、鼠标信息，通过图传串口发送
+    // Index_robot_command_remote,      // 键盘、鼠标信息，通过图传串口发送
     Index_client_mini_map_receive,  // 客户端小地图接收信息
     Index_custom_client_data_t,      //自定义控制器与选手端交互数据，发送方触发发送，频率上限为30Hz
     Index_map_data_t,                //选手端小地图接收哨兵数据，频率上限为1Hz 
@@ -181,7 +163,7 @@ typedef enum
 } CmdIDIndex_e;
 
 /* 帧头 */
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t SOF;         // 数据帧起始字节
     uint16_t DataLength; // 数据帧中data的长度
@@ -191,13 +173,13 @@ typedef struct __packed
 } FrameHeader_t;
 
 /* ID: 0x0001  Byte:  11    比赛状态数据 */
-typedef struct __packed
+typedef __packed struct 
 {
     uint8_t game_type : 4;      // 比赛类型
     uint8_t game_progress : 4;  // 当前比赛阶段
 }game_data_t;
 
-typedef struct __packed
+typedef __packed struct
 {
     game_data_t game_data;
     uint16_t stage_remain_time; // 当前阶段剩余时间
@@ -205,14 +187,13 @@ typedef struct __packed
 } ext_game_state_t;
 
 /* ID: 0x0002  Byte:  1    比赛结果数据 */
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t winner; // 0 平局 1 红方胜利 2 蓝方胜利
-
 } ext_game_result_t;
 
 /* ID: 0x0003  Byte:32    机器人血量数据 */
-typedef struct __packed
+typedef __packed struct
 {
     uint16_t ally_1_robot_HP; //己方 1 号英雄机器人血量，若该机器人未上场或者被罚下，则血量为 0
     uint16_t ally_2_robot_HP; //己方 2 号工程机器人血量
@@ -225,14 +206,13 @@ typedef struct __packed
 } ext_game_robot_survivors_t;
 
 /* ID: 0x0101  Byte:  4    场地事件数据 */
-typedef struct __packed
+typedef __packed struct
 {
     uint32_t event_type;
-
 } ext_event_data_t;
 
 /* ID: 0X0104  Byte:  3    裁判警告数据  v1.6*/
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t level;              // 己方最后一次受到判罚的等级
     uint8_t offending_robot_id; // 己方最后一次受到判罚的违规机器人 ID。（如红 1 机器人 ID 为 1，蓝1 机器人 ID 为 101）
@@ -240,21 +220,21 @@ typedef struct __packed
 } ext_referee_warning_t;
 
 /* ID: 0X0105  Byte:  3    飞镖信息 v1.6*/
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t dart_remaining_time; // 发射口15s 倒计时
     uint16_t dart_info;          // 飞镖击打信息
 } ext_dart_info_t;
 
 /* ID: 0X0201  Byte: 13    比赛机器人状态 v1.6*/
-typedef struct __packed 
+typedef __packed struct 
 {
     uint8_t mains_power_gimbal_output : 1; // 电源管理模块输出情况
     uint8_t mains_power_chassis_output : 1;
     uint8_t mains_power_shooter_output : 1;
 }mains_power_t;
 
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t robot_id;               // 机器人id 可用于进行数据校验
     uint8_t robot_level;            // 机器人等级
@@ -267,11 +247,11 @@ typedef struct __packed
 } ext_game_robot_status_t;
 
 /* ID: 0X0202  Byte: 14    实时功率热量数据 */
-typedef struct __packed
+typedef __packed struct
 {
     uint16_t chassis_volt_reserve;                  // 底盘输出电压 单位 毫伏    1.7.0版本删除功率相关数据
-    uint16_t chassis_current_reserve;               // 底盘输出电流 单位 毫安
-    float chassis_power_reserve;                    // 底盘输出功率 单位 W 瓦
+    uint16_t chassis_current_reserve;               // 底盘输出电流 单位 毫安    1.7.0版本删除功率相关数据
+    float chassis_power_reserve;                    // 底盘输出功率 单位 W 瓦    1.7.0版本删除功率相关数据
     uint16_t chassis_power_buffer;          // 底盘功率缓冲 单位 J 焦耳 备注：飞坡根据规则增加至 250J
     uint16_t shooter_id1_17mm_cooling_heat; // 1 号 17mm 枪口热量
     // uint16_t shooter_id2_17mm_cooling_heat; // 2 号 17mm 枪口热量    //26赛季只允许有一个17mm发射机构
@@ -280,18 +260,17 @@ typedef struct __packed
 } ext_power_heat_data_t;
 
 /* ID: 0x0203  Byte: 12    机器人位置数据 v1.6*/
-typedef struct __packed
+typedef __packed struct
 {
     float x; // 位置 x 坐标，单位 m
     float y;
     float yaw; // 本机器人测速模块的朝向，单位：度。正北为 0 度
-
 } ext_game_robot_pos_t;
 
 /* ID: 0x0204  Byte:  4    机器人增益数据 v1.5*/
-typedef struct __packed
+typedef __packed struct
 {
-    uint8_t recovery_buff;      // 机器人回血增益
+    uint8_t recovery_buff;      // 机器人回血增益(百分比)
     uint16_t cooling_buff;       // 机器人枪口冷却具体值（直接值，值为 x 表示热量冷却增加 x/s）
     uint8_t defence_buff;       // 机器人防御增益
     uint8_t vulnerability_buff; // 机器人负防御增益
@@ -304,20 +283,19 @@ typedef struct __packed
 // 0：装甲模块被弹丸攻击导致扣血
 // 1：装甲模块或超级电容管理模块离线导致扣血
 // 5：装甲模块受到撞击导致扣血
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t armor_id : 4;  // 当血量变化类型为装甲伤害，代表装甲 ID
-    uint8_t hurt_type : 4; // 血量变化类型 6种
-
+    uint8_t hurt_type : 4; // 血量变化类型 3种
 } ext_robot_hurt_status_t;
 
-typedef struct __packed
+typedef __packed struct
 {
     ext_robot_hurt_status_t ext_robot_hurt_status;
 } ext_robot_hurt_t;
 
 /* ID: 0x0207  Byte:  7    实时射击信息 */
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t bullet_type; // 子弹类型: 1：17mm 弹丸 2：42mm 弹丸
     uint8_t shooter_id;  // 发射机构 ID
@@ -327,7 +305,7 @@ typedef struct __packed
 } ext_shoot_data_t;
 
 /* ID: 0x0208  Byte:  6    子弹剩余发射数 1.90 2025.7.21新增堡垒增益点提供的储备17mm弹丸允许发弹量*/
-typedef struct __packed
+typedef __packed struct
 {
     uint16_t bullet_remaining_num_17mm; // 17mm 子弹剩余发射数目
     uint16_t bullet_remaining_num_42mm; // 42mm 子弹剩余发射数目
@@ -336,14 +314,14 @@ typedef struct __packed
 } ext_bullet_remaining_t;
 
 /* ID：0X0209  Byte:  4    机器人RFID状态 */
-typedef struct __packed
+typedef __packed struct
 {
     uint32_t rfid_status;               //检测到的增益RFID卡
     uint8_t rfid_status_2;
 } ext_rfid_status_t;
 
 /* ID: 0x020A  Byte:  6   飞镖选手端指令数据  v1.6*/
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t dart_launch_opening_status; // 当前飞镖发射站的状态
     uint8_t reserved;                   // 保留位
@@ -352,7 +330,7 @@ typedef struct __packed
 } ext_dart_client_cmd_t;
 
 /**ID:0x020B  Byte:  40 地面机器人位置数据，固定以1Hz频率发送  v1.7.0  */
-typedef struct __packed 
+typedef __packed struct 
 { 
   float hero_x;  
   float hero_y;  
@@ -367,54 +345,54 @@ typedef struct __packed
 } ext_ground_robot_position_t; 
 
 /* ID: 0x020C  Byte:  1   雷达标记进度数据，固定以1Hz频率发送  v1.7.0*/
-typedef struct __packed 
+typedef __packed struct 
 { 
   uint16_t mark_progress;  
 }ext_radar_mark_data_t; 
 
 
 /* ID: 0x020D  Byte:  4   哨兵自主决策信息同步，固定以1Hz频率发送   v1.6.1*/
-typedef struct __packed
+typedef __packed struct
 {
     uint32_t sentry_info;
     uint16_t sentry_info_2;
 } ext_sentry_info_t;
 
 /* ID: 0x020E  Byte:  1   雷达自主决策信息同步，固定以1Hz频率发送  v1.7.0*/
-typedef struct __packed 
+typedef __packed struct 
 { 
   uint8_t radar_info; 
 } ext_radar_info_t; 
 
 /* ID: 0x0301  Byte:  6+x(x<=112);最大127    机器人间交互数据 */
-typedef struct __packed
+typedef __packed struct
 {
     uint16_t data_cmd_id; // 数据段的内容 ID  0x0200~0x02FF为己方机器人通信  0x0100~0x004和0x110为客户端绘制图形
     uint16_t send_ID;     // 发送者的 ID
     uint16_t receiver_ID; // 接收者的 ID
 } ext_student_interactive_header_data_t;
 
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t data[Robot_Interact_DataLen];
 
 } robot_interactive_data_t;
 
-typedef struct __packed
+typedef __packed struct
 {
     ext_student_interactive_header_data_t dataFrameHeader;
     robot_interactive_data_t userData; // 这里用于0x0200 ~0x02FF为己方机器人通信
 } ext_rec_user_data_t;
 
 /* ID: 0x0302  UI 最大数据长度 */
-typedef struct __packed
+typedef __packed struct
 {
     uint8_t data[Robot_Interact_DataLen];
 
 } UI_data_t;
 
 /* ID: 0x0303  Byte:  12    小地图交互信息 v1.6*/
-typedef struct __packed
+typedef __packed struct
 {
     float target_position_x; // 目标 x 位置坐标，单位 m
     float target_position_y;
@@ -425,8 +403,8 @@ typedef struct __packed
 } ext_robot_command_map_t;
 
 
-/* ID: 0x0304  Byte:  14    图传遥控信息 发送频率：30Hz*/  
-typedef struct __packed
+/* ID: 0x0304  Byte:  14    图传遥控信息 发送频率：30Hz(26v1.20删除)*/  
+typedef __packed struct
 {
     int16_t mouse_x; // 鼠标 X 轴信息
     int16_t mouse_y;
@@ -439,25 +417,37 @@ typedef struct __packed
 } ext_robot_command_remote_t;
 
 
-/* ID: 0x0305  Byte:      雷达向选手端发送机器人坐标信息*/
-typedef struct __packed
+/* ID: 0x0305  Byte:  48   雷达向选手端发送机器人坐标信息*/
+typedef __packed struct
 {
-    uint16_t hero_position_x;
-    uint16_t hero_position_y;
-    uint16_t engineer_position_x;
-    uint16_t engineer_position_y;
-    uint16_t infantry_3_position_x;
-    uint16_t infantry_3_position_y;
-    uint16_t infantry_4_position_x;
-    uint16_t infantry_4_position_y;
-    uint16_t infantry_5_position_x;
-    uint16_t infantry_5_position_y;
-    uint16_t sentry_position_x;
-    uint16_t sentry_position_y;
+    uint16_t opponent_hero_position_x;
+    uint16_t opponent_hero_position_y;
+    uint16_t opponent_engineer_position_x;
+    uint16_t opponent_engineer_position_y;
+    uint16_t opponent_infantry_3_position_x;
+    uint16_t opponent_infantry_3_position_y;
+    uint16_t opponent_infantry_4_position_x;
+    uint16_t opponent_infantry_4_position_y;
+    uint16_t opponent_aerial_position_x;
+    uint16_t opponent_aerial_position_y;
+    uint16_t opponent_sentry_position_x;
+    uint16_t opponent_sentry_position_y;
+    uint16_t ally_hero_position_x;
+    uint16_t ally_hero_position_y;
+    uint16_t ally_engineer_position_x;
+    uint16_t ally_engineer_position_y;
+    uint16_t ally_infantry_3_position_x;
+    uint16_t ally_infantry_3_position_y;
+    uint16_t ally_infantry_4_position_x;
+    uint16_t ally_infantry_4_position_y;
+    uint16_t ally_aerial_position_x;
+    uint16_t ally_aerial_position_y;
+    uint16_t ally_sentry_position_x;
+    uint16_t ally_sentry_position_y;
 } map_robot_data_t;
 
 /* ID: 0x0306  操作手可使用自定义控制器模拟键鼠操作选手端 */
-typedef struct __packed 
+typedef __packed struct 
 {
     uint16_t x_position:12; 
     uint16_t mouse_left:4; 
@@ -465,7 +455,7 @@ typedef struct __packed
     uint16_t mouse_right:4; 
 }custom_position_t;
 
-typedef struct __packed 
+typedef __packed struct 
 { 
     uint16_t key_value; 
     custom_position_t custom_position;
@@ -473,7 +463,7 @@ typedef struct __packed
 }custom_client_data_t;
 
 /* ID: 0x0307 哨兵机器人或选择半自动控制方式的机器人可通过常规链路向对应的操作手选手端发送路径坐标数据 */
-typedef struct __packed 
+typedef __packed struct 
 { 
     uint8_t intention; 
     uint16_t start_position_x; 
@@ -484,7 +474,7 @@ typedef struct __packed
 }map_data_t;
 
 /* ID: 0x0308  己方机器人可通过常规链路向己方任意选手端发送自定义的消息*/
-typedef struct __packed 
+typedef __packed struct 
 { 
     uint16_t sender_id; 
     uint16_t receiver_id; 
@@ -492,12 +482,12 @@ typedef struct __packed
 }custom_info_t;
 
 /* ID: 0x0309 机器人可通过图传链路向对应的操作手选手端连接的自定义控制器发送数据（RMUL 暂不适用） */
-typedef struct __packed 
+typedef __packed struct 
 { 
     uint8_t data[Robot_Interact_DataLen];
 }robot_custom_data_t;
 
-typedef struct __packed
+typedef __packed struct
 {
     FrameHeader_t txFrameHeader; // 帧头
     uint16_t CmdID;              // 机器人间通信为0x301
@@ -512,11 +502,11 @@ typedef struct __packed
 /*------------------------------------可用结构体----------------------------------------------------------*/
 
 // 暂存单个裁判系统数据
-typedef struct __packed
+typedef __packed struct
 {
     FrameHeader_t FrameHeader;
     uint16_t CmdID;
-    union
+    __packed union
     {
         ext_game_state_t ext_game_state;                            // 0x0001
         ext_game_result_t ext_game_result;                          // 0x0002
@@ -546,13 +536,13 @@ typedef struct __packed
         map_data_t map_data;                                        // 0x0307
         custom_info_t custom_info;                                  // 0x0308
         robot_custom_data_t robot_custom_data;                      // 0x0309
-    } __packed Data;
+    } Data;
     uint16_t CRC16;
 
 } Frame_t;
 
 // 所有裁判系统数据
-typedef struct __packed
+typedef __packed struct
 {
     FrameHeader_t FrameHeader;
     uint16_t CmdID;
@@ -645,15 +635,8 @@ struct DJI_Mxg
 void Attach_Ref_rec_callback(CmdIDIndex_e CmdIDIndex,RefData_CallBack_ptr refdata_callback);
 uint8_t IsRefDataValid(CmdIDIndex_e CmdIDIndex,uint32_t out_time);
 uint8_t ISRefValid(void);
-void getRefData(void* ptr, size_t data_size, size_t outer_offset, size_t inner_offset,uint8_t bit_start,uint8_t bit_num);
+void getRefData(void* ptr, size_t data_size, unsigned int outer_offset, unsigned int inner_offset,uint8_t bit_start,uint8_t bit_num);
 rt_tick_t GetRefDataRefreshTick(CmdIDIndex_e CmdIDIndex);
-
-void DJI_protocol(uint8_t *SrcData, uint16_t srcSize);
-
-#ifdef __linux__
-rt_err_t DJI_Init(const char* serial_device);
-#else
 rt_err_t DJI_Init(void);
-#endif
 
 #endif
