@@ -20,19 +20,29 @@
 #define TICK_PER_SECOND 1000
 
 #elif defined __linux__
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <time.h>
-#define rt_tick_t uint32_t
-#define rt_tick_get clock
-#define TICK_PER_SECOND 1000000
+typedef uint32_t rt_tick_t;
+static inline rt_tick_t rt_tick_get(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (rt_tick_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+}
+#define TICK_PER_SECOND 1000
+#define __packed  // Linux环境下不使用__packed关键字，使用#pragma pack(push, 1)实现字节对齐
+#endif
 
-#endif 
 
 #include "HRef_ID.h"
 #include "drv_CRC.h"
+
+#if defined __arm__
 #include "app_monitor.h"
+#endif
 
 /*************************更新记录（以后裁判系统的更新记录写在这里，标明什么时候更新了什么数据，是按照哪个协议的版本更新的）********************************** */
 //  2025年7月21日上午国赛出发前更新，参照7月3日发布的1.90串口协议附录，更新0x101场地事件数据，0x206伤害状态数据,0x208剩余发弹量和剩余金币，0x209机器人RFID模块状态
@@ -163,6 +173,10 @@ typedef enum
 } CmdIDIndex_e;
 
 /* 帧头 */
+#if defined __linux__
+#pragma pack(push, 1)
+#endif
+
 typedef __packed struct
 {
     uint8_t SOF;         // 数据帧起始字节
@@ -577,6 +591,10 @@ typedef __packed struct
 
 } DJI_Data_t;
 
+#if defined __linux__
+#pragma pack(pop)
+#endif
+
 typedef enum
 {
     noErr,
@@ -626,17 +644,24 @@ typedef struct
 
 } RefID_t;
 
+#if defined __arm__
 struct DJI_Mxg
 {
     rt_device_t dev;
     rt_size_t size;
 };
+#endif
 
 void Attach_Ref_rec_callback(CmdIDIndex_e CmdIDIndex,RefData_CallBack_ptr refdata_callback);
 uint8_t IsRefDataValid(CmdIDIndex_e CmdIDIndex,uint32_t out_time);
 uint8_t ISRefValid(void);
 void getRefData(void* ptr, size_t data_size, unsigned int outer_offset, unsigned int inner_offset,uint8_t bit_start,uint8_t bit_num);
 rt_tick_t GetRefDataRefreshTick(CmdIDIndex_e CmdIDIndex);
+
+#if defined __arm__
 rt_err_t DJI_Init(void);
+#endif
+
+void DJI_ProtocolParse(uint8_t *SrcData, uint16_t srcSize);
 
 #endif

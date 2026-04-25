@@ -1,8 +1,10 @@
 #include "mod_RefSystem.h"
 
+#if defined __arm__
 static struct rt_messagequeue DJI_mq;                 /* 消息队列控制块 */
 static uint8_t msg_pool[1024];       /* 消息队列中用到的放置消息的内存池 存储字节大小和设备供读取串口DMA时使用*/
 static uint8_t DJI_buffer[1024 + 1]; // 串口接受的原始数据 DMA
+#endif
 
 /* 对裁判系统解析后的数据存放结构体 */
 DJI_Data_t DJI_ReadData;//完整数据存放结构体
@@ -402,12 +404,21 @@ static void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
     }
 }
 
+#if defined __linux__
+// 供外部调用
+void DJI_ProtocolParse(uint8_t *SrcData, uint16_t srcSize)
+{
+    DJI_protocol(SrcData, srcSize);
+}
+#endif
+
 /***
  * @brief:   接收裁判系统的帧数据并进行解析的线程
  *			接收周期不定,有1Hz的，10Hz的，50Hz的等，具体看裁判系统手册
  * @param:   parameter: None
  * @return:  None
  ***/
+#if defined __arm__
 static void DJI_Process_thread(void *parameter)
 {
     struct DJI_Mxg msg;
@@ -528,3 +539,4 @@ rt_err_t DJI_Init(void)
 
 	return RT_EOK;
 }
+#endif
