@@ -1,6 +1,6 @@
 virtual_referee_comm_node:
   ros__parameters:
-    dart_status:
+    dart_info:
       frequency: 1.0
       dart_remaining_time: 10
       recent_hit_target: 0
@@ -15,22 +15,22 @@ virtual_referee_comm_node:
       game_type: 1
       game_progress: 4
       stage_remain_time: 400
-    radar_decision:
+    radar_info:
       frequency: 1.0
       double_vulnerability_count_remaining: 2
       is_double_vulnerability_active: 0
       interference_difficulty_level: 1
       can_modify_password: 0
-    radar_mark_progress:
+    radar_mark_data:
       frequency: 1.0
     robot_status:
       frequency: 1.0
       robot_id: 9
       robot_level: 1
       current_hp: 400
-      max_hp: 600
-      shooter_barrel_cooling_value: 100
-      shooter_barrel_heat_limit: 200
+      maximum_hp: 600
+      shooter_barrel_heat_limit: 100
+      shooter_barrel_cooling_value: 200
       chassis_power_limit: 120
       power_management_gimbal_output: 1
       power_management_chassis_output: 1

@@ -7,11 +7,11 @@
 #include <thread>
 #include <vector>
 
-#include "radar_interfaces/msg/dart_status.hpp"
+#include "radar_interfaces/msg/dart_info.hpp"
 #include "radar_interfaces/msg/game_robot_hp.hpp"
 #include "radar_interfaces/msg/game_status.hpp"
-#include "radar_interfaces/msg/radar_decision.hpp"
-#include "radar_interfaces/msg/radar_mark_progress.hpp"
+#include "radar_interfaces/msg/radar_info.hpp"
+#include "radar_interfaces/msg/radar_mark_data.hpp"
 #include "radar_interfaces/msg/robot_status.hpp"
 #include "radar_interfaces/msg/sentry_info.hpp"
 #include "radar_interfaces/msg/target_pos.hpp"
@@ -28,6 +28,13 @@ class RefereeCommNode : public rclcpp::Node {
     RefereeCommNode();
     ~RefereeCommNode() override;
 
+    void robot_status_cb(void* data);
+    void dart_info_cb(void* data);
+    void radar_mark_data_cb(void* data);
+    void game_status_cb(void* data);
+    void game_robot_hp_cb(void* data);
+    void radar_info_cb(void* data);
+
    private:
     void create_timers();
     void start_serial_receiver();
@@ -38,27 +45,19 @@ class RefereeCommNode : public rclcpp::Node {
     void parse_referee_data(const uint8_t* data, size_t len);
     static int baud_rate_to_speed(int baud_rate);
 
-    rclcpp::TimerBase::SharedPtr dart_status_timer_;
-    rclcpp::TimerBase::SharedPtr game_robot_hp_timer_;
-    rclcpp::TimerBase::SharedPtr game_status_timer_;
-    rclcpp::TimerBase::SharedPtr radar_decision_timer_;
-    rclcpp::TimerBase::SharedPtr radar_mark_progress_timer_;
-    rclcpp::TimerBase::SharedPtr robot_status_timer_;
-    rclcpp::TimerBase::SharedPtr sentry_info_timer_;
-
-    rclcpp::Publisher<radar_interfaces::msg::DartStatus>::SharedPtr dart_status_pub_;
+    rclcpp::Publisher<radar_interfaces::msg::DartInfo>::SharedPtr dart_info_pub_;
     rclcpp::Publisher<radar_interfaces::msg::GameRobotHP>::SharedPtr game_robot_hp_pub_;
     rclcpp::Publisher<radar_interfaces::msg::GameStatus>::SharedPtr game_status_pub_;
-    rclcpp::Publisher<radar_interfaces::msg::RadarDecision>::SharedPtr radar_decision_pub_;
-    rclcpp::Publisher<radar_interfaces::msg::RadarMarkProgress>::SharedPtr radar_mark_progress_pub_;
+    rclcpp::Publisher<radar_interfaces::msg::RadarInfo>::SharedPtr radar_info_pub_;
+    rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr radar_mark_data_pub_;
     rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr robot_status_pub_;
     rclcpp::Publisher<radar_interfaces::msg::SentryInfo>::SharedPtr sentry_info_pub_;
 
-    radar_interfaces::msg::DartStatus dart_status_msg_;
+    radar_interfaces::msg::DartInfo dart_info_msg_;
     radar_interfaces::msg::GameRobotHP game_robot_hp_msg_;
     radar_interfaces::msg::GameStatus game_status_msg_;
-    radar_interfaces::msg::RadarDecision radar_decision_msg_;
-    radar_interfaces::msg::RadarMarkProgress radar_mark_progress_msg_;
+    radar_interfaces::msg::RadarInfo radar_info_msg_;
+    radar_interfaces::msg::RadarMarkData radar_mark_data_msg_;
     radar_interfaces::msg::RobotStatus robot_status_msg_;
     radar_interfaces::msg::SentryInfo sentry_info_msg_;
 

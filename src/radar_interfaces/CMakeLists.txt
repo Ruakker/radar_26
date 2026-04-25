@@ -13,14 +13,14 @@ find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(radar_interfaces
   "msg/EnemyAerialDartStatus.msg"
-  "msg/DartStatus.msg"
+  "msg/DartInfo.msg"
   "msg/GameStatus.msg"
   "msg/GameRobotHP.msg"
   "msg/RadarClientCmd.msg"
   "msg/RadarCustomCmd.msg"
-  "msg/RadarDecision.msg"
+  "msg/RadarInfo.msg"
   "msg/RadarDecisionCmd.msg"
-  "msg/RadarMarkProgress.msg"
+  "msg/RadarMarkData.msg"
   "msg/RobotStatus.msg"
   "msg/SentryInfo.msg"
   "msg/TargetPos.msg"

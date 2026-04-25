@@ -16,27 +16,94 @@
 
 using namespace std::chrono_literals;
 
-void robot_pos_cb(void* data) {
-    ext_ground_robot_position_t* robot_pos = (ext_ground_robot_position_t*)data;
-    RCLCPP_INFO(rclcpp::get_logger("RefereeCommNode"), "HERO: [%f, %f]", robot_pos->hero_x,
-                robot_pos->hero_y);
-    RCLCPP_INFO(rclcpp::get_logger("RefereeCommNode"), "HERO: [%f, %f]", robot_pos->hero_x,
-                robot_pos->hero_y);
-    RCLCPP_INFO(rclcpp::get_logger("RefereeCommNode"), "ENG: [%f, %f]", robot_pos->engineer_x, robot_pos->engineer_y);
-    RCLCPP_INFO(rclcpp::get_logger("RefereeCommNode"), "INFANTRY_3: [%f, %f]", robot_pos->standard_3_x,
-                robot_pos->standard_3_y);
-    RCLCPP_INFO(rclcpp::get_logger("RefereeCommNode"), "INFANTRY_4: [%f, %f]", robot_pos->standard_4_x,
-                robot_pos->standard_4_y);
-}
-
-void robot_status_cb(void* data) {
-    ext_game_robot_status_t* robot_status = (ext_game_robot_status_t*)data;
-    RCLCPP_INFO(rclcpp::get_logger("RefereeCommNode"), "Robot ID: %d, HP: %d/%d", robot_status->robot_id,
-                robot_status->remain_HP, robot_status->max_HP);
-}
-
 namespace {
 constexpr size_t kSerialReadChunkSize = 512;
+}
+
+void RefereeCommNode::robot_status_cb(void* data) {
+    ext_game_robot_status_t* robot_status = (ext_game_robot_status_t*)data;
+    robot_status_msg_.header.stamp = this->get_clock()->now();
+    robot_status_msg_.header.frame_id = "referee";
+
+    robot_status_msg_.robot_id = robot_status->robot_id;
+    robot_status_msg_.robot_level = robot_status->robot_level;
+    robot_status_msg_.current_hp = robot_status->remain_HP;
+    robot_status_msg_.maximum_hp = robot_status->max_HP;
+    robot_status_msg_.shooter_barrel_cooling_value = robot_status->shooter_cooling_rate;
+    robot_status_msg_.shooter_barrel_heat_limit = robot_status->shooter_cooling_limit;
+    robot_status_msg_.chassis_power_limit = robot_status->chassis_power_limit;
+    robot_status_msg_.power_management_gimbal_output = robot_status->mains_power.mains_power_gimbal_output;
+    robot_status_msg_.power_management_chassis_output = robot_status->mains_power.mains_power_chassis_output;
+    robot_status_msg_.power_management_shooter_output = robot_status->mains_power.mains_power_shooter_output;
+    robot_status_pub_->publish(robot_status_msg_);
+}
+
+void RefereeCommNode::dart_info_cb(void* data) {
+    ext_dart_info_t* dart_info = (ext_dart_info_t*)data;
+    dart_info_msg_.header.stamp = this->get_clock()->now();
+    dart_info_msg_.header.frame_id = "referee";
+
+    dart_info_msg_.dart_remaining_time = dart_info->dart_remaining_time;
+    dart_info_msg_.recent_hit_target = (dart_info->dart_info >> 0) & 0x07;  // bit 0-2
+    dart_info_msg_.accumulated_hit_count = (dart_info->dart_info >> 3) & 0x07;  // bit 3-5
+    dart_info_msg_.selected_target = (dart_info->dart_info >> 6) & 0x07;  // bit 6-8
+
+    dart_info_pub_->publish(dart_info_msg_);
+}
+
+void RefereeCommNode::radar_mark_data_cb(void* data) {
+    ext_radar_mark_data_t* radar_mark_data = (ext_radar_mark_data_t*)data;
+    radar_mark_data_msg_.header.stamp = this->get_clock()->now();
+    radar_mark_data_msg_.header.frame_id = "referee";
+
+    for (int i = 0; i < 12; ++i) {
+        radar_mark_data_msg_.mark_progress[i] = (radar_mark_data->mark_progress >> i) & 0x01;  // bit i
+    }
+
+    radar_mark_data_pub_->publish(radar_mark_data_msg_);
+}
+
+void RefereeCommNode::game_status_cb(void* data) {
+    ext_game_state_t* game_status = (ext_game_state_t*)data;
+    game_status_msg_.header.stamp = this->get_clock()->now();
+    game_status_msg_.header.frame_id = "referee";
+
+    game_status_msg_.game_type = game_status->game_data.game_type;
+    game_status_msg_.game_progress = game_status->game_data.game_progress;
+    game_status_msg_.stage_remain_time = game_status->stage_remain_time;
+    game_status_msg_.sync_time_stamp = game_status->SyncTimeStamp;
+
+    game_status_pub_->publish(game_status_msg_);
+}
+
+void RefereeCommNode::game_robot_hp_cb(void* data) {
+    ext_game_robot_survivors_t* game_robot_hp = (ext_game_robot_survivors_t*)data;
+    game_robot_hp_msg_.header.stamp = this->get_clock()->now();
+    game_robot_hp_msg_.header.frame_id = "referee";
+
+    game_robot_hp_msg_.ally_1_robot_hp = game_robot_hp->ally_1_robot_HP;
+    game_robot_hp_msg_.ally_2_robot_hp = game_robot_hp->ally_2_robot_HP;
+    game_robot_hp_msg_.ally_3_robot_hp = game_robot_hp->ally_3_robot_HP;
+    game_robot_hp_msg_.ally_4_robot_hp = game_robot_hp->ally_4_robot_HP;
+    game_robot_hp_msg_.reserved = game_robot_hp->reserved;
+    game_robot_hp_msg_.ally_7_robot_hp = game_robot_hp->ally_7_robot_HP;
+    game_robot_hp_msg_.ally_outpost_hp = game_robot_hp->ally_outpost_HP;
+    game_robot_hp_msg_.ally_base_hp = game_robot_hp->ally_base_HP;
+
+    game_robot_hp_pub_->publish(game_robot_hp_msg_);
+}
+
+void RefereeCommNode::radar_info_cb(void* data) {
+    ext_radar_info_t* radar_info = (ext_radar_info_t*)data;
+    radar_info_msg_.header.stamp = this->get_clock()->now();
+    radar_info_msg_.header.frame_id = "referee";
+
+    radar_info_msg_.double_vulnerability_count_remaining = (radar_info->radar_info >> 0) & 0x01;  // bit 0
+    radar_info_msg_.is_double_vulnerability_active = (radar_info->radar_info >> 1) & 0x01;  // bit 1
+    radar_info_msg_.interference_difficulty_level = (radar_info->radar_info >> 2) & 0x03;  // bit 2-3
+    radar_info_msg_.can_modify_password = (radar_info->radar_info >> 4) & 0x01;  // bit 4
+
+    radar_info_pub_->publish(radar_info_msg_);
 }
 
 RefereeCommNode::RefereeCommNode() : Node("referee_comm_node") {
@@ -47,34 +114,54 @@ RefereeCommNode::RefereeCommNode() : Node("referee_comm_node") {
 
     // Publishers with SensorDataQoS
     auto qos = rclcpp::SensorDataQoS();
-    dart_status_pub_ =
-        this->create_publisher<radar_interfaces::msg::DartStatus>("referee/dart_status", qos);
+    dart_info_pub_ =
+        this->create_publisher<radar_interfaces::msg::DartInfo>("referee/dart_info", qos);
     game_robot_hp_pub_ =
         this->create_publisher<radar_interfaces::msg::GameRobotHP>("referee/game_robot_hp", qos);
     game_status_pub_ =
         this->create_publisher<radar_interfaces::msg::GameStatus>("referee/game_status", qos);
-    radar_decision_pub_ =
-        this->create_publisher<radar_interfaces::msg::RadarDecision>("referee/radar_decision", qos);
-    radar_mark_progress_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkProgress>(
-        "referee/radar_mark_progress", qos);
+    radar_info_pub_ =
+        this->create_publisher<radar_interfaces::msg::RadarInfo>("referee/radar_info", qos);
+    radar_mark_data_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkData>(
+        "referee/radar_mark_data", qos);
     robot_status_pub_ =
         this->create_publisher<radar_interfaces::msg::RobotStatus>("referee/robot_status", qos);
     sentry_info_pub_ =
         this->create_publisher<radar_interfaces::msg::SentryInfo>("referee/sentry_info", qos);
 
-    // Timers
-    // create_timers();
+    // zmq_receiver_ = std::make_unique<ZmqReceiver>("tcp://127.0.0.1:5555", ZMQ_PULL);
+    // zmq_receiver_->set_callback([this](const uint8_t* data, size_t len) {
+    //     std::cout << "[ZMQ] Received data of length: " << len << std::endl;
+    //     parse_referee_data(data, len);
+    // });
+    // zmq_receiver_->start();
 
-    zmq_receiver_ = std::make_unique<ZmqReceiver>("tcp://127.0.0.1:5555", ZMQ_PULL);
-    zmq_receiver_->set_callback([this](const uint8_t* data, size_t len) {
-        std::cout << "[ZMQ] Received data of length: " << len << std::endl;
-        parse_referee_data(data, len);
+    static RefereeCommNode* instance = this;  // For static callback access
+    Attach_Ref_rec_callback(Index_game_robot_status, [](void* data) {
+        if (instance) {
+            instance->robot_status_cb(data);
+        }
     });
-    zmq_receiver_->start();
-
-    RCLCPP_INFO(this->get_logger(), "%zu", sizeof(ext_game_robot_status_t));
-    Attach_Ref_rec_callback(Index_land_robot_location_info, robot_pos_cb);
-    Attach_Ref_rec_callback(Index_game_robot_status, robot_status_cb);
+    Attach_Ref_rec_callback(Index_dart_info, [](void* data) {
+        if (instance) {
+            instance->dart_info_cb(data);
+        }
+    });
+    Attach_Ref_rec_callback(Index_radar_mark_data_t, [](void* data) {
+        if (instance) {
+            instance->radar_mark_data_cb(data);
+        }
+    });
+    Attach_Ref_rec_callback(Index_game_state, [](void* data) {
+        if (instance) {
+            instance->game_status_cb(data);
+        }
+    });
+    Attach_Ref_rec_callback(Index_game_robot_survivors, [](void* data) {
+        if (instance) {
+            instance->game_robot_hp_cb(data);
+        }
+    });
 
     start_serial_receiver();
 
@@ -238,73 +325,6 @@ void RefereeCommNode::serial_receive_loop() {
     }
 
     serial_running_.store(false);
-}
-
-void RefereeCommNode::create_timers() {
-    // Helper lambda to get frequency
-    auto get_freq = [this](const std::string& param_name) -> double {
-        this->declare_parameter(param_name, 1.0);
-        return this->get_parameter(param_name).as_double();
-    };
-
-    // DartStatus
-    dart_status_timer_ = this->create_wall_timer(
-        std::chrono::duration<double>(1.0 / get_freq("dart_status.frequency")), [this]() {
-            dart_status_msg_.header.stamp = this->now();
-            dart_status_msg_.header.frame_id = "referee";
-            dart_status_pub_->publish(dart_status_msg_);
-        });
-
-    // GameRobotHP
-    game_robot_hp_timer_ = this->create_wall_timer(
-        std::chrono::duration<double>(1.0 / get_freq("game_robot_hp.frequency")), [this]() {
-            game_robot_hp_msg_.header.stamp = this->now();
-            game_robot_hp_msg_.header.frame_id = "referee";
-            game_robot_hp_pub_->publish(game_robot_hp_msg_);
-        });
-
-    // GameStatus
-    game_status_timer_ = this->create_wall_timer(
-        std::chrono::duration<double>(1.0 / get_freq("game_status.frequency")), [this]() {
-            auto now = this->now();
-            game_status_msg_.header.stamp = now;
-            game_status_msg_.header.frame_id = "referee";
-            game_status_msg_.sync_time_stamp = now.nanoseconds();
-            game_status_pub_->publish(game_status_msg_);
-        });
-
-    // RadarDecision
-    radar_decision_timer_ = this->create_wall_timer(
-        std::chrono::duration<double>(1.0 / get_freq("radar_decision.frequency")), [this]() {
-            radar_decision_msg_.header.stamp = this->now();
-            radar_decision_msg_.header.frame_id = "referee";
-            radar_decision_pub_->publish(radar_decision_msg_);
-        });
-
-    // RadarMarkProgress
-    radar_mark_progress_timer_ = this->create_wall_timer(
-        std::chrono::duration<double>(1.0 / get_freq("radar_mark_progress.frequency")), [this]() {
-            radar_mark_progress_msg_.header.stamp = this->now();
-            radar_mark_progress_msg_.header.frame_id = "referee";
-            for (int i = 0; i < 10; ++i) radar_mark_progress_msg_.mark_progress[i] = 1;
-            radar_mark_progress_pub_->publish(radar_mark_progress_msg_);
-        });
-
-    // RobotStatus
-    robot_status_timer_ = this->create_wall_timer(
-        std::chrono::duration<double>(1.0 / get_freq("robot_status.frequency")), [this]() {
-            robot_status_msg_.header.stamp = this->now();
-            robot_status_msg_.header.frame_id = "referee";
-            robot_status_pub_->publish(robot_status_msg_);
-        });
-
-    // SentryInfo
-    sentry_info_timer_ = this->create_wall_timer(
-        std::chrono::duration<double>(1.0 / get_freq("sentry_info.frequency")), [this]() {
-            sentry_info_msg_.header.stamp = this->now();
-            sentry_info_msg_.header.frame_id = "referee";
-            sentry_info_pub_->publish(sentry_info_msg_);
-        });
 }
 
 int main(int argc, char* argv[]) {
