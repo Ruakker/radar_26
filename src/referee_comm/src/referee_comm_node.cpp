@@ -1,10 +1,18 @@
 #include "referee_comm/referee_comm_node.hpp"
 
+#include <array>
 #include <oneapi/tbb/task_arena.h>
 
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
 #include <rclcpp/timer.hpp>
+#include <poll.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
 
-#include "referee/mod_RefSystem.h"
+#include "mod_RefSystem.h"
 
 using namespace std::chrono_literals;
 
@@ -21,7 +29,22 @@ void robot_pos_cb(void* data) {
                 robot_pos->standard_4_y);
 }
 
+void robot_status_cb(void* data) {
+    ext_game_robot_status_t* robot_status = (ext_game_robot_status_t*)data;
+    RCLCPP_INFO(rclcpp::get_logger("RefereeCommNode"), "Robot ID: %d, HP: %d/%d", robot_status->robot_id,
+                robot_status->remain_HP, robot_status->max_HP);
+}
+
+namespace {
+constexpr size_t kSerialReadChunkSize = 512;
+}
+
 RefereeCommNode::RefereeCommNode() : Node("referee_comm_node") {
+    this->declare_parameter<std::string>("serial_port", "/dev/ttyREFEREE");
+    this->declare_parameter<int>("baud_rate", 115200);
+    serial_port_ = this->get_parameter("serial_port").as_string();
+    serial_baud_rate_ = this->get_parameter("baud_rate").as_int();
+
     // Publishers with SensorDataQoS
     auto qos = rclcpp::SensorDataQoS();
     dart_status_pub_ =
@@ -39,113 +62,182 @@ RefereeCommNode::RefereeCommNode() : Node("referee_comm_node") {
     sentry_info_pub_ =
         this->create_publisher<radar_interfaces::msg::SentryInfo>("referee/sentry_info", qos);
 
-    // Initialize messages with parameters
-    init_messages();
-
     // Timers
     // create_timers();
 
     zmq_receiver_ = std::make_unique<ZmqReceiver>("tcp://127.0.0.1:5555", ZMQ_PULL);
     zmq_receiver_->set_callback([this](const uint8_t* data, size_t len) {
         std::cout << "[ZMQ] Received data of length: " << len << std::endl;
-        for (size_t i = 0; i < len; ++i) {
-            printf("%02X ", data[i]);
-        }
-        printf("\n");
-        DJI_protocol((uint8_t*)data, static_cast<uint16_t>(len));
+        parse_referee_data(data, len);
     });
     zmq_receiver_->start();
 
+    RCLCPP_INFO(this->get_logger(), "%zu", sizeof(ext_game_robot_status_t));
     Attach_Ref_rec_callback(Index_land_robot_location_info, robot_pos_cb);
+    Attach_Ref_rec_callback(Index_game_robot_status, robot_status_cb);
+
+    start_serial_receiver();
 
     RCLCPP_INFO(this->get_logger(), "Referee Comm Node started");
 }
 
-void RefereeCommNode::init_messages() {
-    // DartStatus
-    this->declare_parameter("dart_status.dart_remaining_time", 120);
-    this->declare_parameter("dart_status.recent_hit_target", 1);
-    this->declare_parameter("dart_status.accumulated_hit_count", 2);
-    this->declare_parameter("dart_status.selected_target", 1);
+RefereeCommNode::~RefereeCommNode() {
+    close_serial_port();
+}
 
-    dart_status_msg_.dart_remaining_time =
-        this->get_parameter("dart_status.dart_remaining_time").as_int();
-    dart_status_msg_.recent_hit_target =
-        this->get_parameter("dart_status.recent_hit_target").as_int();
-    dart_status_msg_.accumulated_hit_count =
-        this->get_parameter("dart_status.accumulated_hit_count").as_int();
-    dart_status_msg_.selected_target = this->get_parameter("dart_status.selected_target").as_int();
-
-    // GameRobotHP
-    this->declare_parameter("game_robot_hp.ally_outpost_hp", 1500);
-    this->declare_parameter("game_robot_hp.ally_base_hp", 5000);
-
-    game_robot_hp_msg_.ally_outpost_hp =
-        this->get_parameter("game_robot_hp.ally_outpost_hp").as_int();
-    game_robot_hp_msg_.ally_base_hp = this->get_parameter("game_robot_hp.ally_base_hp").as_int();
-
-    // GameStatus
-    this->declare_parameter("game_status.game_type", 1);
-    this->declare_parameter("game_status.game_progress", 4);
-    this->declare_parameter("game_status.stage_remain_time", 300);
-
-    game_status_msg_.game_type = this->get_parameter("game_status.game_type").as_int();
-    game_status_msg_.game_progress = this->get_parameter("game_status.game_progress").as_int();
-    game_status_msg_.stage_remain_time =
-        this->get_parameter("game_status.stage_remain_time").as_int();
-
-    // RadarDecision
-    this->declare_parameter("radar_decision.double_vulnerability_count_remaining", 1);
-    this->declare_parameter("radar_decision.is_double_vulnerability_active", 0);
-    this->declare_parameter("radar_decision.interference_difficulty_level", 1);
-    this->declare_parameter("radar_decision.can_modify_password", 1);
-
-    radar_decision_msg_.double_vulnerability_count_remaining =
-        this->get_parameter("radar_decision.double_vulnerability_count_remaining").as_int();
-    radar_decision_msg_.is_double_vulnerability_active =
-        this->get_parameter("radar_decision.is_double_vulnerability_active").as_int();
-    radar_decision_msg_.interference_difficulty_level =
-        this->get_parameter("radar_decision.interference_difficulty_level").as_int();
-    radar_decision_msg_.can_modify_password =
-        this->get_parameter("radar_decision.can_modify_password").as_int();
-
-    // RadarMarkProgress
-    for (int i = 0; i < 10; ++i) radar_mark_progress_msg_.mark_progress[i] = 0;
-
-    // RobotStatus
-    this->declare_parameter("robot_status.robot_id", 1);
-    this->declare_parameter("robot_status.robot_level", 3);
-    this->declare_parameter("robot_status.current_hp", 400);
-    this->declare_parameter("robot_status.max_hp", 600);
-    this->declare_parameter("robot_status.shooter_barrel_cooling_value", 100);
-    this->declare_parameter("robot_status.shooter_barrel_heat_limit", 200);
-    this->declare_parameter("robot_status.chassis_power_limit", 120);
-    this->declare_parameter("robot_status.power_management_gimbal_output", 1);
-    this->declare_parameter("robot_status.power_management_chassis_output", 1);
-    this->declare_parameter("robot_status.power_management_shooter_output", 1);
-
-    robot_status_msg_.robot_id = this->get_parameter("robot_status.robot_id").as_int();
-    robot_status_msg_.robot_level = this->get_parameter("robot_status.robot_level").as_int();
-    robot_status_msg_.current_hp = this->get_parameter("robot_status.current_hp").as_int();
-    robot_status_msg_.max_hp = this->get_parameter("robot_status.max_hp").as_int();
-    robot_status_msg_.shooter_barrel_cooling_value =
-        this->get_parameter("robot_status.shooter_barrel_cooling_value").as_int();
-    robot_status_msg_.shooter_barrel_heat_limit =
-        this->get_parameter("robot_status.shooter_barrel_heat_limit").as_int();
-    robot_status_msg_.chassis_power_limit =
-        this->get_parameter("robot_status.chassis_power_limit").as_int();
-    robot_status_msg_.power_management_gimbal_output =
-        this->get_parameter("robot_status.power_management_gimbal_output").as_int();
-    robot_status_msg_.power_management_chassis_output =
-        this->get_parameter("robot_status.power_management_chassis_output").as_int();
-    robot_status_msg_.power_management_shooter_output =
-        this->get_parameter("robot_status.power_management_shooter_output").as_int();
-
-    // SentryInfo
-    for (int i = 0; i < 5; ++i) {
-        sentry_info_msg_.f_target_pos[i].x = 0;
-        sentry_info_msg_.f_target_pos[i].y = 0;
+void RefereeCommNode::parse_referee_data(const uint8_t* data, size_t len) {
+    if (data == nullptr || len == 0) {
+        return;
     }
+
+    std::lock_guard<std::mutex> lock(parse_mutex_);
+    DJI_ProtocolParse(const_cast<uint8_t*>(data), static_cast<uint16_t>(len));
+}
+
+int RefereeCommNode::baud_rate_to_speed(int baud_rate) {
+    switch (baud_rate) {
+        case 9600:
+            return B9600;
+        case 19200:
+            return B19200;
+        case 38400:
+            return B38400;
+        case 57600:
+            return B57600;
+        case 115200:
+            return B115200;
+        case 230400:
+            return B230400;
+        case 460800:
+            return B460800;
+        case 921600:
+            return B921600;
+        default:
+            return B115200;
+    }
+}
+
+bool RefereeCommNode::open_serial_port(const std::string& port, int baud_rate) {
+    if (serial_fd_ >= 0) {
+        return true;
+    }
+
+    serial_fd_ = ::open(port.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
+    if (serial_fd_ < 0) {
+        RCLCPP_ERROR(this->get_logger(), "Failed to open serial port %s: %s", port.c_str(),
+                     std::strerror(errno));
+        return false;
+    }
+
+    termios tty {};
+    if (tcgetattr(serial_fd_, &tty) != 0) {
+        RCLCPP_ERROR(this->get_logger(), "tcgetattr failed for %s: %s", port.c_str(), std::strerror(errno));
+        close_serial_port();
+        return false;
+    }
+
+    cfmakeraw(&tty);
+    const speed_t speed = static_cast<speed_t>(baud_rate_to_speed(baud_rate));
+    cfsetispeed(&tty, speed);
+    cfsetospeed(&tty, speed);
+    tty.c_cflag |= (CLOCAL | CREAD);
+    tty.c_cflag &= ~CRTSCTS;
+    tty.c_cflag &= ~PARENB;
+    tty.c_cflag &= ~CSTOPB;
+    tty.c_cflag &= ~CSIZE;
+    tty.c_cflag |= CS8;
+    tty.c_cc[VMIN] = 0;
+    tty.c_cc[VTIME] = 1;
+
+    if (tcsetattr(serial_fd_, TCSANOW, &tty) != 0) {
+        RCLCPP_ERROR(this->get_logger(), "tcsetattr failed for %s: %s", port.c_str(), std::strerror(errno));
+        close_serial_port();
+        return false;
+    }
+
+    tcflush(serial_fd_, TCIFLUSH);
+    RCLCPP_INFO(this->get_logger(), "Opened referee serial port %s at %d", port.c_str(), baud_rate);
+    return true;
+}
+
+bool RefereeCommNode::write_serial_bytes(const uint8_t* data, size_t len) {
+    if (serial_fd_ < 0 || data == nullptr || len == 0) {
+        return false;
+    }
+
+    size_t total_written = 0;
+    while (total_written < len) {
+        const ssize_t written = ::write(serial_fd_, data + total_written, len - total_written);
+        if (written > 0) {
+            total_written += static_cast<size_t>(written);
+            continue;
+        }
+
+        if (written < 0 && errno == EINTR) {
+            continue;
+        }
+
+        RCLCPP_ERROR(this->get_logger(), "write failed on %s: %s", serial_port_.c_str(), std::strerror(errno));
+        return false;
+    }
+
+    return true;
+}
+
+void RefereeCommNode::close_serial_port() {
+    serial_running_.store(false);
+    if (serial_thread_.joinable()) {
+        serial_thread_.join();
+    }
+    if (serial_fd_ >= 0) {
+        ::close(serial_fd_);
+        serial_fd_ = -1;
+    }
+}
+
+void RefereeCommNode::start_serial_receiver() {
+    if (!open_serial_port(serial_port_, serial_baud_rate_)) {
+        return;
+    }
+
+    serial_running_.store(true);
+    serial_thread_ = std::thread(&RefereeCommNode::serial_receive_loop, this);
+}
+
+void RefereeCommNode::serial_receive_loop() {
+    std::array<uint8_t, kSerialReadChunkSize> buffer{};
+
+    while (serial_running_.load()) {
+        pollfd pfd {};
+        pfd.fd = serial_fd_;
+        pfd.events = POLLIN;
+
+        const int poll_result = ::poll(&pfd, 1, 200);
+        if (poll_result < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            RCLCPP_ERROR(this->get_logger(), "poll failed on %s: %s", serial_port_.c_str(), std::strerror(errno));
+            break;
+        }
+
+        if (poll_result == 0 || !(pfd.revents & POLLIN)) {
+            continue;
+        }
+
+        const ssize_t bytes_read = ::read(serial_fd_, buffer.data(), buffer.size());
+        if (bytes_read > 0) {
+            parse_referee_data(buffer.data(), static_cast<size_t>(bytes_read));
+            continue;
+        }
+
+        if (bytes_read < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+            RCLCPP_ERROR(this->get_logger(), "read failed on %s: %s", serial_port_.c_str(), std::strerror(errno));
+            break;
+        }
+    }
+
+    serial_running_.store(false);
 }
 
 void RefereeCommNode::create_timers() {

@@ -1,0 +1,5 @@
+referee_comm_node:
+  ros__parameters:
+    # Serial port configuration
+    serial_port: "/dev/ttyREFEREE"
+    baud_rate: 115200

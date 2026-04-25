@@ -1,7 +1,10 @@
 #include <chrono>
+#include <atomic>
+#include <mutex>
 #include <memory>
 #include <rclcpp/timer.hpp>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "radar_interfaces/msg/dart_status.hpp"
@@ -17,17 +20,23 @@
 #include "referee_comm/zmq.hpp"
 
 extern "C" {
-    #include "referee/mod_RefSystem.h"
+    #include "mod_RefSystem.h"
 }
 
 class RefereeCommNode : public rclcpp::Node {
    public:
     RefereeCommNode();
+    ~RefereeCommNode() override;
 
    private:
-    void init_messages();
-
     void create_timers();
+    void start_serial_receiver();
+    void serial_receive_loop();
+    bool open_serial_port(const std::string& port, int baud_rate);
+    bool write_serial_bytes(const uint8_t* data, size_t len);
+    void close_serial_port();
+    void parse_referee_data(const uint8_t* data, size_t len);
+    static int baud_rate_to_speed(int baud_rate);
 
     rclcpp::TimerBase::SharedPtr dart_status_timer_;
     rclcpp::TimerBase::SharedPtr game_robot_hp_timer_;
@@ -54,5 +63,11 @@ class RefereeCommNode : public rclcpp::Node {
     radar_interfaces::msg::SentryInfo sentry_info_msg_;
 
     std::unique_ptr<ZmqReceiver> zmq_receiver_;
+    std::mutex parse_mutex_;
+    std::thread serial_thread_;
+    std::atomic_bool serial_running_{false};
+    int serial_fd_{-1};
+    std::string serial_port_;
+    int serial_baud_rate_{115200};
     rclcpp::TimerBase::SharedPtr test_timer_;
 };

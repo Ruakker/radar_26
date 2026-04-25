@@ -15,8 +15,12 @@ find_package(ament_cmake_auto REQUIRED)
 ament_auto_find_build_dependencies()
 
 ament_auto_add_library(${PROJECT_NAME} SHARED
-  src/referee/drv_CRC.c
-  src/referee/mod_RefSystem.c
+  src/rmec_public_lib/drv_CRC.c
+  src/rmec_public_lib/mod_RefSystem.c
+)
+
+target_include_directories(${PROJECT_NAME} PUBLIC 
+  include/${PROJECT_NAME}/rmec_public_lib
 )
 
 ament_auto_add_executable(virtual_referee_comm_node src/virtual_referee_comm_node.cpp)
