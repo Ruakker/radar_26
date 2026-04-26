@@ -1,11 +1,35 @@
 #include "mod_RefSystem.h"
 
-#if defined __arm__
+#ifdef __linux__
+/**
+ * @brief linux环境下获取系统运行时间（tick）
+ * 
+ * @return rt_tick_t 系统运行时间（tick通常指ms）
+ */
+static rt_tick_t rt_tick_get(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (rt_tick_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+}
+#elif defined _WIN32
+/**
+ * @brief WIN32环境下获取系统运行时间（tick）
+ * 
+ * @return rt_tick_t 系统运行时间（tick通常指ms）
+ */
+static rt_tick_t rt_tick_get(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (rt_tick_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+}
+#elif defined __arm__
 static struct rt_messagequeue DJI_mq;                 /* 消息队列控制块 */
 static uint8_t msg_pool[1024];       /* 消息队列中用到的放置消息的内存池 存储字节大小和设备供读取串口DMA时使用*/
 static uint8_t DJI_buffer[1024 + 1]; // 串口接受的原始数据 DMA
-#endif
 
+#endif
 /* 对裁判系统解析后的数据存放结构体 */
 DJI_Data_t DJI_ReadData;//完整数据存放结构体
 RefID_t refId;//裁判机ID结构体
@@ -296,7 +320,7 @@ uint16_t nowFrameLens = 0;
  * @param SrcData 收到的源数据地址
  * @param srcSize 收到的源数据长度
  */
-static void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
+void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
 {
     /*指向帧头*/
     uint16_t bufSize = sizeof(DJI_ReadData);
@@ -305,7 +329,7 @@ static void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
     uint16_t length = 0; /*本包纯数据的长度*/
     int16_t realSrcSize = 0;
 
-    volatile uint16_t lenTest = sizeof(FrameHeader_t);
+    // volatile uint16_t lenTest = sizeof(FrameHeader_t);
     updateDJIinfo(); // 更新裁判系统数据的时间戳，判断数据是否超时
 
     if (package.flag) // 判断是否需要拼包
@@ -404,13 +428,13 @@ static void DJI_protocol(uint8_t *SrcData, uint16_t srcSize)
     }
 }
 
-#if defined __linux__
-// 供外部调用
+#if defined __linux__ || defined _WIN32   //linux环境下直接调用解析函数，无需线程和回调机制
+
 void DJI_ProtocolParse(uint8_t *SrcData, uint16_t srcSize)
 {
     DJI_protocol(SrcData, srcSize);
 }
-#endif
+#elif defined __arm__   //arm环境下使用线程和回调机制解析数据，初始化时创建线程并挂载回调函数
 
 /***
  * @brief:   接收裁判系统的帧数据并进行解析的线程
@@ -418,7 +442,6 @@ void DJI_ProtocolParse(uint8_t *SrcData, uint16_t srcSize)
  * @param:   parameter: None
  * @return:  None
  ***/
-#if defined __arm__
 static void DJI_Process_thread(void *parameter)
 {
     struct DJI_Mxg msg;
