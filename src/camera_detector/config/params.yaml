@@ -1,5 +1,5 @@
 car_detector:
-  weights_path: "weights/car_v0.22.engine" # Path to the car detection model weights
+  weights_path: "weights/car_v0.33.engine" # Path to the car detection model weights
   img_size: 1280
   conf_thres: 0.2
   iou_thres: 0.5
