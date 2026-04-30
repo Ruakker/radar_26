@@ -266,7 +266,7 @@ class RadarStationMainWindow(QMainWindow):
 
         # 当前阵营显示
         self.team_label = QLabel("当前阵营: 未知")
-        self.team_label.setStyleSheet("font-weight: bold; font-size: 14px;")
+        self.team_label.setStyleSheet("color: gray; font-weight: bold; font-size: 14px;")
         layout.addWidget(self.team_label)
 
         return panel
@@ -303,16 +303,23 @@ class RadarStationMainWindow(QMainWindow):
         layout = QVBoxLayout(panel)
 
         # 双倍易伤状态
-        self.double_damage_status = QLabel("双倍易伤: 未触发")
+        self.double_damage_status = QLabel("双倍易伤: --")
         self.double_damage_status.setStyleSheet("color: green; font-weight: bold;")
         layout.addWidget(self.double_damage_status)
 
         # 双倍易伤触发次数
-        self.double_damage_count = QLabel("可触发次数:")
+        self.double_damage_count = QLabel("剩余可触发次数: --")
         self.double_damage_count.setStyleSheet("color: blue; font-weight: bold;")
         layout.addWidget(self.double_damage_count)
+        self._double_triggered_count = 0
+        self._prev_double_active = 0
 
-        self.enemy_dart_gate_status = QLabel("敌方飞镖闸门状态: 无数据")
+        # 干扰波等级
+        self.interference_level_label = QLabel("干扰波等级: --")
+        self.interference_level_label.setStyleSheet("color: gray; font-weight: bold;")
+        layout.addWidget(self.interference_level_label)
+
+        self.enemy_dart_gate_status = QLabel("敌方飞镖闸门状态: --")
         self.enemy_dart_gate_status.setStyleSheet("color: gray; font-weight: bold;")
         layout.addWidget(self.enemy_dart_gate_status)
 
@@ -501,12 +508,10 @@ class RadarStationMainWindow(QMainWindow):
             self.double_damage_status.setText("双倍易伤: 未触发")
             self.double_damage_status.setStyleSheet("color: green; font-weight: bold;")
 
-    def update_double_damage_count(self, used_count, total_count):
+    def update_double_damage_count(self, remaining_count, total_count):
         """更新双倍易伤触发次数显示"""
-        remaining_count = total_count - used_count
-        self.double_damage_count.setText(f"剩余可触发次数: {remaining_count}/{total_count}")
-        
-        # 根据剩余次数设置颜色
+        self.double_damage_count.setText(f"剩余可触发次数: {remaining_count} (已触发: {total_count})")
+
         if remaining_count <= 0:
             self.double_damage_count.setStyleSheet("color: red; font-weight: bold")
         elif remaining_count <= 1:
@@ -586,29 +591,49 @@ class RadarStationMainWindow(QMainWindow):
             sentry_connected = self.referee.is_sentry_connected()
             self.sentry_status.update_status(sentry_connected)
 
-        from camera_detector.driver.referee.referee_ros import FACTION
+        FACTION = type(self.referee.get_faction()) if self.referee and hasattr(self.referee, "get_faction") else None
 
         if self.referee and hasattr(self.referee, "get_faction"):
             match self.referee.get_faction():
                 case FACTION.BLUE:
-                    self.team_label.setStyleSheet("color: blue; font-size: 12px")
+                    self.team_label.setStyleSheet("color: blue; font-weight: bold; font-size: 14px;")
                     self.team_label.setText("当前阵营：蓝方")
                 case FACTION.RED:
-                    self.team_label.setStyleSheet("color: red; font-size: 12px")
+                    self.team_label.setStyleSheet("color: red; font-weight: bold; font-size: 14px;")
                     self.team_label.setText("当前阵营：红方")
+                case _:
+                    self.team_label.setStyleSheet("color: gray; font-weight: bold; font-size: 14px;")
+                    self.team_label.setText("当前阵营：未知")
 
         # 新增：更新双倍易伤状态
         if self.referee and hasattr(self.referee, "radar_info_msg"):
-            self.update_double_damage_status(self.referee.radar_info_msg.is_double_vulnerability_active)
+            is_active = self.referee.radar_info_msg.is_double_vulnerability_active
+            self.update_double_damage_status(is_active)
+            # 检测 0→1 跳变，累计触发次数
+            if is_active == 1 and self._prev_double_active == 0:
+                self._double_triggered_count += 1
+            self._prev_double_active = is_active
 
         # 新增：更新双倍易伤触发次数
         if self.referee and hasattr(self.referee, "radar_info_msg"):
-            total_count = 2
-            used_count = self.referee.triggered_cnt
-            self.update_double_damage_count(used_count, total_count)
+            remaining = self.referee.radar_info_msg.double_vulnerability_count_remaining
+            self.update_double_damage_count(remaining, self._double_triggered_count)
         
         # 新增：更新机器人标记状态
         self.update_robot_mark_status()
+
+        # 新增：更新干扰波等级
+        if self.referee and hasattr(self.referee, "radar_info_msg"):
+            level = self.referee.radar_info_msg.interference_difficulty_level
+            if level >= 3:
+                self.interference_level_label.setText(f"干扰波等级: {level}")
+                self.interference_level_label.setStyleSheet("color: red; font-weight: bold;")
+            elif level >= 2:
+                self.interference_level_label.setText(f"干扰波等级: {level}")
+                self.interference_level_label.setStyleSheet("color: orange; font-weight: bold;")
+            else:
+                self.interference_level_label.setText(f"干扰波等级: {level}")
+                self.interference_level_label.setStyleSheet("color: green; font-weight: bold;")
 
         if (
             self.referee
@@ -902,11 +927,10 @@ class FieldProjectionWidget(QWidget):
                 self.draw_vehicles(painter)
 
     def _enemy_aerial_class_id(self):
-        from camera_detector.driver.referee.referee_ros import FACTION
-
         if self.faction is None:
             return None
-        if self.faction == FACTION.BLUE:
+        # faction.value: 0=RED, 1=BLUE
+        if hasattr(self.faction, 'value') and self.faction.value == 1:  # BLUE
             return 10  # enemy R6
         return 4  # enemy B6 for RED/UNKNOWN
 
@@ -1122,16 +1146,13 @@ class FieldProjectionWidget(QWidget):
         self.update()  # 触发重绘
 
     def should_flip_field(self):
-        from camera_detector.driver.referee.referee_ros import FACTION
-
         if self.faction is None:
             return False
-        elif self.faction == FACTION.BLUE:
-            return True
-        elif self.faction == FACTION.RED:
-            return False
-        elif self.faction == FACTION.UNKNOWN:
-            return False
+        if hasattr(self.faction, 'value'):
+            if self.faction.value == 1:  # BLUE
+                return True
+            # 0=RED, 2=UNKNOWN
+        return False
 
     def draw_field(self, painter):
         if hasattr(self, "field_image") and self.field_image is not None:

@@ -151,20 +151,36 @@ class MainEventLoop:
     def _track_to_division_idx(self, class_id: int):
         return self.TRACK_TO_DIVISION_IDX.get(class_id, -1)
 
+    def _enemy_aerial_guess_point(self):
+        """当 LiDAR 数据超时时，从猜点配置读取敌方无人机预估位置。返回 (x_cm, y_cm) 或 None。"""
+        try:
+            config = yaml.safe_load(open("config/guess_pts.yaml", "r"))
+            pts = config.get("guess_points", {}).get("E6", [])
+            if pts:
+                return int(pts[0][0] * 100), int(pts[0][1] * 100)
+        except Exception:
+            pass
+        return None
+
     def _apply_enemy_aerial_from_lidar(self):
         self.divisions_pos[4] = RefereeDivision2dPosition(x=-1, y=-1, is_valid=False)
         self.divisions_pos[10] = RefereeDivision2dPosition(x=-1, y=-1, is_valid=False)
 
-        aerial_info = getattr(self.referee, "enemy_aerial_dart_info", None)
-        if aerial_info is None or (not aerial_info.enemy_aerial_valid):
-            return
-
         enemy_idx = self._enemy_aerial_division_idx()
-        self.divisions_pos[enemy_idx] = RefereeDivision2dPosition(
-            x=int(aerial_info.enemy_aerial_x * 100),
-            y=int(aerial_info.enemy_aerial_y * 100),
-            is_valid=True,
-        )
+        aerial_info = getattr(self.referee, "enemy_aerial_dart_info", None)
+        if aerial_info is not None and aerial_info.enemy_aerial_valid:
+            self.divisions_pos[enemy_idx] = RefereeDivision2dPosition(
+                x=int(aerial_info.enemy_aerial_x * 100),
+                y=int(aerial_info.enemy_aerial_y * 100),
+                is_valid=True,
+            )
+        else:
+            # LiDAR 超时，回退到猜点
+            guess = self._enemy_aerial_guess_point()
+            if guess is not None:
+                self.divisions_pos[enemy_idx] = RefereeDivision2dPosition(
+                    x=guess[0], y=guess[1], is_valid=True
+                )
 
     def main_loop_thread(self):
         logger.info(
