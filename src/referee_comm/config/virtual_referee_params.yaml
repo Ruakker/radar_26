@@ -8,6 +8,12 @@ virtual_referee_comm_node:
       selected_target: 1
     game_robot_hp:
       frequency: 1.0
+      ally_1_robot_hp: 400
+      ally_2_robot_hp: 400
+      ally_3_robot_hp: 400
+      ally_4_robot_hp: 400
+      reserved: 0
+      ally_7_robot_hp: 400
       ally_outpost_hp: 1500
       ally_base_hp: 5000
     game_status:
@@ -23,6 +29,22 @@ virtual_referee_comm_node:
       can_modify_password: 0
     radar_mark_data:
       frequency: 1.0
+      # 0:ENEMY_HERO_1, 1:ENEMY_ENGINEER_2, 2:ENEMY_INFANTRY_3, 3:ENEMY_INFANTRY_4
+      # 4:ENEMY_AERIAL_6, 5:ENEMY_SENTRY_7
+      # 6:FRIENDLY_HERO_1, 7:FRIENDLY_ENGINEER_2, 8:FRIENDLY_INFANTRY_3, 9:FRIENDLY_INFANTRY_4
+      # 10:FRIENDLY_AERIAL_6, 11:FRIENDLY_SENTRY_7
+      mark_progress_0: 1
+      mark_progress_1: 1
+      mark_progress_2: 1
+      mark_progress_3: 1
+      mark_progress_4: 1
+      mark_progress_5: 1
+      mark_progress_6: 1
+      mark_progress_7: 1
+      mark_progress_8: 1
+      mark_progress_9: 1
+      mark_progress_10: 1
+      mark_progress_11: 1
     robot_status:
       frequency: 1.0
       robot_id: 9
@@ -37,3 +59,15 @@ virtual_referee_comm_node:
       power_management_shooter_output: 1
     sentry_info:
       frequency: 1.0
+      # 0:FRIENDLY_HERO_1, 1:FRIENDLY_ENGINEER_2, 2:FRIENDLY_INFANTRY_3
+      # 3:FRIENDLY_INFANTRY_4, 4:FRIENDLY_SENTRY_7
+      f_target_0_x: 0
+      f_target_0_y: 0
+      f_target_1_x: 0
+      f_target_1_y: 0
+      f_target_2_x: 0
+      f_target_2_y: 0
+      f_target_3_x: 0
+      f_target_3_y: 0
+      f_target_4_x: 0
+      f_target_4_y: 0

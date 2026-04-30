@@ -21,6 +21,7 @@ constexpr size_t kSerialReadChunkSize = 512;
 }
 
 void RefereeCommNode::robot_status_cb(void* data) {
+    RCLCPP_INFO(this->get_logger(), "Received robot status data");
     ext_game_robot_status_t* robot_status = (ext_game_robot_status_t*)data;
     robot_status_msg_.header.stamp = this->get_clock()->now();
     robot_status_msg_.header.frame_id = "referee";
@@ -39,6 +40,7 @@ void RefereeCommNode::robot_status_cb(void* data) {
 }
 
 void RefereeCommNode::dart_info_cb(void* data) {
+    RCLCPP_INFO(this->get_logger(), "Received dart info data");
     ext_dart_info_t* dart_info = (ext_dart_info_t*)data;
     dart_info_msg_.header.stamp = this->get_clock()->now();
     dart_info_msg_.header.frame_id = "referee";
@@ -52,6 +54,7 @@ void RefereeCommNode::dart_info_cb(void* data) {
 }
 
 void RefereeCommNode::radar_mark_data_cb(void* data) {
+    RCLCPP_INFO(this->get_logger(), "Received radar mark data");
     ext_radar_mark_data_t* radar_mark_data = (ext_radar_mark_data_t*)data;
     radar_mark_data_msg_.header.stamp = this->get_clock()->now();
     radar_mark_data_msg_.header.frame_id = "referee";
@@ -64,6 +67,7 @@ void RefereeCommNode::radar_mark_data_cb(void* data) {
 }
 
 void RefereeCommNode::game_status_cb(void* data) {
+    RCLCPP_INFO(this->get_logger(), "Received game status data");
     ext_game_state_t* game_status = (ext_game_state_t*)data;
     game_status_msg_.header.stamp = this->get_clock()->now();
     game_status_msg_.header.frame_id = "referee";
@@ -77,6 +81,7 @@ void RefereeCommNode::game_status_cb(void* data) {
 }
 
 void RefereeCommNode::game_robot_hp_cb(void* data) {
+    RCLCPP_INFO(this->get_logger(), "Received game robot HP data");
     ext_game_robot_survivors_t* game_robot_hp = (ext_game_robot_survivors_t*)data;
     game_robot_hp_msg_.header.stamp = this->get_clock()->now();
     game_robot_hp_msg_.header.frame_id = "referee";
@@ -94,6 +99,7 @@ void RefereeCommNode::game_robot_hp_cb(void* data) {
 }
 
 void RefereeCommNode::radar_info_cb(void* data) {
+    RCLCPP_INFO(this->get_logger(), "Received radar info data");
     ext_radar_info_t* radar_info = (ext_radar_info_t*)data;
     radar_info_msg_.header.stamp = this->get_clock()->now();
     radar_info_msg_.header.frame_id = "referee";

@@ -331,6 +331,8 @@ class RadarStationMainWindow(QMainWindow):
             ("f3Infantry", "我方步兵3"),
             ("e4Infantry", "敌方步兵4"),
             ("f4Infantry", "我方步兵4"),
+            ("e6Aerial", "敌方无人机"),
+            ("f6Aerial", "我方无人机"),
             ("e7Sentry", "敌方哨兵"),
             ("f7Sentry", "我方哨兵"),
         ]
@@ -375,13 +377,6 @@ class RadarStationMainWindow(QMainWindow):
         self.log_text.setMaximumHeight(150)
         self.log_text.setPlaceholderText("系统日志...")
         layout.addWidget(self.log_text)
-        
-        self.reset_referee_btn = QPushButton("重置裁判状态")
-        self.reset_referee_btn.setStyleSheet(
-            "QPushButton { background-color: #e53935; color: white; font-weight: bold; }"
-        )
-        self.reset_referee_btn.clicked.connect(self.on_reset_referee)
-        layout.addWidget(self.reset_referee_btn)
 
         return panel
 
@@ -532,19 +527,21 @@ class RadarStationMainWindow(QMainWindow):
         if hasattr(self, 'referee') and self.referee is not None:
             try:
                 # 获取雷达标记进度消息
-                mark_progress = self.referee.radar_mark_progress_msg
+                mark_progress = self.referee.radar_mark_data_msg
                 
                 # 根据机器人ID映射到对应的标记状态字段
                 robot_mark_mapping = {
                     "e1Hero": mark_progress.e1_hero,
-                    "e2Engineer": mark_progress.e2_engineer, 
+                    "e2Engineer": mark_progress.e2_engineer,
                     "e3Infantry": mark_progress.e3_infantry,
                     "e4Infantry": mark_progress.e4_infantry,
+                    "e6Aerial": mark_progress.e6_aerial,
                     "e7Sentry": mark_progress.e7_sentry,
                     "f1Hero": mark_progress.f1_hero,
                     "f2Engineer": mark_progress.f2_engineer,
                     "f3Infantry": mark_progress.f3_infantry,
                     "f4Infantry": mark_progress.f4_infantry,
+                    "f6Aerial": mark_progress.f6_aerial,
                     "f7Sentry": mark_progress.f7_sentry,
                 }
                 
@@ -601,11 +598,11 @@ class RadarStationMainWindow(QMainWindow):
                     self.team_label.setText("当前阵营：红方")
 
         # 新增：更新双倍易伤状态
-        if self.referee and hasattr(self.referee, "radar_decision_msg"):
-            self.update_double_damage_status(self.referee.radar_decision_msg.is_double_vulnerability_active)
+        if self.referee and hasattr(self.referee, "radar_info_msg"):
+            self.update_double_damage_status(self.referee.radar_info_msg.is_double_vulnerability_active)
 
         # 新增：更新双倍易伤触发次数
-        if self.referee and hasattr(self.referee, "radar_decision_msg"):
+        if self.referee and hasattr(self.referee, "radar_info_msg"):
             total_count = 2
             used_count = self.referee.triggered_cnt
             self.update_double_damage_count(used_count, total_count)
@@ -657,15 +654,6 @@ class RadarStationMainWindow(QMainWindow):
     def get_camera_fps(self):
         self.fps_label.setText(f"相机帧率: {self.camera.get_fps():.2f} fps")
         
-    def on_reset_referee(self):
-        """重置裁判系统状态"""
-        if self.referee and hasattr(self.referee, "reset_double_trigger_state"):
-            self.referee.reset_double_trigger_state()
-            self.log_text.append("已重置裁判系统状态")
-            print("Request count:", self.referee.request_count)
-        else:
-            QMessageBox.warning(self, "错误", "裁判系统不支持重置操作")
-
     def on_exposure_confirm(self):
         """确认设置曝光值"""
         try:

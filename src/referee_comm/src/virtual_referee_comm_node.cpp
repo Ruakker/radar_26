@@ -57,9 +57,21 @@ private:
     dart_info_msg_.selected_target = this->get_parameter("dart_info.selected_target").as_int();
 
     // GameRobotHP
+    this->declare_parameter("game_robot_hp.ally_1_robot_hp", 400);
+    this->declare_parameter("game_robot_hp.ally_2_robot_hp", 400);
+    this->declare_parameter("game_robot_hp.ally_3_robot_hp", 400);
+    this->declare_parameter("game_robot_hp.ally_4_robot_hp", 400);
+    this->declare_parameter("game_robot_hp.reserved", 0);
+    this->declare_parameter("game_robot_hp.ally_7_robot_hp", 400);
     this->declare_parameter("game_robot_hp.ally_outpost_hp", 1500);
     this->declare_parameter("game_robot_hp.ally_base_hp", 5000);
 
+    game_robot_hp_msg_.ally_1_robot_hp = this->get_parameter("game_robot_hp.ally_1_robot_hp").as_int();
+    game_robot_hp_msg_.ally_2_robot_hp = this->get_parameter("game_robot_hp.ally_2_robot_hp").as_int();
+    game_robot_hp_msg_.ally_3_robot_hp = this->get_parameter("game_robot_hp.ally_3_robot_hp").as_int();
+    game_robot_hp_msg_.ally_4_robot_hp = this->get_parameter("game_robot_hp.ally_4_robot_hp").as_int();
+    game_robot_hp_msg_.reserved = this->get_parameter("game_robot_hp.reserved").as_int();
+    game_robot_hp_msg_.ally_7_robot_hp = this->get_parameter("game_robot_hp.ally_7_robot_hp").as_int();
     game_robot_hp_msg_.ally_outpost_hp = this->get_parameter("game_robot_hp.ally_outpost_hp").as_int();
     game_robot_hp_msg_.ally_base_hp = this->get_parameter("game_robot_hp.ally_base_hp").as_int();
 
@@ -84,15 +96,19 @@ private:
     radar_info_msg_.can_modify_password = this->get_parameter("radar_info.can_modify_password").as_int();
 
     // RadarMarkData
-    for(int i=0; i<12; ++i) radar_mark_data_msg_.mark_progress[i] = 0;
+    for (int i = 0; i < 12; ++i) {
+      std::string param_name = "radar_mark_data.mark_progress_" + std::to_string(i);
+      this->declare_parameter(param_name, 1);
+      radar_mark_data_msg_.mark_progress[i] = this->get_parameter(param_name).as_int();
+    }
 
     // RobotStatus
     this->declare_parameter("robot_status.robot_id", 1);
     this->declare_parameter("robot_status.robot_level", 3);
-    this->declare_parameter("robot_status.remain_hp", 400);
-    this->declare_parameter("robot_status.max_hp", 600);
-    this->declare_parameter("robot_status.shooter_cooling_limit", 100);
-    this->declare_parameter("robot_status.shooter_cooling_rate", 200);
+    this->declare_parameter("robot_status.current_hp", 400);
+    this->declare_parameter("robot_status.maximum_hp", 600);
+    this->declare_parameter("robot_status.shooter_barrel_heat_limit", 100);
+    this->declare_parameter("robot_status.shooter_barrel_cooling_value", 200);
     this->declare_parameter("robot_status.chassis_power_limit", 120);
     this->declare_parameter("robot_status.power_management_gimbal_output", 1);
     this->declare_parameter("robot_status.power_management_chassis_output", 1);
@@ -111,8 +127,12 @@ private:
 
     // SentryInfo
     for (int i = 0; i < 5; ++i) {
-        sentry_info_msg_.f_target_pos[i].x = 0;
-        sentry_info_msg_.f_target_pos[i].y = 0;
+      std::string x_param = "sentry_info.f_target_" + std::to_string(i) + "_x";
+      std::string y_param = "sentry_info.f_target_" + std::to_string(i) + "_y";
+      this->declare_parameter(x_param, 0);
+      this->declare_parameter(y_param, 0);
+      sentry_info_msg_.f_target_pos[i].x = this->get_parameter(x_param).as_int();
+      sentry_info_msg_.f_target_pos[i].y = this->get_parameter(y_param).as_int();
     }
   }
 
@@ -168,8 +188,6 @@ private:
       [this]() {
         radar_mark_data_msg_.header.stamp = this->now();
         radar_mark_data_msg_.header.frame_id = "referee";
-        for (int i = 0; i < 12; ++i)
-          radar_mark_data_msg_.mark_progress[i] = 1;
         radar_mark_data_pub_->publish(radar_mark_data_msg_);
       });
 

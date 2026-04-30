@@ -14,9 +14,9 @@ from radar_interfaces.msg import (
     GameStatus,
     GameRobotHP,
     TargetPos,
-    DartStatus,
-    RadarDecision,
-    RadarMarkProgress,
+    DartInfo,
+    RadarInfo,
+    RadarMarkData,
     RobotStatus,
     SentryInfo,
     RadarClientCmd,
@@ -120,7 +120,7 @@ class SentryInfoMessage:
         )
 
 
-class DartStatusMessage:
+class DartInfoMessage:
     """
     我方飞镖状态信息
     """
@@ -150,7 +150,7 @@ class EnemyAerialDartStatusMessage:
         self.dart_gate_cloud_size: int = kwargs.get("dart_gate_cloud_size", 0)
 
 
-class RadarMarkProgressMessage:
+class RadarMarkDataMessage:
     """
     雷达标记进度信息
     """
@@ -160,15 +160,17 @@ class RadarMarkProgressMessage:
         self.e2_engineer = kwargs.get("e2_engineer", 0)
         self.e3_infantry = kwargs.get("e3_infantry", 0)
         self.e4_infantry = kwargs.get("e4_infantry", 0)
+        self.e6_aerial = kwargs.get("e6_aerial", 0)
         self.e7_sentry = kwargs.get("e7_sentry", 0)
         self.f1_hero = kwargs.get("f1_hero", 0)
         self.f2_engineer = kwargs.get("f2_engineer", 0)
         self.f3_infantry = kwargs.get("f3_infantry", 0)
         self.f4_infantry = kwargs.get("f4_infantry", 0)
+        self.f6_aerial = kwargs.get("f6_aerial", 0)
         self.f7_sentry = kwargs.get("f7_sentry", 0)
 
 
-class RadarDecisionMessage:
+class RadarInfoMessage:
     """
     雷达双倍易伤与干扰波信息
     """
@@ -215,12 +217,12 @@ class RefereeRosClient(Node):
         self.declare_parameter("referee.topic_robot_status", "/referee/robot_status")
         self.declare_parameter("referee.topic_game_status", "/referee/game_status")
         self.declare_parameter("referee.topic_game_robot_hp", "/referee/game_robot_hp")
-        self.declare_parameter("referee.topic_dart_status", "/referee/dart_status")
+        self.declare_parameter("referee.topic_dart_status", "/referee/dart_info")
         self.declare_parameter(
-            "referee.topic_radar_mark", "/referee/radar_mark_progress"
+            "referee.topic_radar_mark", "/referee/radar_mark_data"
         )
         self.declare_parameter(
-            "referee.topic_radar_decision", "/referee/radar_decision"
+            "referee.topic_radar_decision", "/referee/radar_info"
         )
         self.declare_parameter("referee.topic_sentry_info", "/referee/sentry_info")
         self.declare_parameter(
@@ -251,10 +253,10 @@ class RefereeRosClient(Node):
         self.radar_custom_cmd_msg = RadarCustomCmdMessage()
         self.radar_client_cmd_msg = RadarClientCmdMessage()
         self.sentry_info_msg = SentryInfoMessage()
-        self.dart_info = DartStatusMessage()
+        self.dart_info = DartInfoMessage()
         self.enemy_aerial_dart_info = EnemyAerialDartStatusMessage()
-        self.radar_mark_progress_msg = RadarMarkProgressMessage()
-        self.radar_decision_msg = RadarDecisionMessage()
+        self.radar_mark_data_msg = RadarMarkDataMessage()
+        self.radar_info_msg = RadarInfoMessage()
         self.radar_decision_cmd_msg = RadarDecisionCmdMessage()
 
         # Logic state
@@ -298,29 +300,29 @@ class RefereeRosClient(Node):
                     callback=self.game_robot_hp_cb,
                     qos_profile=qos_profile_sensor_data,
                 )
-        if DartStatus:
+        if DartInfo:
             topic_name = self.get_parameter("referee.topic_dart_status").value
             if topic_name:
                 self.create_subscription(
-                    msg_type=DartStatus,
+                    msg_type=DartInfo,
                     topic=topic_name,
                     callback=self.dart_status_cb,
                     qos_profile=qos_profile_sensor_data,
                 )
-        if RadarMarkProgress:
+        if RadarMarkData:
             topic_name = self.get_parameter("referee.topic_radar_mark").value
             if topic_name:
                 self.create_subscription(
-                    msg_type=RadarMarkProgress,
+                    msg_type=RadarMarkData,
                     topic=topic_name,
                     callback=self.radar_mark_progress_cb,
                     qos_profile=qos_profile_sensor_data,
                 )
-        if RadarDecision:
+        if RadarInfo:
             topic_name = self.get_parameter("referee.topic_radar_decision").value
             if topic_name:
                 self.create_subscription(
-                    msg_type=RadarDecision,
+                    msg_type=RadarInfo,
                     topic=topic_name,
                     callback=self.radar_decision_cb,
                     qos_profile=qos_profile_sensor_data,
@@ -417,8 +419,8 @@ class RefereeRosClient(Node):
     def _trigger_double_vulnerability(self):
         # triggered
         if (
-            self.radar_decision_msg.is_double_vulnerability_active == 1
-            or self.radar_decision_msg.double_vulnerability_count_remaining == 0
+            self.radar_info_msg.is_double_vulnerability_active == 1
+            or self.radar_info_msg.double_vulnerability_count_remaining == 0
         ):
             self.trigger_state = RadarTriggerState.IDLE
             self.get_logger().info("[RefereeRos] Double vulnerability triggered/reset.")
@@ -429,7 +431,7 @@ class RefereeRosClient(Node):
 
         # triggering
         self.radar_decision_cmd_msg.trigger_double_vulnerability = (
-            3 - self.radar_decision_msg.double_vulnerability_count_remaining
+            3 - self.radar_info_msg.double_vulnerability_count_remaining
         )
         self.publish_radar_decision_cmd()
 
@@ -452,12 +454,12 @@ class RefereeRosClient(Node):
         # Double vulnerability logic
         if self.trigger_state == RadarTriggerState.IDLE:
             if (
-                self.radar_decision_msg.double_vulnerability_count_remaining >= 2
-                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                self.radar_info_msg.double_vulnerability_count_remaining >= 2
+                and self.radar_info_msg.is_double_vulnerability_active == 0
                 and self.stage_remain_time < 210
             ) or (
-                self.radar_decision_msg.double_vulnerability_count_remaining >= 1
-                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                self.radar_info_msg.double_vulnerability_count_remaining >= 1
+                and self.radar_info_msg.is_double_vulnerability_active == 0
                 and self.stage_remain_time < 120
             ):
                 self.get_logger().warning(
@@ -476,12 +478,12 @@ class RefereeRosClient(Node):
         # Double vulnerability logic
         if self.trigger_state == RadarTriggerState.IDLE:
             if (
-                self.radar_decision_msg.double_vulnerability_count_remaining >= 2
-                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                self.radar_info_msg.double_vulnerability_count_remaining >= 2
+                and self.radar_info_msg.is_double_vulnerability_active == 0
                 and self.base_hp <= 3000
             ) or (
-                self.radar_decision_msg.double_vulnerability_count_remaining >= 1
-                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                self.radar_info_msg.double_vulnerability_count_remaining >= 1
+                and self.radar_info_msg.is_double_vulnerability_active == 0
                 and self.base_hp <= 2000
             ):
                 self.get_logger().warning(
@@ -490,7 +492,7 @@ class RefereeRosClient(Node):
                 self.request_count += 1
                 self.trigger_state = RadarTriggerState.TRIGGERING
 
-    def dart_status_cb(self, msg: DartStatus):
+    def dart_status_cb(self, msg: DartInfo):
         self.referee_connected_flag = True
         self.last_referee_msg_time = time.time()
 
@@ -503,8 +505,8 @@ class RefereeRosClient(Node):
         self.dart_target = self.dart_info.selected_target
         if self.trigger_state == RadarTriggerState.IDLE:
             if (
-                self.radar_decision_msg.double_vulnerability_count_remaining > 0
-                and self.radar_decision_msg.is_double_vulnerability_active == 0
+                self.radar_info_msg.double_vulnerability_count_remaining > 0
+                and self.radar_info_msg.is_double_vulnerability_active == 0
             ):
                 if (self.last_dart_target in [0, 1, 2, 3]) and (self.dart_target == 4):
                     self.dart_target_4_counter += 1
@@ -522,35 +524,37 @@ class RefereeRosClient(Node):
 
         self.last_dart_target = self.dart_target
 
-    def radar_mark_progress_cb(self, msg: RadarMarkProgress):
+    def radar_mark_progress_cb(self, msg: RadarMarkData):
         self.referee_connected_flag = True
         self.last_referee_msg_time = time.time()
 
-        self.radar_mark_progress_msg.e1_hero = msg.mark_progress[0]
-        self.radar_mark_progress_msg.e2_engineer = msg.mark_progress[1]
-        self.radar_mark_progress_msg.e3_infantry = msg.mark_progress[2]
-        self.radar_mark_progress_msg.e4_infantry = msg.mark_progress[3]
-        self.radar_mark_progress_msg.e7_sentry = msg.mark_progress[4]
-        self.radar_mark_progress_msg.f1_hero = msg.mark_progress[5]
-        self.radar_mark_progress_msg.f2_engineer = msg.mark_progress[6]
-        self.radar_mark_progress_msg.f3_infantry = msg.mark_progress[7]
-        self.radar_mark_progress_msg.f4_infantry = msg.mark_progress[8]
-        self.radar_mark_progress_msg.f7_sentry = msg.mark_progress[9]
+        self.radar_mark_data_msg.e1_hero = msg.mark_progress[0]
+        self.radar_mark_data_msg.e2_engineer = msg.mark_progress[1]
+        self.radar_mark_data_msg.e3_infantry = msg.mark_progress[2]
+        self.radar_mark_data_msg.e4_infantry = msg.mark_progress[3]
+        self.radar_mark_data_msg.e6_aerial = msg.mark_progress[4]
+        self.radar_mark_data_msg.e7_sentry = msg.mark_progress[5]
+        self.radar_mark_data_msg.f1_hero = msg.mark_progress[6]
+        self.radar_mark_data_msg.f2_engineer = msg.mark_progress[7]
+        self.radar_mark_data_msg.f3_infantry = msg.mark_progress[8]
+        self.radar_mark_data_msg.f4_infantry = msg.mark_progress[9]
+        self.radar_mark_data_msg.f6_aerial = msg.mark_progress[10]
+        self.radar_mark_data_msg.f7_sentry = msg.mark_progress[11]
 
-    def radar_decision_cb(self, msg: RadarDecision):
+    def radar_decision_cb(self, msg: RadarInfo):
         self.referee_connected_flag = True
         self.last_referee_msg_time = time.time()
         # Update self.radar_info_msg
-        self.radar_decision_msg.is_double_vulnerability_active = (
+        self.radar_info_msg.is_double_vulnerability_active = (
             msg.is_double_vulnerability_active
         )
-        self.radar_decision_msg.double_vulnerability_count_remaining = (
+        self.radar_info_msg.double_vulnerability_count_remaining = (
             msg.double_vulnerability_count_remaining
         )
-        self.radar_decision_msg.interference_difficulty_level = (
+        self.radar_info_msg.interference_difficulty_level = (
             msg.interference_difficulty_level
         )
-        self.radar_decision_msg.can_modify_password = msg.can_modify_password
+        self.radar_info_msg.can_modify_password = msg.can_modify_password
 
     def sentry_info_cb(self, msg: SentryInfo):
         self.sentry_connected_flag = True
