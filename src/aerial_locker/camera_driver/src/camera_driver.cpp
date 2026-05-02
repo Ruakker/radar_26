@@ -1,6 +1,7 @@
 #include <camera_driver.hpp>
 #include <chrono>
 #include <iomanip>
+#include <opencv2/imgproc.hpp>
 #include <sstream>
 
 #include "CameraParams.h"
@@ -60,12 +61,6 @@ void CameraDriverNode::createCameraThread(void* handle) {
     image_msg_ = sensor_msgs::msg::Image();
     MV_CC_GetImageInfo(handle, &img_info_);
     image_msg_.data.reserve(img_info_.nHeightMax * img_info_.nWidthMax * 3);
-
-    // Init convert param
-    convert_param_ = MV_CC_PIXEL_CONVERT_PARAM();
-    convert_param_.nWidth = img_info_.nWidthValue;
-    convert_param_.nHeight = img_info_.nHeightValue;
-    convert_param_.enDstPixelType = PixelType_Gvsp_RGB8_Packed;
 
     // Record image if enabled
     if (record_) {
@@ -174,24 +169,35 @@ void CameraDriverNode::createCameraThread(void* handle) {
         // image_msg_.header.frame_id = camera_name_ + "_optical_frame";
         image_msg_.header.frame_id = "camera_optical_frame";
         image_msg_.encoding = "rgb8";
+        image_msg_.data.reserve(img_info_.nHeightValue * img_info_.nWidthValue * 3);
 
         camera_thread_alive_.store(true);
         while (rclcpp::ok() && camera_thread_alive_.load()) {
             nRet = MV_CC_GetImageBuffer(camera_handle_, &out_frame, 1000);
             if (MV_OK == nRet) {
+                // OpenCV Bayer → RGB conversion
+                cv::Mat bayer(out_frame.stFrameInfo.nHeight, out_frame.stFrameInfo.nWidth,
+                              CV_8UC1, out_frame.pBufAddr);
+                cv::Mat rgb;
+                int bayer_code = -1;
+                switch (out_frame.stFrameInfo.enPixelType) {
+                    case PixelType_Gvsp_BayerGR8: bayer_code = cv::COLOR_BayerGR2BGR; break;
+                    case PixelType_Gvsp_BayerRG8: bayer_code = cv::COLOR_BayerRG2BGR; break;
+                    case PixelType_Gvsp_BayerGB8: bayer_code = cv::COLOR_BayerGB2BGR; break;
+                    case PixelType_Gvsp_BayerBG8: bayer_code = cv::COLOR_BayerBG2BGR; break;
+                    default:
+                        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000,
+                                             "Unsupported pixel type: 0x%lx", (unsigned long)out_frame.stFrameInfo.enPixelType);
+                        bayer_code = cv::COLOR_BayerBG2BGR;  // fallback
+                        break;
+                }
+                cv::cvtColor(bayer, rgb, bayer_code);
+
                 image_msg_.header.stamp = this->now();
-                image_msg_.height = out_frame.stFrameInfo.nHeight;
-                image_msg_.width = out_frame.stFrameInfo.nWidth;
-                image_msg_.step = out_frame.stFrameInfo.nWidth * 3;
-                image_msg_.data.resize(image_msg_.width * image_msg_.height * 3);
-
-                convert_param_.pDstBuffer = image_msg_.data.data();
-                convert_param_.nDstBufferSize = image_msg_.data.size();
-                convert_param_.pSrcData = out_frame.pBufAddr;
-                convert_param_.nSrcDataLen = out_frame.stFrameInfo.nFrameLen;
-                convert_param_.enSrcPixelType = out_frame.stFrameInfo.enPixelType;
-
-                MV_CC_ConvertPixelType(camera_handle_, &convert_param_);
+                image_msg_.height = rgb.rows;
+                image_msg_.width = rgb.cols;
+                image_msg_.step = rgb.cols * 3;
+                image_msg_.data.assign(rgb.data, rgb.data + rgb.total() * 3);
 
                 if (record_) {
                     // Frame rate control - only record every N frames
