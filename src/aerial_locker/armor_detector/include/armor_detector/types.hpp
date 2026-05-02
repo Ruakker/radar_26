@@ -56,7 +56,7 @@ struct Light {
     }
 
     void setFromQuad(const std::vector<cv::Point2f> &quad) {
-        color = utils::EnemyColor::WHITE;
+        color = utils::EnemyColor::PURPLE;
         if (quad.size() != 4) {
             RCLCPP_WARN(rclcpp::get_logger("armor_detector"), "Invalid quad in Light!");
             return;

@@ -93,7 +93,7 @@ class ArmorDetectorNode : public rclcpp::Node {
     std::unique_ptr<ArmorTrtDetector> trt_detector_;
     int trt_class_id_red_{0};
     int trt_class_id_blue_{1};
-    int trt_class_id_white_{2};
+    int trt_class_id_purple_{2};
 
     // Pose Solver
     bool use_ba_;

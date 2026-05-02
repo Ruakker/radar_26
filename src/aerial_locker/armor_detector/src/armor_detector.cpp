@@ -24,6 +24,7 @@
 #include <cmath>
 #include <execution>
 #include <limits>
+#include <rclcpp/logger.hpp>
 #include <vector>
 // OpenCV
 #include <opencv2/core.hpp>
@@ -41,7 +42,7 @@
 namespace armor_detector {
 Detector::Detector(const int &bin_thres, const LightParams &l, const ArmorParams &a)
     : binary_thres(bin_thres),
-      detect_color(utils::EnemyColor::WHITE),
+      detect_color(utils::EnemyColor::PURPLE),
       light_params(l),
       armor_params(a) {}
 
@@ -244,13 +245,26 @@ std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
 
             const double avg_diff = std::abs(sum_r - sum_b) / static_cast<double>(sample_count);
             if (avg_diff <= static_cast<double>(light_params.color_diff_thresh)) {
-                continue;
+                const double avg_intensity =
+                    (sum_r + sum_b) / (2.0 * static_cast<double>(sample_count));
+                if (avg_intensity >= static_cast<double>(light_params.purple_intensity_thresh)) {
+                    light.color = utils::EnemyColor::PURPLE;
+                    RCLCPP_INFO(rclcpp::get_logger("fuck"), "Detected purple light with avg intensity %.1f", avg_intensity);
+                } else {
+                    continue;
+                }
+            } else {
+                light.color = sum_r > sum_b ? utils::EnemyColor::RED : utils::EnemyColor::BLUE;
+                if (light.color == utils::EnemyColor::RED) {
+                    RCLCPP_INFO(rclcpp::get_logger("fuck"), "Detected RED light");
+                } else {
+                    RCLCPP_INFO(rclcpp::get_logger("fuck"), "Detected BLUE light");
+                }
+                RCLCPP_INFO(rclcpp::get_logger("fuck"), "COLOR DIFF: %lf", avg_diff);
             }
 
-            light.color = sum_r > sum_b ? utils::EnemyColor::RED : utils::EnemyColor::BLUE;
-
             // 仅保留与 TRT 映射颜色一致的灯条。
-            if (detect_color != light.color) {
+            if (light.color != utils::EnemyColor::PURPLE && detect_color != light.color) {
                 continue;
             }
 

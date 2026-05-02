@@ -23,7 +23,7 @@ namespace utils {
 enum class EnemyColor {
     RED = 0,
     BLUE = 1,
-    WHITE = 2,
+    PURPLE = 2,
 };
 
 inline std::string enemyColorToString(EnemyColor color) {
@@ -32,8 +32,8 @@ inline std::string enemyColorToString(EnemyColor color) {
             return "RED";
         case EnemyColor::BLUE:
             return "BLUE";
-        case EnemyColor::WHITE:
-            return "WHITE";
+        case EnemyColor::PURPLE:
+            return "PURPLE";
         default:
             return "UNKNOWN";
     }

@@ -111,6 +111,8 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
             detect_colors.push_back(utils::EnemyColor::RED);
         } else if (color_str == "BLUE") {
             detect_colors.push_back(utils::EnemyColor::BLUE);
+        } else if (color_str == "PURPLE") {
+            detect_colors.push_back(utils::EnemyColor::PURPLE);
         } else {
             RCLCPP_ERROR(this->get_logger(), "Unknown color: %s", color_str.c_str());
         }
@@ -144,7 +146,7 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
     std::vector<Armor> armors;
     // auto detections = trt_detector_->infer(img_bgr);
     // std::vector<TrtDetection> detections = {{{1030.0f, 1330.0f, 250.0f, 250.0f}, 0.95f, 1}};
-    std::vector<TrtDetection> detections = {{{0.0f, 0.0f, 2048.0f, 2048.0f}, 0.95f, 1}};
+    std::vector<TrtDetection> detections = {{{0.0f, 0.0f, 2048.0f, 2048.0f}, 0.95f, 0}};
     cv::Mat debug_img;
     if (debug_) {
         debug_img = img_rgb.clone();
@@ -156,7 +158,7 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
         if (det.bbox.width <= 1.0F || det.bbox.height <= 1.0F) {
             continue;
         }
-        utils::EnemyColor mapped_color = utils::EnemyColor::WHITE;
+        utils::EnemyColor mapped_color = utils::EnemyColor::PURPLE;
         if (!mapTrtClassToColor(det.class_id, mapped_color)) {
             continue;
         }
@@ -191,7 +193,7 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
 
     if (debug_) {
         for (const auto &det : detections) {
-            utils::EnemyColor mapped_color = utils::EnemyColor::WHITE;
+            utils::EnemyColor mapped_color = utils::EnemyColor::PURPLE;
             mapTrtClassToColor(det.class_id, mapped_color);
 
             cv::Scalar box_color(255, 255, 255);
@@ -301,7 +303,9 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
             declare_parameter("light.max_opposite_angle_diff_deg", 0.8),
         .poly_epsilon_ratio = declare_parameter("light.poly_epsilon_ratio", 0.02),
         .max_lights = static_cast<int>(declare_parameter("light.max_lights", 20)),
-        .color_diff_thresh = static_cast<int>(declare_parameter("light.color_diff_thresh", 25))};
+        .color_diff_thresh = static_cast<int>(declare_parameter("light.color_diff_thresh", 25)),
+        .purple_intensity_thresh =
+            static_cast<int>(declare_parameter("light.purple_intensity_thresh", 80))};
 
     Detector::ArmorParams a_params = {
         .min_light_ratio = declare_parameter("armor.min_light_ratio", 0.6),
@@ -345,7 +349,7 @@ void ArmorDetectorNode::initTrtDetector() {
     trt_params_.roi_padding = declare_parameter("trt.roi_padding", 0.1);
     trt_class_id_red_ = declare_parameter("trt.class_id_red", 0);
     trt_class_id_blue_ = declare_parameter("trt.class_id_blue", 1);
-    trt_class_id_white_ = declare_parameter("trt.class_id_white", 2);
+    trt_class_id_purple_ = declare_parameter("trt.class_id_purple", 2);
 
     trt_params_.engine_path = utils::URLResolver::getResolvedPath(trt_params_.engine_path);
 
@@ -383,8 +387,8 @@ bool ArmorDetectorNode::mapTrtClassToColor(int class_id, utils::EnemyColor &colo
         color = utils::EnemyColor::BLUE;
         return true;
     }
-    if (class_id == trt_class_id_white_) {
-        color = utils::EnemyColor::WHITE;
+    if (class_id == trt_class_id_purple_) {
+        color = utils::EnemyColor::PURPLE;
         return true;
     }
     return false;
@@ -421,6 +425,8 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
             detector_->light_params.max_lights = param.as_int();
         } else if (param.get_name() == "light.color_diff_thresh") {
             detector_->light_params.color_diff_thresh = param.as_int();
+        } else if (param.get_name() == "light.purple_intensity_thresh") {
+            detector_->light_params.purple_intensity_thresh = param.as_int();
         } else if (param.get_name() == "armor.min_light_ratio") {
             detector_->armor_params.min_light_ratio = param.as_double();
         } else if (param.get_name() == "armor.min_center_distance") {

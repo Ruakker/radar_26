@@ -57,6 +57,8 @@ class Detector {
         int max_lights;
         // color difference threshold (R/B average diff on quad edges)
         int color_diff_thresh;
+        // minimum avg(R,B) to classify as purple when R/B diff is small
+        int purple_intensity_thresh;
     };
 
     struct ArmorParams {
