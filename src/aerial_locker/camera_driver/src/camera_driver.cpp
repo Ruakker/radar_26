@@ -174,6 +174,7 @@ void CameraDriverNode::createCameraThread(void* handle) {
         camera_thread_alive_.store(true);
         while (rclcpp::ok() && camera_thread_alive_.load()) {
             nRet = MV_CC_GetImageBuffer(camera_handle_, &out_frame, 1000);
+            image_msg_.header.stamp = this->now();
             if (MV_OK == nRet) {
                 // OpenCV Bayer → RGB conversion
                 cv::Mat bayer(out_frame.stFrameInfo.nHeight, out_frame.stFrameInfo.nWidth,
@@ -193,7 +194,6 @@ void CameraDriverNode::createCameraThread(void* handle) {
                 }
                 cv::cvtColor(bayer, rgb, bayer_code);
 
-                image_msg_.header.stamp = this->now();
                 image_msg_.height = rgb.rows;
                 image_msg_.width = rgb.cols;
                 image_msg_.step = rgb.cols * 3;
@@ -309,7 +309,7 @@ void CameraDriverNode::declareParameters() {
     param_desc.description = "Exposure time in microseconds";
     MV_CC_GetExposureTime(camera_handle_, &f_value);
     param_desc.floating_point_range[0].from_value = f_value.fMin;
-    param_desc.floating_point_range[0].to_value = 15000;
+    param_desc.floating_point_range[0].to_value = f_value.fMax;
     double exposure_time =
         this->declare_parameter<double>("ExposureTime", f_value.fCurValue, param_desc);
     MV_CC_SetExposureTime(camera_handle_, exposure_time);
