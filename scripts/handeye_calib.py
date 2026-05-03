@@ -1,355 +1,121 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-
-import sys
-import os
-import yaml
-import time
-import math
-import numpy as np
-import cv2
-
-# ROS 2
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Image, CameraInfo
-from cv_bridge import CvBridge
-from tf2_ros import Buffer, TransformListener
-from ament_index_python.packages import get_package_share_directory
+import numpy as np
+from scipy.optimize import minimize
+from aerial_interfaces.msg import Target, GimbalFb
+from scipy.spatial.transform import Rotation as R
+import threading
 
-# PyQt5
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
-                             QHBoxLayout, QPushButton, QLabel, QGroupBox, QMessageBox, QDialog)
-from PyQt5.QtCore import QThread, pyqtSignal, Qt, QPoint
-from PyQt5.QtGui import QImage, QPixmap, QPainter, QPen, QCursor
-
-# ==========================================
-# 放大镜窗口类 (保持不变)
-# ==========================================
-class ZoomWindow(QDialog):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowFlags(Qt.ToolTip | Qt.FramelessWindowHint)
-        self.resize(300, 300)
-        self.img_label = QLabel(self)
-        self.img_label.setGeometry(0, 0, 300, 300)
-        self.img_label.setStyleSheet("border: 2px solid #00FFFF;") # 青色边框
-        self.scaled_pixmap = None
-
-    def update_zoom(self, full_pixmap, center_x, center_y, zoom_factor=4.0):
-        if not full_pixmap: return
-        crop_w = self.width() / zoom_factor
-        crop_h = self.height() / zoom_factor
-        
-        x = center_x - crop_w / 2
-        y = center_y - crop_h / 2
-        
-        cropped = full_pixmap.copy(int(x), int(y), int(crop_w), int(crop_h))
-        self.scaled_pixmap = cropped.scaled(self.size(), Qt.KeepAspectRatio)
-        self.img_label.setPixmap(self.scaled_pixmap)
-
-    def paintEvent(self, event):
-        if self.scaled_pixmap:
-            super().paintEvent(event)
-            painter = QPainter(self.img_label.pixmap())
-            # 放大镜里也画个中心辅助线
-            painter.setPen(QPen(Qt.green, 1))
-            w, h = self.width(), self.height()
-            painter.drawLine(w//2, 0, w//2, h)
-            painter.drawLine(0, h//2, w, h//2)
-            painter.end()
-
-# ==========================================
-# 可点击/放大的图像 Label
-# ==========================================
-class ClickableLabel(QLabel):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.zoom_win = ZoomWindow(self)
-        self.curr_pixmap = None
-
-    def setPixmap(self, pixmap):
-        super().setPixmap(pixmap)
-        self.curr_pixmap = pixmap
-        if self.zoom_win.isVisible() and self.curr_pixmap:
-            self.update_zoom_view(QCursor.pos())
-
-    def update_zoom_view(self, global_pos):
-        local_pos = self.mapFromGlobal(global_pos)
-        if self.pixmap().width() > 0:
-            scale_x = self.curr_pixmap.width() / self.width()
-            scale_y = self.curr_pixmap.height() / self.height()
-            real_x = local_pos.x() * scale_x
-            real_y = local_pos.y() * scale_y
-            self.zoom_win.update_zoom(self.curr_pixmap, real_x, real_y)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.RightButton:
-            self.zoom_win.show()
-            self._move_zoom_win(event)
-
-    def mouseReleaseEvent(self, event):
-        if event.button() == Qt.RightButton:
-            self.zoom_win.hide()
-            
-    def mouseMoveEvent(self, event):
-        if self.zoom_win.isVisible() and self.curr_pixmap:
-            self._move_zoom_win(event)
-            self.update_zoom_view(event.globalPos())
-
-    def _move_zoom_win(self, event):
-        global_pos = self.mapToGlobal(event.pos())
-        self.zoom_win.move(global_pos.x() + 20, global_pos.y() + 20)
-
-# ==========================================
-# 辅助函数
-# ==========================================
-def load_robot_params():
-    try:
-        config_dir = get_package_share_directory('aerial_locker')
-        params_path = os.path.join(config_dir, 'config', 'robot_description_params.yaml')
-        with open(params_path, 'r') as f:
-            data = yaml.safe_load(f)
-        def parse(s): return list(map(float, s.replace('"','').replace("'", "").split()))
-        return parse(data['gimbal2camera']['xyz']), parse(data['gimbal2gun']['xyz'])
-    except:
-        return [0,0,0], [0,0,0]
-
-def euler_from_quaternion(x, y, z, w):
-    t0 = +2.0 * (w * x + y * z)
-    t1 = +1.0 - 2.0 * (x * x + y * y)
-    roll_x = math.atan2(t0, t1)
-    t2 = +2.0 * (w * y - z * x)
-    t2 = +1.0 if t2 > +1.0 else t2
-    t2 = -1.0 if t2 < -1.0 else t2
-    pitch_y = math.asin(t2)
-    t3 = +2.0 * (w * z + x * y)
-    t4 = +1.0 - 2.0 * (y * y + z * z)
-    yaw_z = math.atan2(t3, t4)
-    return roll_x, pitch_y, yaw_z
-
-# ==========================================
-# ROS 线程
-# ==========================================
-class RosWorker(QThread):
-    image_signal = pyqtSignal(np.ndarray)
-    info_signal = pyqtSignal(float, float) # cx, cy
-    tf_signal = pyqtSignal(float, float)
-
+class GimbalCameraCalibrator(Node):
     def __init__(self):
-        super().__init__()
-        self.active = True
-
-    def run(self):
-        rclpy.init(args=None)
-        node = Node('auto_calib_tool_node')
-        bridge = CvBridge()
-        tf_buffer = Buffer()
-        TransformListener(tf_buffer, node)
-
-        # 图像订阅
-        node.create_subscription(Image, '/image_raw', 
-                                 lambda msg: self.img_cb(msg, bridge), 
-                                 qos_profile_sensor_data)
+        super().__init__('gimbal_camera_calibrator')
         
-        # 内参订阅
-        node.create_subscription(CameraInfo, '/camera_info', 
-                                 self.info_cb, 
-                                 qos_profile_sensor_data)
-
-        while rclpy.ok() and self.active:
-            rclpy.spin_once(node, timeout_sec=0.01)
-            try:
-                t = tf_buffer.lookup_transform('odom', 'gimbal_link', rclpy.time.Time())
-                q = t.transform.rotation
-                r, p, y = euler_from_quaternion(q.x, q.y, q.z, q.w)
-                self.tf_signal.emit(math.degrees(y), math.degrees(p))
-            except: pass
-            time.sleep(0.01)
-        node.destroy_node()
-        rclpy.shutdown()
-
-    def img_cb(self, msg, bridge):
-        try: 
-            self.image_signal.emit(bridge.imgmsg_to_cv2(msg, "bgr8"))
-        except: pass
-
-    def info_cb(self, msg):
-        # K = [fx, 0, cx, 0, fy, cy, ...]
-        self.info_signal.emit(msg.k[2], msg.k[5])
-
-    def stop(self):
-        self.active = False
-        self.wait()
-
-# ==========================================
-# 主窗口
-# ==========================================
-class MainWindow(QMainWindow):
-    def __init__(self, cam_xyz, gun_xyz):
-        super().__init__()
-        self.setWindowTitle("云台标定 V3 (Yaw/Pitch 对准)")
-        self.resize(900, 600)
-        self.cam_xyz = cam_xyz
-        self.gun_xyz = gun_xyz
+        # 1. 订阅目标在相机系下的三维坐标 (通常是默认 QoS)
+        self.target_sub = self.create_subscription(
+            Target, '/armor_solver/target', self.target_callback, 10)
         
-        # 记录数据
-        self.record_cam = None
-        self.record_gun = None
-        self.opt_cx = None
-        self.opt_cy = None
-        self.curr_y = 0
-        self.curr_p = 0
+        # 2. 订阅云台反馈 (明确使用 SensorDataQoS)
+        self.gimbal_sub = self.create_subscription(
+            GimbalFb, 
+            '/gimbal_fb', 
+            self.gimbal_callback, 
+            qos_profile_sensor_data) # 匹配电控/驱动的发布策略
         
-        self.init_ui()
-        self.start_ros()
+        self.cur_target = None
+        self.cur_gimbal = None 
+        self.samples = []
 
-    def init_ui(self):
-        w = QWidget()
-        self.setCentralWidget(w)
-        layout = QHBoxLayout(w)
-
-        # 左侧: 图像 (支持右键放大)
-        self.lbl_video = ClickableLabel()
-        self.lbl_video.setAlignment(Qt.AlignCenter)
-        self.lbl_video.setStyleSheet("background: #000;")
-        self.lbl_video.setMinimumSize(640, 480)
-        self.lbl_video.setMouseTracking(True)
-        layout.addWidget(self.lbl_video, 2)
-
-        # 右侧: 控制
-        right = QVBoxLayout()
+        print("--- RoboMaster 标定工具 (SensorDataQoS 已启用) ---")
+        print("操作指引：")
+        print("1. 旋转云台，使目标处于画面不同位置，并在停稳后采样。")
+        print("2. 必须包含较大的 Pitch 变化，否则 Z 轴偏置解算不准。")
+        print("3. 回车 [Enter] 采样，输入 'solve' 运行优化。")
         
-        # 实时电机角度
-        self.lbl_motor = QLabel("电机: --")
-        self.lbl_motor.setStyleSheet("font-size: 18px; font-weight: bold; color: blue;")
-        right.addWidget(self.lbl_motor)
+        threading.Thread(target=self.key_listener, daemon=True).start()
 
-        # 提示信息
-        self.lbl_hint = QLabel(
-            "【操作步骤】\n"
-            "1. 对准画面中心的青色十字丝\n"
-            "   (右键长按可放大)\n"
-            "2. 记录相机角度\n"
-            "3. 对准激光红点\n"
-            "4. 记录激光角度\n"
-            "5. 计算"
-        )
-        self.lbl_hint.setStyleSheet("color: gray; padding: 5px;")
-        right.addWidget(self.lbl_hint)
-
-        # 按钮
-        btn1 = QPushButton("1. 相机光心对准")
-        btn1.clicked.connect(lambda: self.record('cam'))
-        btn1.setMinimumHeight(45)
-        self.lbl_res1 = QLabel("未记录")
-        self.lbl_res1.setStyleSheet("color: gray;")
-
-        btn2 = QPushButton("2. 激光对准")
-        btn2.clicked.connect(lambda: self.record('gun'))
-        btn2.setMinimumHeight(45)
-        self.lbl_res2 = QLabel("未记录")
-        self.lbl_res2.setStyleSheet("color: gray;")
-
-        btn_calc = QPushButton("计算补偿")
-        btn_calc.clicked.connect(self.calculate)
-        btn_calc.setStyleSheet("background: #4CAF50; color: white; font-weight: bold;")
-        btn_calc.setMinimumHeight(60)
-
-        right.addWidget(btn1)
-        right.addWidget(self.lbl_res1)
-        right.addSpacing(10)
-        right.addWidget(btn2)
-        right.addWidget(self.lbl_res2)
-        right.addSpacing(20)
-        right.addWidget(btn_calc)
-        
-        # 结果显示
-        self.lbl_final = QLabel("等待计算...")
-        self.lbl_final.setStyleSheet("font-size: 13px; background: #EEE; padding: 10px; border: 1px solid #CCC;")
-        self.lbl_final.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        right.addWidget(self.lbl_final)
-        
-        right.addStretch()
-        layout.addLayout(right, 1)
-
-    def start_ros(self):
-        self.worker = RosWorker()
-        self.worker.image_signal.connect(self.update_img)
-        self.worker.info_signal.connect(lambda x,y: setattr(self, 'opt_cx', int(x)) or setattr(self, 'opt_cy', int(y)))
-        self.worker.tf_signal.connect(self.update_tf)
-        self.worker.start()
-
-    def update_tf(self, y, p):
-        self.curr_y, self.curr_p = y, p
-        self.lbl_motor.setText(f"Yaw: {y:.2f}°\nPitch: {p:.2f}°")
-
-    def update_img(self, cv_img):
-        # 绘制光心 (青色, 镂空十字)
-        if self.opt_cx is not None:
-            cx, cy = self.opt_cx, self.opt_cy
-            color = (255, 255, 0) # 青色 (BGR)
-            gap = 5
-            length = 30
-            
-            # 画十字
-            cv2.line(cv_img, (cx - length, cy), (cx - gap, cy), color, 2)
-            cv2.line(cv_img, (cx + gap, cy), (cx + length, cy), color, 2)
-            cv2.line(cv_img, (cx, cy - length), (cx, cy - gap), color, 2)
-            cv2.line(cv_img, (cx, cy + gap), (cx, cy + length), color, 2)
-        
-        # 显示
-        h, w, c = cv_img.shape
-        bytes_per_line = 3 * w
-        q_img = QImage(cv_img.data, w, h, bytes_per_line, QImage.Format_RGB888).rgbSwapped()
-        self.lbl_video.setPixmap(QPixmap.fromImage(q_img).scaled(self.lbl_video.size(), Qt.KeepAspectRatio))
-
-    def record(self, target):
-        val = (self.curr_y, self.curr_p)
-        if target == 'cam':
-            self.record_cam = val
-            self.lbl_res1.setText(f"记录: {val[0]:.2f}, {val[1]:.2f}")
-            self.lbl_res1.setStyleSheet("color: green; font-weight: bold;")
+    def target_callback(self, msg):
+        if msg.tracking:
+            # 自动处理 OpenCV 到 ROS 坐标系的转换
+            # 假设 position 的单位为米。如果是毫米，请 / 1000.0
+            self.cur_target = np.array([msg.position.z, -msg.position.x, -msg.position.y])
         else:
-            self.record_gun = val
-            self.lbl_res2.setText(f"记录: {val[0]:.2f}, {val[1]:.2f}")
-            self.lbl_res2.setStyleSheet("color: green; font-weight: bold;")
+            self.cur_target = None
 
-    def calculate(self):
-        if not self.record_cam or not self.record_gun: 
-            QMessageBox.warning(self, "提示", "请先记录两个角度")
+    def gimbal_callback(self, msg):
+        # 记录反馈弧度
+        self.cur_gimbal = (msg.yaw, msg.pitch)
+
+    def key_listener(self):
+        while True:
+            u = input().strip().lower()
+            if u == '':
+                if self.cur_target is not None and self.cur_gimbal is not None:
+                    self.samples.append((self.cur_gimbal, self.cur_target))
+                    print(f"[已记录 {len(self.samples)}] "
+                          f"Yaw: {self.cur_gimbal[0]:.3f}, Pitch: {self.cur_gimbal[1]:.3f} | "
+                          f"Cam_Pos: {self.cur_target}")
+                else:
+                    print("⚠️ 采样失败：请检查 /armor_solver/target 追踪状态及 /gimbal_fb 话题")
+            elif u == 'solve':
+                self.solve()
+
+    def solve(self):
+        if len(self.samples) < 12:
+            print("❌ 数据量不足（当前 {} 组），建议至少采集 12 组。".format(len(self.samples)))
             return
 
-        # 算法: 
-        # dAngle = Angle_Gun - Angle_Cam
-        # 如果 dYaw > 0，说明激光对准时的Yaw比相机大，说明激光偏左(正向)，需要补偿正向角度。
-        
-        dy_deg = self.record_gun[0] - self.record_cam[0]
-        dp_deg = self.record_gun[1] - self.record_cam[1]
-        
-        dy_rad = math.radians(dy_deg)
-        dp_rad = math.radians(dp_deg)
+        print("\n🚀 正在执行非线性最小二乘优化 (Nelder-Mead)...")
 
-        res = (
-            "gimbal2gun:\n"
-            f"  xyz: \"{self.gun_xyz[0]} {self.gun_xyz[1]} {self.gun_xyz[2]}\"\n"
-            f"  rpy: \"0.0  {dp_rad:.5f}  {dy_rad:.5f}\""
-        )
-        self.lbl_final.setText(res)
-        print("\n" + res)
+        # 参数：[dx, dy, dz, roll_err, pitch_err, yaw_err]
+        initial_guess = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        
+        def objective(params):
+            dx, dy, dz, ex, ey, ez = params
+            t_c2g = np.array([dx, dy, dz])
+            r_c2g = R.from_euler('xyz', [ex, ey, ez])
+            
+            p_worlds = []
+            for (gy, gp), pc in self.samples:
+                # 1. 相机坐标 -> 云台中心坐标 (带偏置)
+                p_in_gimbal = r_c2g.apply(pc) + t_c2g
+                
+                # 2. 云台旋转到大地坐标系 (假设 Yaw 轴外包 Pitch 轴)
+                # 如果顺序相反，改为 'yz'
+                rot_gimbal = R.from_euler('zy', [gy, gp])
+                p_world = rot_gimbal.apply(p_in_gimbal)
+                p_worlds.append(p_world)
+            
+            # 最小化在大地系下位置的方差
+            p_worlds = np.array(p_worlds)
+            return np.sum(np.var(p_worlds, axis=0))
 
-    def closeEvent(self, e):
-        self.worker.stop()
+        res = minimize(objective, initial_guess, method='Nelder-Mead', tol=1e-7)
+        
+        if res.success:
+            final = res.x
+            print("\n" + "★" * 40)
+            print("标定结果 (相机光心相对于云台转动中心):")
+            print(f"X (前向偏置): {final[0]*1000:7.2f} mm")
+            print(f"Y (左向偏置): {final[1]*1000:7.2f} mm")
+            print(f"Z (向上偏置): {final[2]*1000:7.2f} mm")
+            print("-" * 40)
+            print("安装角度修正 (Rad):")
+            print(f"Roll: {final[3]:.4f}, Pitch: {final[4]:.4f}, Yaw: {final[5]:.4f}")
+            print(f"拟合精度 (Std Dev): {np.sqrt(res.fun)*1000:.2f} mm")
+            print("★" * 40 + "\n")
+        else:
+            print("❌ 优化失败，请尝试在更远的距离、更大的角度范围内重新采样。")
+
+def main():
+    rclpy.init()
+    node = GimbalCameraCalibrator()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    node.destroy_node()
+    rclpy.shutdown()
 
 if __name__ == '__main__':
-    try:
-        cam, gun = load_robot_params()
-    except:
-        cam, gun = [0,0,0], [0,0,0]
-        print("警告: 配置文件读取失败，使用默认值")
-
-    app = QApplication(sys.argv)
-    win = MainWindow(cam, gun)
-    win.show()
-    sys.exit(app.exec_())
+    main()

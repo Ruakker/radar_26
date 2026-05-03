@@ -4,7 +4,7 @@
     target_frame: odom
 
     ekf:
-      sigma2_q_xyz: 10.0
+      sigma2_q_xyz: 50.0
 
       r_y: 2e-6
       r_p: 2e-6
@@ -12,10 +12,11 @@
 
     tracker:
       min_position_diff: 10.0
-      tracking_thres: 10 # 连续多少帧识别到同块装甲板则开始追踪
+      tracking_thres: 0 # 连续多少帧识别到同块装甲板则开始追踪
       lost_time_thres: 1.0 # 连续多长时间没有识别到装甲板则判定为丢失目标
 
     solver:
-      prediction_delay: 0.045
+      # prediction_delay: 0.0
+      prediction_delay: 0.04
       gimbal_frame: gimbal_link
       gun_frame: gun_link

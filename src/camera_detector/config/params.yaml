@@ -74,7 +74,7 @@ referee:
   baudrate: 115200            ## 串口波特率
 
 debug:
-  inference_video: false                   # 是否启用视频推理
+  inference_video: true               # 是否启用视频推理
   video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/7.27-南昌大学.mp4"  # 视频源路径
 
   inference_ros_image: false          # 是否启用ROS图像推理
