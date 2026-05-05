@@ -111,8 +111,6 @@ class TwoStepArmorDetectorClassifier:
             for (img_idx, xyxy, yolo_conf, color_id), pattern_id, digit_conf in zip(
                 all_detection_info, pattern_indexes, digit_confs
             ):
-                if pattern_id == 5:  # 前哨站
-                    continue  
                 if color_id == 0:  # dead
                     armor_id = pattern_id + 10
                 elif color_id == 1:  # red

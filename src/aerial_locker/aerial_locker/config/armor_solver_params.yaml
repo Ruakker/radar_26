@@ -4,11 +4,13 @@
     target_frame: odom
 
     ekf:
-      sigma2_q_xyz: 50.0
+      sigma2_q_x: 10.0
+      sigma2_q_y: 10.0
+      sigma2_q_z: 10.0
 
-      r_y: 2e-6
-      r_p: 2e-6
-      r_d: 10.0
+      r_y: 1e-7
+      r_p: 1e-7
+      r_d: 0.1
 
     tracker:
       min_position_diff: 10.0
@@ -17,6 +19,6 @@
 
     solver:
       # prediction_delay: 0.0
-      prediction_delay: 0.04
+      prediction_delay: 0.03
       gimbal_frame: gimbal_link
       gun_frame: gun_link

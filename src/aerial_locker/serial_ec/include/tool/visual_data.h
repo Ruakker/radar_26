@@ -10,6 +10,7 @@
 typedef  struct {
     float ctrl_yaw_angle;   // yaw轴控制角度（角度制）
     float ctrl_pitch_angle; // pitch轴控制角度（角度制）
+    // uint8_t fire;
 } Ctrl_info_t;
 #pragma pack(pop)
 

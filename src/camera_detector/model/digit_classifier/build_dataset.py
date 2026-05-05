@@ -19,6 +19,13 @@ class_names = [
     "R5",
     "R0",
     "RS",
+    "G1",
+    "G2",
+    "G3",
+    "G4",
+    "G5",
+    "G0",
+    "GS",
 ]
 
 LABELS_PATH = "/home/fallengold/extra/armor_opensource/XJTLU_2023_Detection_ALL/labels"

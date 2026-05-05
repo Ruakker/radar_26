@@ -18,7 +18,7 @@ armor_detector:
   max_det: 1
 
   digit_model_type: "mobilenet"
-  digit_weights_path: "weights/MobileNet_v0.1.pth"
+  digit_weights_path: "weights/MobileNet_v0.2.pth"
 
 tracker:
   point_guesser_config_path: "config/guess_pts.yaml"

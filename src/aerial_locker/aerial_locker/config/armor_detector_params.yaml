@@ -15,7 +15,7 @@
       epsilon: 0.01
 
     light:
-      min_ratio: 0.7 # 灯条横边比竖边
+      min_ratio: 0.4 # 灯条横边比竖边
       max_ratio: 2.5
       max_angle: 40.0 # 正放时为 0 度
       min_area: 10.0
@@ -27,7 +27,7 @@
       poly_epsilon_ratio: 0.10 # approxPolyDP 拟合系数
       max_lights: 10 # ROI 内最多保留的候选灯条数
       color_diff_thresh: 100
-      purple_intensity_thresh: 100
+      purple_intensity_thresh: 0
 
     armor:
       min_light_ratio: 0.5

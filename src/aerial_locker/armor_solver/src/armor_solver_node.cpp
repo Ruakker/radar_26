@@ -55,17 +55,19 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
     // h - Observation function
     auto h = Measure();
     // update_Q - process noise covariance matrix
-    double s2qxyz_ = this->declare_parameter("ekf.sigma2_q_xyz", 0.05);
+    double s2qx_ = this->declare_parameter("ekf.sigma2_q_x", 0.05);
+    double s2qy_ = this->declare_parameter("ekf.sigma2_q_y", 0.05);
+    double s2qz_ = this->declare_parameter("ekf.sigma2_q_z", 0.05);
 
-    auto u_q = [this, s2qxyz_](const Eigen::VectorXd &x_p) {
+    auto u_q = [this, s2qx_, s2qy_, s2qz_](const Eigen::VectorXd &x_p) {
         Eigen::Matrix<double, X_N, X_N> q = Eigen::Matrix<double, X_N, X_N>::Zero();
         double t = dt_;
-        double q_x_x = pow(t, 4) / 4 * s2qxyz_, q_x_vx = pow(t, 3) / 2 * s2qxyz_,
-               q_vx_vx = pow(t, 2) * s2qxyz_;
-        double q_y_y = pow(t, 4) / 4 * s2qxyz_, q_y_vy = pow(t, 3) / 2 * s2qxyz_,
-               q_vy_vy = pow(t, 2) * s2qxyz_;
-        double q_z_z = pow(t, 4) / 4 * s2qxyz_, q_z_vz = pow(t, 3) / 2 * s2qxyz_,
-               q_vz_vz = pow(t, 2) * s2qxyz_;
+        double q_x_x = pow(t, 4) / 4 * s2qx_, q_x_vx = pow(t, 3) / 2 * s2qx_,
+               q_vx_vx = pow(t, 2) * s2qx_;
+        double q_y_y = pow(t, 4) / 4 * s2qy_, q_y_vy = pow(t, 3) / 2 * s2qy_,
+               q_vy_vy = pow(t, 2) * s2qy_;
+        double q_z_z = pow(t, 4) / 4 * s2qz_, q_z_vz = pow(t, 3) / 2 * s2qz_,
+               q_vz_vz = pow(t, 2) * s2qz_;
         // clang-format off
         //    x       v_x     y       v_y     z       v_z
         q <<  q_x_x,  q_x_vx, 0,      0,      0,      0,

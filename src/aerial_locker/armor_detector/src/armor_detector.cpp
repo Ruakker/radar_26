@@ -189,6 +189,69 @@ bool Detector::extractAndValidateExtremalQuad(const std::vector<cv::Point> &cont
     return true;
 }
 
+bool Detector::extractFitLineQuad(const std::vector<cv::Point> &contour,
+                                  std::vector<cv::Point2f> &quad) const noexcept {
+    if (contour.size() < 4) {
+        // return false;
+    }
+
+    cv::RotatedRect rrect = cv::minAreaRect(contour);
+
+    // Validate area
+    float rect_area = rrect.size.width * rrect.size.height;
+    if (rect_area < static_cast<float>(light_params.min_area) ||
+        (light_params.max_area > 0.0F && rect_area > static_cast<float>(light_params.max_area))) {
+        return false;
+    }
+
+    // Validate aspect ratio: short side / long side
+    float short_side = std::min(rrect.size.width, rrect.size.height);
+    float long_side = std::max(rrect.size.width, rrect.size.height);
+    if (long_side <= 1e-3F) {
+        return false;
+    }
+    float ratio = short_side / long_side;
+    if (ratio < static_cast<float>(light_params.min_ratio) ||
+        ratio > static_cast<float>(light_params.max_ratio)) {
+        return false;
+    }
+
+    // Validate tilt angle
+    float angle = rrect.angle;
+    float short_angle = std::fabs(angle) > 45.0F ? 90.0F - std::fabs(angle) : std::fabs(angle);
+    if (short_angle > static_cast<float>(light_params.max_angle)) {
+        return false;
+    }
+
+    // Get the 4 corners of the rotated rectangle.
+    // OpenCV returns them in bottom-right, top-right, top-left, bottom-left order.
+    cv::Point2f corners[4];
+    rrect.points(corners);
+
+    // Reorder to top-left, top-right, bottom-right, bottom-left by sorting
+    // by angle from centroid (same winding as the rest of the pipeline).
+    cv::Point2f center = rrect.center;
+    std::sort(corners, corners + 4, [&center](const cv::Point2f &a, const cv::Point2f &b) {
+        return std::atan2(a.y - center.y, a.x - center.x) < std::atan2(b.y - center.y, b.x - center.x);
+    });
+
+    quad.clear();
+    quad.assign(corners, corners + 4);
+
+    // Validate coverage: contour area vs rect area
+    const double contour_area = std::fabs(cv::contourArea(contour));
+    const double quad_area = std::fabs(cv::contourArea(quad));
+    if (quad_area <= 1e-6) {
+        return false;
+    }
+    const double coverage = contour_area / quad_area;
+    if (coverage < light_params.min_quad_coverage || coverage > light_params.max_quad_coverage) {
+        return false;
+    }
+
+    return true;
+}
+
 std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
                                         const cv::Mat &binary_img) noexcept {
     using std::vector;
@@ -212,7 +275,7 @@ std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
         }
 
         vector<cv::Point2f> quad;
-        if (!extractAndValidateExtremalQuad(contour, quad)) {
+        if (!extractFitLineQuad(contour, quad)) {
             continue;
         }
 
@@ -271,6 +334,7 @@ std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
             lights.emplace_back(light);
         }
     }
+    RCLCPP_INFO(rclcpp::get_logger("fuck"), "lights num: %zu", lights.size());
 
     // 仅保留面积前 K 的候选
     if (light_params.max_lights > 0 &&

@@ -32,29 +32,31 @@ import datetime
 import argparse
 
 
-# 新的类别映射 - 6类（将B0和R0映射为Q）
+# 新的类别映射 - 5类（按序号合并，删除0和5）
 class_mapping = {
     # 数字1
     "B1": 0,
     "R1": 0,
+    "G1": 0,
     # 数字2
     "B2": 1,
     "R2": 1,
+    "G2": 1,
     # 数字3
     "B3": 2,
     "R3": 2,
+    "G3": 2,
     # 数字4
     "B4": 3,
     "R4": 3,
+    "G4": 3,
     # 哨兵
     "BS": 4,
     "RS": 4,
-    # 前哨站Q（实际在B0/R0文件夹中）
-    "B0": 5,
-    "R0": 5,
+    "GS": 4,
 }
 
-class_names_new = ["1", "2", "3", "4", "S", "Q"]  # 添加Q
+class_names_new = ["1", "2", "3", "4", "S"]
 
 # 原始类别名称
 original_class_names = [
@@ -72,6 +74,13 @@ original_class_names = [
     "R5",
     "R0",
     "RS",
+    "G1",
+    "G2",
+    "G3",
+    "G4",
+    "G5",
+    "G0",
+    "GS",
 ]
 
 
@@ -236,7 +245,7 @@ class ArmorDigitTrainer:
         self._create_datasets()
 
         # 创建模型
-        self.model = model_type(num_classes=6, pretrained=True).to(self.device)  # 改为6
+        self.model = model_type(num_classes=5, pretrained=True).to(self.device)
         self.model_name = self.model.__class__.__name__
 
         # 损失函数和优化器
@@ -308,7 +317,7 @@ class ArmorDigitTrainer:
     def calculate_class_weights(self):
         """计算类别权重用于处理类别不平衡"""
         # 统计每个类别的样本数量
-        class_counts = {i: 0 for i in range(6)}  # 改为6个类别
+        class_counts = {i: 0 for i in range(5)}
 
         for _, class_id in self.train_dataset.samples:
             class_counts[class_id] += 1
@@ -318,7 +327,7 @@ class ArmorDigitTrainer:
 
         # 计算权重：使用inverse frequency
         class_weights = []
-        for i in range(6):  # 改为6
+        for i in range(5):
             if class_counts[i] > 0:
                 # 权重 = total_samples / (num_classes * class_count)
                 weight = total_samples / (6 * class_counts[i])

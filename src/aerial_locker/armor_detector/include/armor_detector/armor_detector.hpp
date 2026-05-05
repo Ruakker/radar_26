@@ -98,6 +98,8 @@ class Detector {
    private:
     bool extractAndValidateExtremalQuad(const std::vector<cv::Point> &contour,
                                         std::vector<cv::Point2f> &quad) const noexcept;
+    bool extractFitLineQuad(const std::vector<cv::Point> &contour,
+                            std::vector<cv::Point2f> &quad) const noexcept;
     bool isLight(const Light &possible_light) noexcept;
     bool isArmor(const Light &light_1, const Light &light_2) noexcept;
     double pairCost(const Light &light_1, const Light &light_2) const noexcept;

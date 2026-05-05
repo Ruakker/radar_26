@@ -12,7 +12,7 @@ import torch
 
 
 class DigitClassifier:
-    def __init__(self, model_type, weights_path, class_names=["1", "2", "3", "4", "S", "Q"]):
+    def __init__(self, model_type, weights_path, class_names=["1", "2", "3", "4", "S"]):
         """
         Initialize the digit classifier with the specified model type and load weights.
         """

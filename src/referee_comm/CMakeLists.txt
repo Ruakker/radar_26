@@ -24,7 +24,11 @@ target_include_directories(${PROJECT_NAME} PUBLIC
 )
 
 ament_auto_add_executable(virtual_referee_comm_node src/virtual_referee_comm_node.cpp)
-ament_auto_add_executable(referee_comm_node src/referee_comm_node.cpp)
+ament_auto_add_executable(referee_comm_node
+  src/referee_comm_node.cpp
+  src/serial_port.cpp
+  src/referee_callbacks.cpp
+)
 
 target_link_libraries(referee_comm_node
   ${PROJECT_NAME}
