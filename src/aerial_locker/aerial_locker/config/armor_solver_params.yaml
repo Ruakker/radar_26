@@ -19,6 +19,6 @@
 
     solver:
       # prediction_delay: 0.0
-      prediction_delay: 0.03
+      prediction_delay: 0.025
       gimbal_frame: gimbal_link
       gun_frame: gun_link

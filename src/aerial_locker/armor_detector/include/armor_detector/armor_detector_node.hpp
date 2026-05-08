@@ -88,6 +88,9 @@ class ArmorDetectorNode : public rclcpp::Node {
     // Detect colors
     std::vector<utils::EnemyColor> detect_colors;
 
+    // Detection mode
+    bool use_trt_{false};
+
     // TensorRT detector (ROI pre-detect)
     ArmorTrtDetector::Params trt_params_;
     std::unique_ptr<ArmorTrtDetector> trt_detector_;

@@ -3,6 +3,7 @@
     debug: true
     target_frame: odom
 
+    use_trt: false # true: TRT推理预检, false: 传统检测全图处理
     detect_color: ["RED", "BLUE"] # ["RED", "BLUE", "PURPLE"]
     binary_thres: 40
 

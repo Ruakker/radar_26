@@ -65,8 +65,15 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     // Detector
     detector_ = initDetector();
 
-    // TensorRT detector
-    initTrtDetector();
+    // Detection mode
+    use_trt_ = this->declare_parameter("use_trt", false);
+
+    // TensorRT detector (only init when use_trt is true)
+    if (use_trt_) {
+        initTrtDetector();
+    } else {
+        RCLCPP_INFO(this->get_logger(), "TRT disabled, using traditional detector on full image.");
+    }
 
     // Armors Publisher
     armor_pub_ = this->create_publisher<aerial_interfaces::msg::Armor>("armor_detector/armor",
@@ -118,6 +125,11 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
         }
     }
 
+    // Set traditional detector color from detect_color (non-TRT mode)
+    if (!use_trt_ && !detect_colors.empty()) {
+        detector_->detect_color = detect_colors.front();
+    }
+
     cam_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
         "camera_info", rclcpp::SensorDataQoS(),
         [this](sensor_msgs::msg::CameraInfo::SharedPtr camera_info) {
@@ -144,54 +156,65 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
     auto img_bgr = cv_bridge::toCvShare(img_msg, "bgr8")->image;
 
     std::vector<Armor> armors;
-    // auto detections = trt_detector_->infer(img_bgr);
-    // std::vector<TrtDetection> detections = {{{1030.0f, 1330.0f, 250.0f, 250.0f}, 0.95f, 1}};
-    std::vector<TrtDetection> detections = {{{0.0f, 0.0f, 2048.0f, 2048.0f}, 0.95f, 0}};
+    std::vector<TrtDetection> detections;
     cv::Mat debug_img;
     if (debug_) {
         debug_img = img_rgb.clone();
     }
 
-    std::sort(detections.begin(), detections.end(),
-              [](const TrtDetection &a, const TrtDetection &b) { return a.score > b.score; });
-    for (const auto &det : detections) {
-        if (det.bbox.width <= 1.0F || det.bbox.height <= 1.0F) {
-            continue;
-        }
-        utils::EnemyColor mapped_color = utils::EnemyColor::PURPLE;
-        if (!mapTrtClassToColor(det.class_id, mapped_color)) {
-            continue;
-        }
-        if (std::find(detect_colors.begin(), detect_colors.end(), mapped_color) ==
-            detect_colors.end()) {
-            continue;
-        }
+    if (use_trt_) {
+        // TRT mode: use TRT detector for ROI pre-detection
+        detections = trt_detector_->infer(img_bgr);
 
-        // Expand the ROI by a certain ratio to avoid cutting off the armor
-        int pad_x = static_cast<int>(det.bbox.width * trt_params_.roi_padding);
-        int pad_y = static_cast<int>(det.bbox.height * trt_params_.roi_padding);
+        std::sort(detections.begin(), detections.end(),
+                  [](const TrtDetection &a, const TrtDetection &b) { return a.score > b.score; });
+        for (const auto &det : detections) {
+            if (det.bbox.width <= 1.0F || det.bbox.height <= 1.0F) {
+                continue;
+            }
+            utils::EnemyColor mapped_color = utils::EnemyColor::PURPLE;
+            if (!mapTrtClassToColor(det.class_id, mapped_color)) {
+                continue;
+            }
+            if (std::find(detect_colors.begin(), detect_colors.end(), mapped_color) ==
+                detect_colors.end()) {
+                continue;
+            }
 
-        int x = std::max(0, static_cast<int>(det.bbox.x) - pad_x);
-        int y = std::max(0, static_cast<int>(det.bbox.y) - pad_y);
-        int w = std::min(img_rgb.cols - x, static_cast<int>(det.bbox.width) + pad_x * 2);
-        int h = std::min(img_rgb.rows - y, static_cast<int>(det.bbox.height) + pad_y * 2);
-        if (w <= 1 || h <= 1) {
-            continue;
+            // Expand the ROI by a certain ratio to avoid cutting off the armor
+            int pad_x = static_cast<int>(det.bbox.width * trt_params_.roi_padding);
+            int pad_y = static_cast<int>(det.bbox.height * trt_params_.roi_padding);
+
+            int x = std::max(0, static_cast<int>(det.bbox.x) - pad_x);
+            int y = std::max(0, static_cast<int>(det.bbox.y) - pad_y);
+            int w = std::min(img_rgb.cols - x, static_cast<int>(det.bbox.width) + pad_x * 2);
+            int h = std::min(img_rgb.rows - y, static_cast<int>(det.bbox.height) + pad_y * 2);
+            if (w <= 1 || h <= 1) {
+                continue;
+            }
+            cv::Rect roi(x, y, w, h);
+            cv::Mat roi_img = img_rgb(roi);
+
+            detector_->detect_color = mapped_color;
+            armors = detectArmors(roi_img, img_msg->header, cv::Point2f(x, y));
+
+            if (debug_) {
+                cv::Mat roi_canvas = debug_img(roi);
+                detector_->drawResults(roi_canvas);
+            }
+            break;  // Only process the highest confidence detection
         }
-        cv::Rect roi(x, y, w, h);
-        cv::Mat roi_img = img_rgb(roi);
-
-        detector_->detect_color = mapped_color;
-        armors = detectArmors(roi_img, img_msg->header, cv::Point2f(x, y));
+    } else {
+        // Traditional mode: run detector directly on full image
+        armors = detectArmors(img_rgb, img_msg->header);
 
         if (debug_) {
-            cv::Mat roi_canvas = debug_img(roi);
-            detector_->drawResults(roi_canvas);
+            detector_->drawResults(debug_img);
         }
-        break;  // Only process the highest confidence detection
     }
 
     if (debug_) {
+        // Draw TRT detection boxes (only meaningful in TRT mode)
         for (const auto &det : detections) {
             utils::EnemyColor mapped_color = utils::EnemyColor::PURPLE;
             mapTrtClassToColor(det.class_id, mapped_color);
@@ -221,10 +244,8 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
                     cv::Scalar(0, 255, 0), 2);
         result_img_pub_.publish(
             cv_bridge::CvImage(img_msg->header, "rgb8", debug_img).toImageMsg());
-        if (!detections.empty()) {
-            binary_img_pub_.publish(
-                cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img).toImageMsg());
-        }
+        binary_img_pub_.publish(
+            cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img).toImageMsg());
     }
 
     if (cam_info_ == nullptr) {
