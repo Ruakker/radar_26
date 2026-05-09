@@ -192,13 +192,14 @@ void SerialNode::handleAerialPos(const aerial_interfaces::msg::AerialPos::Shared
 
 void SerialNode::sendLoop() {
     updateControlCommand();
-    RCLCPP_INFO(this->get_logger(), "SEND: %f %f", -ctrl_info_.ctrl_yaw_angle,
-                -ctrl_info_.ctrl_pitch_angle);
+    RCLCPP_INFO(this->get_logger(), "SEND: %f %f %u", -ctrl_info_.ctrl_yaw_angle,
+                -ctrl_info_.ctrl_pitch_angle, ctrl_info_.fire);
     Send_Cmd_Packet(serial_device_, tx_buffer_, sizeof(tx_buffer_), 0);
 }
 
 void SerialNode::updateControlCommand() {
     const auto now = this->now();
+    ctrl_info_.fire = 1;
     if (manual_control_enable_) {
         applyManualControl();
         return;
