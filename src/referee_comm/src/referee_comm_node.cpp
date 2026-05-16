@@ -5,10 +5,13 @@
 using namespace std::chrono_literals;
 
 RefereeCommNode::RefereeCommNode()
-    : Node("referee_comm_node"),
-      serial_port_(this->declare_parameter<std::string>("serial_port", "/dev/ttyREFEREE"),
-                   this->declare_parameter<int>("baud_rate", 115200),
-                   this->get_logger()) {
+    : Node("referee_comm_node") {
+    auto serial_port = this->declare_parameter<std::string>("serial_port", "/dev/ttyREFEREE");
+    auto baud_rate = this->declare_parameter<int>("baud_rate", 115200);
+
+    // 配置串口（必须在 RefSystem_Init 之前调用）
+    Ref_System_SetSerial(serial_port.c_str(), baud_rate);
+
     auto qos = rclcpp::SensorDataQoS();
     dart_info_pub_ = this->create_publisher<radar_interfaces::msg::DartInfo>("referee/dart_info", qos);
     game_robot_hp_pub_ = this->create_publisher<radar_interfaces::msg::GameRobotHP>("referee/game_robot_hp", qos);
@@ -36,8 +39,15 @@ RefereeCommNode::RefereeCommNode()
         if (instance) radar_info_cb(instance, data);
     });
 
-    serial_port_.start([this](const uint8_t* data, size_t len) {
-        parse_referee_data(data, len);
+    // 在独立线程中初始化裁判系统（会阻塞等待 self_id）
+    init_thread_ = std::thread([this]() {
+        RCLCPP_INFO(this->get_logger(), "RefSystem_Init: waiting for self_id...");
+        rt_err_t err = RefSystem_Init();
+        if (err != RT_EOK) {
+            RCLCPP_ERROR(this->get_logger(), "RefSystem_Init failed: %ld", err);
+        } else {
+            RCLCPP_INFO(this->get_logger(), "RefSystem_Init: self_id received, referee system ready");
+        }
     });
 
     // GNURadio ZMQ 通信
@@ -92,7 +102,7 @@ RefereeCommNode::~RefereeCommNode() {
     if (gnuradio_info_receiver_) gnuradio_info_receiver_->stop();
     if (gnuradio_interference_receiver_) gnuradio_interference_receiver_->stop();
     if (zmq_sender_) zmq_sender_->stop();
-    serial_port_.stop();
+    if (init_thread_.joinable()) init_thread_.join();
 }
 
 void RefereeCommNode::parse_referee_data(const uint8_t* data, size_t len) {

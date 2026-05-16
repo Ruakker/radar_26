@@ -4,6 +4,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 
 #include "radar_interfaces/msg/dart_info.hpp"
 #include "radar_interfaces/msg/game_robot_hp.hpp"
@@ -14,7 +15,6 @@
 #include "radar_interfaces/msg/target_pos.hpp"
 #include "rclcpp/rclcpp.hpp"
 
-#include "referee_comm/serial_port.hpp"
 #include "referee_comm/zmq.hpp"
 
 extern "C" {
@@ -46,7 +46,7 @@ private:
     void parse_referee_data(const uint8_t* data, size_t len);
     void send_difficulty(uint8_t difficulty);
 
-    SerialPort serial_port_;
+    std::thread init_thread_;
     std::mutex parse_mutex_;
     std::mutex sender_mutex_;
 

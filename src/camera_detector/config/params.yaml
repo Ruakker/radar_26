@@ -11,7 +11,7 @@ armor_detector:
   class_names: ["B1", "B2", "B3", "B4", "B7", "R1", "R2", "R3", "R4", "R7", "G1", "G2", "G3", "G4", "G7"]
 
   ##### Weights and size configuration for two step detector
-  weights_path: "weights/armor_v0.2.engine" 
+  weights_path: "weights/armor_v0.4.engine" 
   img_size: 192
   conf_thres: 0.3
   iou_thres: 0.4

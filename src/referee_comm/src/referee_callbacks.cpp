@@ -33,9 +33,9 @@ void dart_info_cb(RefereeCommNode* node, void* data) {
     msg.header.frame_id = "referee";
 
     msg.dart_remaining_time = dart_info->dart_remaining_time;
-    msg.recent_hit_target = (dart_info->dart_info >> 0) & 0x07;
-    msg.accumulated_hit_count = (dart_info->dart_info >> 3) & 0x07;
-    msg.selected_target = (dart_info->dart_info >> 6) & 0x07;
+    msg.recent_hit_target = dart_info->dart_info.recent_hit_target;
+    msg.accumulated_hit_count = dart_info->dart_info.opponent_hit_count;
+    msg.selected_target = dart_info->dart_info.selected_target;
     node->dart_info_pub()->publish(msg);
 }
 
@@ -46,9 +46,18 @@ void radar_mark_data_cb(RefereeCommNode* node, void* data) {
     msg.header.stamp = node->get_clock()->now();
     msg.header.frame_id = "referee";
 
-    for (int i = 0; i < 12; ++i) {
-        msg.mark_progress[i] = (radar_mark_data->mark_progress >> i) & 0x01;
-    }
+    msg.mark_progress[0] = radar_mark_data->opponent_hero_mark;
+    msg.mark_progress[1] = radar_mark_data->opponent_engineer_mark;
+    msg.mark_progress[2] = radar_mark_data->opponent_infantry3_mark;
+    msg.mark_progress[3] = radar_mark_data->opponent_infantry4_mark;
+    msg.mark_progress[4] = radar_mark_data->opponent_aerial_mark;
+    msg.mark_progress[5] = radar_mark_data->opponent_sentry_mark;
+    msg.mark_progress[6] = radar_mark_data->ally_hero_mark;
+    msg.mark_progress[7] = radar_mark_data->ally_engineer_mark;
+    msg.mark_progress[8] = radar_mark_data->ally_infantry3_mark;
+    msg.mark_progress[9] = radar_mark_data->ally_infantry4_mark;
+    msg.mark_progress[10] = radar_mark_data->ally_aerial_mark;
+    msg.mark_progress[11] = radar_mark_data->ally_sentry_mark;
     node->radar_mark_data_pub()->publish(msg);
 }
 
@@ -91,10 +100,10 @@ void radar_info_cb(RefereeCommNode* node, void* data) {
     msg.header.stamp = node->get_clock()->now();
     msg.header.frame_id = "referee";
 
-    msg.double_vulnerability_count_remaining = (radar_info->radar_info >> 0) & 0x03;
-    msg.is_double_vulnerability_active = (radar_info->radar_info >> 2) & 0x01;
-    msg.interference_difficulty_level = (radar_info->radar_info >> 3) & 0x03;
-    msg.can_modify_password = (radar_info->radar_info >> 5) & 0x01;
+    msg.double_vulnerability_count_remaining = radar_info->double_damage_chance;
+    msg.is_double_vulnerability_active = radar_info->opponent_double_damage_active;
+    msg.interference_difficulty_level = radar_info->ally_encrypt_level;
+    msg.can_modify_password = radar_info->key_modifiable;
     node->radar_info_pub()->publish(msg);
 
     // 干扰波难度变化时通知 GNURadio
