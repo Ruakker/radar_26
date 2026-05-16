@@ -12,5 +12,13 @@ export PYTHONPATH=$PYTHONPATH:$PROJECT_ROOT/src
 
 cd $PROJECT_ROOT/src/camera_detector
 
-export QT_QPA_PLATFORM_PLUGIN_PATH=/home/hero/projects/HERO_Radar/.venv/lib/python3.10/site-packages/PyQt5/Qt5/plugins
+# 修复 OpenCV 自带 Qt 插件与系统 xcb 不兼容的问题
+# CV2_QT_PLUGINS=$PROJECT_ROOT/.venv/lib/python3.10/site-packages/cv2/qt/plugins
+PYQT5_QT_PLUGINS=$PROJECT_ROOT/.venv/lib/python3.10/site-packages/PyQt5/Qt5/plugins
+# if [ -d "$CV2_QT_PLUGINS" ] && [ ! -L "$CV2_QT_PLUGINS" ]; then
+#     mv "$CV2_QT_PLUGINS" "${CV2_QT_PLUGINS}.bak"
+#     ln -s "$PYQT5_QT_PLUGINS" "$CV2_QT_PLUGINS"
+# fi
+
+export QT_QPA_PLATFORM_PLUGIN_PATH=$PYQT5_QT_PLUGINS
 $PYTHON_EXEC main.py --config config/params.yaml --device_config config/device.yaml

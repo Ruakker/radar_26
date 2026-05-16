@@ -14,7 +14,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(ament_cmake_auto REQUIRED)
 ament_auto_find_build_dependencies()
 
-# RefSystem_V2
+# RefSystem_V2 功能开关
+option(REF_USE_UI "Enable UI drawing module" OFF)
+option(REF_USE_ROBOTS_COMMUNICATE "Enable multi-robot communication" OFF)
+option(REF_USE_CUSTOM "Enable custom message (0x0308)" OFF)
+option(REF_SENTRY_DECISION "Enable sentry autonomous decision" OFF)
+option(REF_RADAR_DECISION "Enable radar autonomous decision" ON)
+option(REF_RADAR_COORDINATE_SEND "Enable radar coordinate sending (requires REF_RADAR_DECISION)" ON)
+
 set(REF_SYSTEM_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/RefSystem_V2)
 set(REF_PLATFORM ${REF_SYSTEM_ROOT}/platform)
 
@@ -38,12 +45,34 @@ set(REF_SOURCES
   ${REF_SYSTEM_ROOT}/Communicate/drv_Communicate.c
   ${REF_SYSTEM_ROOT}/Custom/drv_Custom.c
   ${REF_SYSTEM_ROOT}/Custom/drv_utf.c
+  ${REF_SYSTEM_ROOT}/Decision/drv_Decision_cmd.c
   ${REF_SYSTEM_ROOT}/mod_RefSystem.c
 )
 
 add_library(refsystem STATIC ${REF_SOURCES})
 set_source_files_properties(${REF_SOURCES} PROPERTIES LANGUAGE C)
-target_compile_definitions(refsystem PUBLIC __linux__)
+
+set(REF_DEFINITIONS __linux__)
+if(REF_USE_UI)
+  list(APPEND REF_DEFINITIONS REF_USE_UI)
+endif()
+if(REF_USE_ROBOTS_COMMUNICATE)
+  list(APPEND REF_DEFINITIONS REF_USE_ROBOTS_COMMUNICATE)
+endif()
+if(REF_USE_CUSTOM)
+  list(APPEND REF_DEFINITIONS REF_USE_CUSTOM)
+endif()
+if(REF_SENTRY_DECISION)
+  list(APPEND REF_DEFINITIONS REF_SENTRY_DECISION)
+endif()
+if(REF_RADAR_DECISION)
+  list(APPEND REF_DEFINITIONS REF_RADAR_DECISION)
+endif()
+if(REF_RADAR_COORDINATE_SEND AND REF_RADAR_DECISION)
+  list(APPEND REF_DEFINITIONS REF_RADAR_COORDINATE_SEND)
+endif()
+
+target_compile_definitions(refsystem PUBLIC ${REF_DEFINITIONS})
 target_link_libraries(refsystem pthread rt)
 
 ament_auto_add_executable(virtual_referee_comm_node src/virtual_referee_comm_node.cpp)
