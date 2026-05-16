@@ -6,6 +6,7 @@
 #include <functional>
 #include <vector>
 #include <string>
+#include <cstring>
 #include <iostream>
 
 class ZmqReceiver {
@@ -56,7 +57,8 @@ public:
         try {
             std::cout << "[ZMQ] Connecting to " << endpoint_ << "..." << std::endl;
             socket_.connect(endpoint_);
-            
+            std::cout << "[ZMQ] Connected to " << endpoint_ << "..." << std::endl;
+
             running_ = true;
             // 启动后台线程
             worker_thread_ = std::thread(&ZmqReceiver::receive_loop, this);
@@ -114,4 +116,56 @@ private:
     std::thread worker_thread_;
     std::atomic<bool> running_{false}; // 线程安全标志位
     CallbackFunc callback_;
+};
+
+/**
+ * @brief 发送给 GNURadio 的干扰波难度命令
+ */
+struct GnuradioDifficultyCmd {
+    uint8_t difficulty;  // 1, 2, 或 3
+};
+
+/**
+ * @brief ZMQ 数据发送器
+ */
+class ZmqSender {
+public:
+    ZmqSender(const std::string& endpoint, int type = ZMQ_PUSH)
+        : context_(1), socket_(context_, type), endpoint_(endpoint) {}
+
+    ~ZmqSender() { stop(); }
+
+    ZmqSender(const ZmqSender&) = delete;
+    ZmqSender& operator=(const ZmqSender&) = delete;
+
+    void start() {
+        try {
+            std::cout << "[ZMQ Sender] Connecting to " << endpoint_ << "..." << std::endl;
+            socket_.connect(endpoint_);
+            std::cout << "[ZMQ Sender] Connected." << std::endl;
+        } catch (const zmq::error_t& e) {
+            std::cerr << "[ZMQ Sender] Connection failed: " << e.what() << std::endl;
+        }
+    }
+
+    void stop() {
+        socket_.close();
+    }
+
+    bool send(const uint8_t* data, size_t len) {
+        try {
+            zmq::message_t msg(len);
+            memcpy(msg.data(), data, len);
+            socket_.send(msg, zmq::send_flags::none);
+            return true;
+        } catch (const zmq::error_t& e) {
+            std::cerr << "[ZMQ Sender] Send failed: " << e.what() << std::endl;
+            return false;
+        }
+    }
+
+private:
+    zmq::context_t context_;
+    zmq::socket_t socket_;
+    std::string endpoint_;
 };

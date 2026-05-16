@@ -34,15 +34,66 @@ RefereeCommNode::RefereeCommNode()
     Attach_Ref_rec_callback(Index_game_robot_survivors, [](void* data) {
         if (instance) game_robot_hp_cb(instance, data);
     });
+    Attach_Ref_rec_callback(Index_radar_info_t, [](void* data) {
+        if (instance) radar_info_cb(instance, data);
+    });
 
     serial_port_.start([this](const uint8_t* data, size_t len) {
         parse_referee_data(data, len);
     });
 
+    // GNURadio ZMQ 通信
+    auto send_endpoint = this->declare_parameter<std::string>("gnuradio_send_endpoint", "tcp://127.0.0.1:5556");
+    auto info_recv_endpoint = this->declare_parameter<std::string>("gnuradio_info_recv_endpoint", "tcp://127.0.0.1:5557");
+    auto interference_recv_endpoint = this->declare_parameter<std::string>("gnuradio_interference_recv_endpoint", "tcp://127.0.0.1:5558");
+    auto heartbeat_ms = this->declare_parameter<int>("gnuradio_heartbeat_ms", 1000);
+
+    zmq_sender_ = std::make_unique<ZmqSender>(send_endpoint, ZMQ_PUSH);
+    zmq_sender_->start();
+
+    // 信息波接收 — 解析 DJI 协议帧，触发回调
+    gnuradio_info_receiver_ = std::make_unique<ZmqReceiver>(info_recv_endpoint, ZMQ_PULL);
+    gnuradio_info_receiver_->set_callback([this](const uint8_t* data, size_t len) {
+        std::string hex;
+        hex.reserve(len * 3);
+        for (size_t i = 0; i < len; ++i) {
+            char buf[4];
+            snprintf(buf, sizeof(buf), "%02X ", data[i]);
+            hex += buf;
+        }
+        RCLCPP_INFO(this->get_logger(), "GNURadio info recv [%zu bytes]: %s", len, hex.c_str());
+        parse_referee_data(data, len);
+    });
+    gnuradio_info_receiver_->start();
+
+    // 干扰波接收 — 同样走 DJI 协议解析
+    gnuradio_interference_receiver_ = std::make_unique<ZmqReceiver>(interference_recv_endpoint, ZMQ_PULL);
+    gnuradio_interference_receiver_->set_callback([this](const uint8_t* data, size_t len) {
+        std::string hex;
+        hex.reserve(len * 3);
+        for (size_t i = 0; i < len; ++i) {
+            char buf[4];
+            snprintf(buf, sizeof(buf), "%02X ", data[i]);
+            hex += buf;
+        }
+        RCLCPP_INFO(this->get_logger(), "GNURadio interference recv [%zu bytes]: %s", len, hex.c_str());
+        parse_referee_data(data, len);
+    });
+    gnuradio_interference_receiver_->start();
+
+    // 心跳定时器
+    heartbeat_timer_ = this->create_wall_timer(
+        std::chrono::milliseconds(heartbeat_ms),
+        [this]() { send_difficulty(last_difficulty_level_); });
+
     RCLCPP_INFO(this->get_logger(), "Referee Comm Node started");
 }
 
 RefereeCommNode::~RefereeCommNode() {
+    heartbeat_timer_.reset();
+    if (gnuradio_info_receiver_) gnuradio_info_receiver_->stop();
+    if (gnuradio_interference_receiver_) gnuradio_interference_receiver_->stop();
+    if (zmq_sender_) zmq_sender_->stop();
     serial_port_.stop();
 }
 
@@ -52,6 +103,23 @@ void RefereeCommNode::parse_referee_data(const uint8_t* data, size_t len) {
     }
     std::lock_guard<std::mutex> lock(parse_mutex_);
     DJI_ProtocolParse(const_cast<uint8_t*>(data), static_cast<uint16_t>(len));
+}
+
+void RefereeCommNode::send_difficulty(uint8_t difficulty) {
+    if (difficulty < 1 || difficulty > 3) return;
+    GnuradioDifficultyCmd cmd{difficulty};
+    std::lock_guard<std::mutex> lock(sender_mutex_);
+    if (zmq_sender_) {
+        zmq_sender_->send(reinterpret_cast<const uint8_t*>(&cmd), sizeof(cmd));
+        RCLCPP_INFO(this->get_logger(), "Sent difficulty command to GNURadio: %u", difficulty);
+    }
+}
+
+void RefereeCommNode::notify_difficulty_change(uint8_t difficulty) {
+    if (difficulty < 1 || difficulty > 3) return;
+    if (difficulty == last_difficulty_level_) return;
+    last_difficulty_level_ = difficulty;
+    send_difficulty(difficulty);
 }
 
 int main(int argc, char* argv[]) {

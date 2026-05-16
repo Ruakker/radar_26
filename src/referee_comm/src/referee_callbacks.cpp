@@ -91,9 +91,12 @@ void radar_info_cb(RefereeCommNode* node, void* data) {
     msg.header.stamp = node->get_clock()->now();
     msg.header.frame_id = "referee";
 
-    msg.double_vulnerability_count_remaining = (radar_info->radar_info >> 0) & 0x01;
-    msg.is_double_vulnerability_active = (radar_info->radar_info >> 1) & 0x01;
-    msg.interference_difficulty_level = (radar_info->radar_info >> 2) & 0x03;
-    msg.can_modify_password = (radar_info->radar_info >> 4) & 0x01;
+    msg.double_vulnerability_count_remaining = (radar_info->radar_info >> 0) & 0x03;
+    msg.is_double_vulnerability_active = (radar_info->radar_info >> 2) & 0x01;
+    msg.interference_difficulty_level = (radar_info->radar_info >> 3) & 0x03;
+    msg.can_modify_password = (radar_info->radar_info >> 5) & 0x01;
     node->radar_info_pub()->publish(msg);
+
+    // 干扰波难度变化时通知 GNURadio
+    node->notify_difficulty_change(msg.interference_difficulty_level);
 }

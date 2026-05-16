@@ -3,3 +3,9 @@ referee_comm_node:
     # Serial port configuration
     serial_port: "/dev/ttyREFEREE"
     baud_rate: 115200
+
+    # GNURadio ZMQ endpoints
+    gnuradio_send_endpoint: "tcp://127.0.0.1:5555"
+    gnuradio_info_recv_endpoint: "tcp://127.0.0.1:5556"
+    gnuradio_interference_recv_endpoint: "tcp://127.0.0.1:5557"
+    gnuradio_heartbeat_ms: 1000
