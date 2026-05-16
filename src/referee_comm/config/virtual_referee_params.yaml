@@ -57,17 +57,3 @@ virtual_referee_comm_node:
       power_management_gimbal_output: 1
       power_management_chassis_output: 1
       power_management_shooter_output: 1
-    sentry_info:
-      frequency: 1.0
-      # 0:FRIENDLY_HERO_1, 1:FRIENDLY_ENGINEER_2, 2:FRIENDLY_INFANTRY_3
-      # 3:FRIENDLY_INFANTRY_4, 4:FRIENDLY_SENTRY_7
-      f_target_0_x: 0
-      f_target_0_y: 0
-      f_target_1_x: 0
-      f_target_1_y: 0
-      f_target_2_x: 0
-      f_target_2_y: 0
-      f_target_3_x: 0
-      f_target_3_y: 0
-      f_target_4_x: 0
-      f_target_4_y: 0

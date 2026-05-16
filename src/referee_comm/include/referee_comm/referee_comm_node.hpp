@@ -11,7 +11,6 @@
 #include "radar_interfaces/msg/radar_info.hpp"
 #include "radar_interfaces/msg/radar_mark_data.hpp"
 #include "radar_interfaces/msg/robot_status.hpp"
-#include "radar_interfaces/msg/sentry_info.hpp"
 #include "radar_interfaces/msg/target_pos.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -34,8 +33,6 @@ public:
     const rclcpp::Publisher<radar_interfaces::msg::RadarInfo>::SharedPtr& radar_info_pub() const { return radar_info_pub_; }
     const rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr& radar_mark_data_pub() const { return radar_mark_data_pub_; }
     const rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr& robot_status_pub() const { return robot_status_pub_; }
-    const rclcpp::Publisher<radar_interfaces::msg::SentryInfo>::SharedPtr& sentry_info_pub() const { return sentry_info_pub_; }
-
     void notify_difficulty_change(uint8_t difficulty);
 
     // Getters for message buffers
@@ -45,8 +42,6 @@ public:
     radar_interfaces::msg::RadarInfo& radar_info_msg() { return radar_info_msg_; }
     radar_interfaces::msg::RadarMarkData& radar_mark_data_msg() { return radar_mark_data_msg_; }
     radar_interfaces::msg::RobotStatus& robot_status_msg() { return robot_status_msg_; }
-    radar_interfaces::msg::SentryInfo& sentry_info_msg() { return sentry_info_msg_; }
-
 private:
     void parse_referee_data(const uint8_t* data, size_t len);
     void send_difficulty(uint8_t difficulty);
@@ -61,16 +56,12 @@ private:
     rclcpp::Publisher<radar_interfaces::msg::RadarInfo>::SharedPtr radar_info_pub_;
     rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr radar_mark_data_pub_;
     rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr robot_status_pub_;
-    rclcpp::Publisher<radar_interfaces::msg::SentryInfo>::SharedPtr sentry_info_pub_;
-
     radar_interfaces::msg::DartInfo dart_info_msg_;
     radar_interfaces::msg::GameRobotHP game_robot_hp_msg_;
     radar_interfaces::msg::GameStatus game_status_msg_;
     radar_interfaces::msg::RadarInfo radar_info_msg_;
     radar_interfaces::msg::RadarMarkData radar_mark_data_msg_;
     radar_interfaces::msg::RobotStatus robot_status_msg_;
-    radar_interfaces::msg::SentryInfo sentry_info_msg_;
-
     std::unique_ptr<ZmqReceiver> zmq_receiver_;
 
     // GNURadio ZMQ 通信

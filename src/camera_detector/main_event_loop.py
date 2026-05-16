@@ -13,7 +13,6 @@ from transform.ray_renderer import PixelToWorld
 from threading import Thread, Event
 import logging
 import time
-from copy import deepcopy
 
 
 logging.basicConfig(level=logging.INFO)
@@ -201,7 +200,7 @@ class MainEventLoop:
                     continue
                 # Process the frame with the tracker
                 self.tracks, self.detect_vis_img, self.track_vis_img = (
-                    self.tracker.track(frame, faction=self.faction, sentry_info_list=self.referee.sentry_info_msg.f_target_pos)
+                    self.tracker.track(frame, faction=self.faction)
                 )
 
                 # Get faction of the image
@@ -215,34 +214,6 @@ class MainEventLoop:
                             x=int(track.pos_2d_uwb[0] * 100),
                             y=int(track.pos_2d_uwb[1] * 100),
                             is_valid=True,
-                        )
-
-                    elif (
-                        track.class_id <= 4
-                        and self.faction == FACTION.BLUE
-                        and self.referee.sentry_info_msg.f_target_pos[
-                            track.class_id
-                        ].is_valid
-                    ):  # friendly BLUE
-                        self.divisions_pos[division_idx] = deepcopy(
-                            self.referee.sentry_info_msg.f_target_pos[track.class_id]
-                        )
-
-                    elif (
-                        track.class_id >= 5
-                        and self.faction
-                        in (
-                            FACTION.RED,
-                            FACTION.UNKNOWN,
-                        )
-                        and self.referee.sentry_info_msg.f_target_pos[
-                            track.class_id - 5
-                        ].is_valid
-                    ):  # friendly RED or UNKNOWN
-                        self.divisions_pos[division_idx] = deepcopy(
-                            self.referee.sentry_info_msg.f_target_pos[
-                                track.class_id - 5
-                            ]
                         )
 
                     elif track.is_start_guess:

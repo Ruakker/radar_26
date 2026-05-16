@@ -22,7 +22,7 @@ rosidl_generate_interfaces(radar_interfaces
   "msg/RadarDecisionCmd.msg"
   "msg/RadarMarkData.msg"
   "msg/RobotStatus.msg"
-  "msg/SentryInfo.msg"
+
   "msg/TargetPos.msg"
 
   DEPENDENCIES

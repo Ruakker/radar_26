@@ -7,7 +7,6 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import Header
 from builtin_interfaces.msg import Time
-from tracker.CascadeMatchTracker.type import RefereeDivision2dPosition
 
 from radar_interfaces.msg import (
     EnemyAerialDartStatus,
@@ -18,7 +17,6 @@ from radar_interfaces.msg import (
     RadarInfo,
     RadarMarkData,
     RobotStatus,
-    SentryInfo,
     RadarClientCmd,
     RadarCustomCmd,
     RadarDecisionCmd,
@@ -106,18 +104,6 @@ class RadarClientCmdMessage:
         self.r6_aerial_y = kwargs.get("r6_aerial_y", 0)
         self.r7_sentry_x = kwargs.get("r7_sentry_x", 0)
         self.r7_sentry_y = kwargs.get("r7_sentry_y", 0)
-
-
-class SentryInfoMessage:
-    """
-    从哨兵机器人接收的我方机器人定位信息
-    F1英雄、F2工程、F3步兵、F4步兵、F7哨兵
-    """
-
-    def __init__(self, **kwargs):
-        self.f_target_pos: list[RefereeDivision2dPosition] = kwargs.get(
-            "f_target_pos", [RefereeDivision2dPosition() for _ in range(5)]
-        )
 
 
 class DartInfoMessage:
@@ -224,7 +210,6 @@ class RefereeRosClient(Node):
         self.declare_parameter(
             "referee.topic_radar_decision", "/referee/radar_info"
         )
-        self.declare_parameter("referee.topic_sentry_info", "/referee/sentry_info")
         self.declare_parameter(
             "perception.topic_enemy_aerial_dart_status",
             "/perception/enemy_aerial_dart_status",
@@ -242,9 +227,7 @@ class RefereeRosClient(Node):
         )
 
         # Status flags
-        self.sentry_connected_flag = False
         self.referee_connected_flag = False
-        self.last_sentry_msg_time = 0.0
         self.last_referee_msg_time = 0.0
         self.last_enemy_aerial_dart_msg_time = 0.0
         self.faction = FACTION.UNKNOWN
@@ -252,7 +235,6 @@ class RefereeRosClient(Node):
         # Data containers
         self.radar_custom_cmd_msg = RadarCustomCmdMessage()
         self.radar_client_cmd_msg = RadarClientCmdMessage()
-        self.sentry_info_msg = SentryInfoMessage()
         self.dart_info = DartInfoMessage()
         self.enemy_aerial_dart_info = EnemyAerialDartStatusMessage()
         self.radar_mark_data_msg = RadarMarkDataMessage()
@@ -325,15 +307,6 @@ class RefereeRosClient(Node):
                     msg_type=RadarInfo,
                     topic=topic_name,
                     callback=self.radar_decision_cb,
-                    qos_profile=qos_profile_sensor_data,
-                )
-        if SentryInfo:
-            topic_name = self.get_parameter("referee.topic_sentry_info").value
-            if topic_name:
-                self.create_subscription(
-                    msg_type=SentryInfo,
-                    topic=topic_name,
-                    callback=self.sentry_info_cb,
                     qos_profile=qos_profile_sensor_data,
                 )
         if EnemyAerialDartStatus:
@@ -409,9 +382,6 @@ class RefereeRosClient(Node):
 
     def is_referee_connected(self):
         return self.referee_connected_flag
-
-    def is_sentry_connected(self):
-        return self.sentry_connected_flag
 
     def get_faction(self):
         return self.faction
@@ -556,18 +526,6 @@ class RefereeRosClient(Node):
         )
         self.radar_info_msg.can_modify_password = msg.can_modify_password
 
-    def sentry_info_cb(self, msg: SentryInfo):
-        self.sentry_connected_flag = True
-        self.last_sentry_msg_time = time.time()
-
-        for i, target in enumerate(msg.f_target_pos):
-            if (target.x == 0) and (target.y == 0):
-                self.sentry_info_msg.f_target_pos[i].is_valid = False
-            else:
-                self.sentry_info_msg.f_target_pos[i].is_valid = True
-            self.sentry_info_msg.f_target_pos[i].x = target.x
-            self.sentry_info_msg.f_target_pos[i].y = target.y
-
     def enemy_aerial_dart_status_cb(self, msg: EnemyAerialDartStatus):
         self.last_enemy_aerial_dart_msg_time = time.time()
 
@@ -671,11 +629,6 @@ class RefereeRosClient(Node):
     def timer_callback(self):
         # 0.1s per loop
         now = time.time()
-        if now - self.last_sentry_msg_time > 1.2:  # 1.2s timeout
-            self.sentry_connected_flag = False
-            for target_pos in self.sentry_info_msg.f_target_pos:
-                target_pos.is_valid = False
-
         if now - self.last_referee_msg_time > 1.2:  # 1.2s timeout
             self.referee_connected_flag = False
 

@@ -11,7 +11,6 @@
 #include "radar_interfaces/msg/radar_info.hpp"
 #include "radar_interfaces/msg/radar_mark_data.hpp"
 #include "radar_interfaces/msg/robot_status.hpp"
-#include "radar_interfaces/msg/sentry_info.hpp"
 // TargetPos is not a topic, but used in others
 #include "radar_interfaces/msg/target_pos.hpp"
 
@@ -31,8 +30,6 @@ public:
     radar_info_pub_ = this->create_publisher<radar_interfaces::msg::RadarInfo>("referee/radar_info", qos);
     radar_mark_data_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkData>("referee/radar_mark_data", qos);
     robot_status_pub_ = this->create_publisher<radar_interfaces::msg::RobotStatus>("referee/robot_status", qos);
-    sentry_info_pub_ = this->create_publisher<radar_interfaces::msg::SentryInfo>("referee/sentry_info", qos);
-
     // Initialize messages with parameters
     init_messages();
 
@@ -125,15 +122,6 @@ private:
     robot_status_msg_.power_management_chassis_output = this->get_parameter("robot_status.power_management_chassis_output").as_int();
     robot_status_msg_.power_management_shooter_output = this->get_parameter("robot_status.power_management_shooter_output").as_int();
 
-    // SentryInfo
-    for (int i = 0; i < 5; ++i) {
-      std::string x_param = "sentry_info.f_target_" + std::to_string(i) + "_x";
-      std::string y_param = "sentry_info.f_target_" + std::to_string(i) + "_y";
-      this->declare_parameter(x_param, 0);
-      this->declare_parameter(y_param, 0);
-      sentry_info_msg_.f_target_pos[i].x = this->get_parameter(x_param).as_int();
-      sentry_info_msg_.f_target_pos[i].y = this->get_parameter(y_param).as_int();
-    }
   }
 
   void create_timers()
@@ -200,14 +188,6 @@ private:
         robot_status_pub_->publish(robot_status_msg_);
       });
 
-    // SentryInfo
-    sentry_info_timer_ = this->create_wall_timer(
-      std::chrono::duration<double>(1.0 / get_freq("sentry_info.frequency")),
-      [this]() {
-        sentry_info_msg_.header.stamp = this->now();
-        sentry_info_msg_.header.frame_id = "referee";
-        sentry_info_pub_->publish(sentry_info_msg_);
-      });
   }
 
   rclcpp::TimerBase::SharedPtr dart_info_timer_;
@@ -216,23 +196,18 @@ private:
   rclcpp::TimerBase::SharedPtr radar_info_timer_;
   rclcpp::TimerBase::SharedPtr radar_mark_data_timer_;
   rclcpp::TimerBase::SharedPtr robot_status_timer_;
-  rclcpp::TimerBase::SharedPtr sentry_info_timer_;
-
   rclcpp::Publisher<radar_interfaces::msg::DartInfo>::SharedPtr dart_info_pub_;
   rclcpp::Publisher<radar_interfaces::msg::GameRobotHP>::SharedPtr game_robot_hp_pub_;
   rclcpp::Publisher<radar_interfaces::msg::GameStatus>::SharedPtr game_status_pub_;
   rclcpp::Publisher<radar_interfaces::msg::RadarInfo>::SharedPtr radar_info_pub_;
   rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr radar_mark_data_pub_;
   rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr robot_status_pub_;
-  rclcpp::Publisher<radar_interfaces::msg::SentryInfo>::SharedPtr sentry_info_pub_;
-
   radar_interfaces::msg::DartInfo dart_info_msg_;
   radar_interfaces::msg::GameRobotHP game_robot_hp_msg_;
   radar_interfaces::msg::GameStatus game_status_msg_;
   radar_interfaces::msg::RadarInfo radar_info_msg_;
   radar_interfaces::msg::RadarMarkData radar_mark_data_msg_;
   radar_interfaces::msg::RobotStatus robot_status_msg_;
-  radar_interfaces::msg::SentryInfo sentry_info_msg_;
 };
 
 int main(int argc, char * argv[])

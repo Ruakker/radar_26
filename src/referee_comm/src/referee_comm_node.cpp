@@ -16,8 +16,6 @@ RefereeCommNode::RefereeCommNode()
     radar_info_pub_ = this->create_publisher<radar_interfaces::msg::RadarInfo>("referee/radar_info", qos);
     radar_mark_data_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkData>("referee/radar_mark_data", qos);
     robot_status_pub_ = this->create_publisher<radar_interfaces::msg::RobotStatus>("referee/robot_status", qos);
-    sentry_info_pub_ = this->create_publisher<radar_interfaces::msg::SentryInfo>("referee/sentry_info", qos);
-
     static RefereeCommNode* instance = this;
     Attach_Ref_rec_callback(Index_game_robot_status, [](void* data) {
         if (instance) robot_status_cb(instance, data);

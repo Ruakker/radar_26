@@ -253,11 +253,9 @@ class RadarStationMainWindow(QMainWindow):
 
         # 连接状态指示器
         self.referee_status = StatusIndicator("裁判系统接收")
-        self.sentry_status = StatusIndicator("哨兵通讯接收")
         self.camera_status = StatusIndicator("相机连接")
 
         layout.addWidget(self.referee_status)
-        layout.addWidget(self.sentry_status)
         layout.addWidget(self.camera_status)
 
         # 相机帧率显示
@@ -586,10 +584,6 @@ class RadarStationMainWindow(QMainWindow):
         if self.referee and hasattr(self.referee, "is_referee_connected"):
             referee_connected = self.referee.is_referee_connected()
             self.referee_status.update_status(referee_connected)
-
-        if self.referee and hasattr(self.referee, "is_sentry_connected"):
-            sentry_connected = self.referee.is_sentry_connected()
-            self.sentry_status.update_status(sentry_connected)
 
         FACTION = type(self.referee.get_faction()) if self.referee and hasattr(self.referee, "get_faction") else None
 
