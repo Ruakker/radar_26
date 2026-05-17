@@ -20,6 +20,8 @@ RefereeCommNode::RefereeCommNode()
     radar_mark_data_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkData>("referee/radar_mark_data", qos);
     robot_status_pub_ = this->create_publisher<radar_interfaces::msg::RobotStatus>("referee/robot_status", qos);
     static RefereeCommNode* instance = this;
+
+    // ===== 串口路径：RefSystem_V2 回调 =====
     Attach_Ref_rec_callback(Index_game_robot_status, [](void* data) {
         if (instance) robot_status_cb(instance, data);
     });
@@ -39,6 +41,22 @@ RefereeCommNode::RefereeCommNode()
         if (instance) radar_info_cb(instance, data);
     });
 
+    // 雷达决策：注册回调（必须在 RefSystem_Init 之前）
+    Decision_Set_Operation(
+        []() -> radar_cmd_info_t {
+            if (!instance) return radar_cmd_info_t{};
+            std::lock_guard<std::mutex> lock(instance->radar_cmd_mutex_);
+            RCLCPP_INFO(instance->get_logger(), "Radar command data sent");
+            return instance->radar_cmd_data_;
+        },
+        []() -> radar_map_robot_data_t {
+            if (!instance) return radar_map_robot_data_t{};
+            std::lock_guard<std::mutex> lock(instance->radar_map_mutex_);
+            RCLCPP_INFO(instance->get_logger(), "Radar map data sent");
+            return instance->radar_map_data_;
+        }
+    );
+
     // 在独立线程中初始化裁判系统（会阻塞等待 self_id）
     init_thread_ = std::thread([this]() {
         RCLCPP_INFO(this->get_logger(), "RefSystem_Init: waiting for self_id...");
@@ -50,6 +68,29 @@ RefereeCommNode::RefereeCommNode()
         }
     });
 
+    // ===== ZMQ 路径：独立 DJI 协议解析 =====
+    // 信息波流：0x0A01~0x0A05（数据自动存储，暂无额外回调）
+    zmq_info_stream_ = zmq_parser_.add_stream();
+    // 干扰波流：0x0A06
+    zmq_interference_stream_ = zmq_parser_.add_stream();
+
+    // 0x0A06 干扰波密钥 → 填充 radar_cmd_data_
+    zmq_parser_.attach_callback(Index_opponent_key_t, [](void* data) {
+        if (!instance) return;
+        auto* key = static_cast<opponent_key_t*>(data);
+        std::lock_guard<std::mutex> lock(instance->radar_cmd_mutex_);
+        instance->radar_cmd_data_.password_cmd = 2;  // 将破解密钥提交给服务器验证
+        instance->radar_cmd_data_.password_1 = key->opponent_key_1;
+        instance->radar_cmd_data_.password_2 = key->opponent_key_2;
+        instance->radar_cmd_data_.password_3 = key->opponent_key_3;
+        instance->radar_cmd_data_.password_4 = key->opponent_key_4;
+        instance->radar_cmd_data_.password_5 = key->opponent_key_5;
+        instance->radar_cmd_data_.password_6 = key->opponent_key_6;
+        RCLCPP_INFO(instance->get_logger(), "Received opponent key: [%c%c%c%c%c%c]",
+                    key->opponent_key_1, key->opponent_key_2, key->opponent_key_3,
+                    key->opponent_key_4, key->opponent_key_5, key->opponent_key_6);
+    });
+
     // GNURadio ZMQ 通信
     auto send_endpoint = this->declare_parameter<std::string>("gnuradio_send_endpoint", "tcp://127.0.0.1:5556");
     auto info_recv_endpoint = this->declare_parameter<std::string>("gnuradio_info_recv_endpoint", "tcp://127.0.0.1:5557");
@@ -59,35 +100,28 @@ RefereeCommNode::RefereeCommNode()
     zmq_sender_ = std::make_unique<ZmqSender>(send_endpoint, ZMQ_PUSH);
     zmq_sender_->start();
 
-    // 信息波接收 — 解析 DJI 协议帧，触发回调
+    // 信息波接收 → ZMQ 独立解析器
     gnuradio_info_receiver_ = std::make_unique<ZmqReceiver>(info_recv_endpoint, ZMQ_PULL);
     gnuradio_info_receiver_->set_callback([this](const uint8_t* data, size_t len) {
-        std::string hex;
-        hex.reserve(len * 3);
-        for (size_t i = 0; i < len; ++i) {
-            char buf[4];
-            snprintf(buf, sizeof(buf), "%02X ", data[i]);
-            hex += buf;
-        }
-        RCLCPP_INFO(this->get_logger(), "GNURadio info recv [%zu bytes]: %s", len, hex.c_str());
-        parse_referee_data(data, len);
+        RCLCPP_DEBUG(this->get_logger(), "GNURadio info recv [%zu bytes]", len);
+        zmq_parser_.parse(zmq_info_stream_, data, len);
     });
     gnuradio_info_receiver_->start();
 
-    // 干扰波接收 — 同样走 DJI 协议解析
+    // 干扰波接收 → ZMQ 独立解析器
     gnuradio_interference_receiver_ = std::make_unique<ZmqReceiver>(interference_recv_endpoint, ZMQ_PULL);
     gnuradio_interference_receiver_->set_callback([this](const uint8_t* data, size_t len) {
-        std::string hex;
-        hex.reserve(len * 3);
-        for (size_t i = 0; i < len; ++i) {
-            char buf[4];
-            snprintf(buf, sizeof(buf), "%02X ", data[i]);
-            hex += buf;
-        }
-        RCLCPP_INFO(this->get_logger(), "GNURadio interference recv [%zu bytes]: %s", len, hex.c_str());
-        parse_referee_data(data, len);
+        RCLCPP_DEBUG(this->get_logger(), "GNURadio interference recv [%zu bytes]", len);
+        zmq_parser_.parse(zmq_interference_stream_, data, len);
     });
     gnuradio_interference_receiver_->start();
+
+    // 雷达坐标订阅
+    radar_client_cmd_sub_ = this->create_subscription<radar_interfaces::msg::RadarClientCmd>(
+        "referee/radar_client_cmd", qos,
+        [this](const radar_interfaces::msg::RadarClientCmd::SharedPtr msg) {
+            radar_client_cmd_cb(msg);
+        });
 
     // 心跳定时器
     heartbeat_timer_ = this->create_wall_timer(
@@ -105,14 +139,6 @@ RefereeCommNode::~RefereeCommNode() {
     if (init_thread_.joinable()) init_thread_.join();
 }
 
-void RefereeCommNode::parse_referee_data(const uint8_t* data, size_t len) {
-    if (data == nullptr || len == 0) {
-        return;
-    }
-    std::lock_guard<std::mutex> lock(parse_mutex_);
-    DJI_ProtocolParse(const_cast<uint8_t*>(data), static_cast<uint16_t>(len));
-}
-
 void RefereeCommNode::send_difficulty(uint8_t difficulty) {
     if (difficulty < 1 || difficulty > 3) return;
     GnuradioDifficultyCmd cmd{difficulty};
@@ -128,6 +154,35 @@ void RefereeCommNode::notify_difficulty_change(uint8_t difficulty) {
     if (difficulty == last_difficulty_level_) return;
     last_difficulty_level_ = difficulty;
     send_difficulty(difficulty);
+}
+
+void RefereeCommNode::radar_client_cmd_cb(const radar_interfaces::msg::RadarClientCmd::SharedPtr msg) {
+    std::lock_guard<std::mutex> lock(radar_map_mutex_);
+    // multi_target_pos[0-5] = blue(opponent), [6-11] = red(ally)
+    radar_map_data_.opponent_hero_position_x      = msg->multi_target_pos[0].x;
+    radar_map_data_.opponent_hero_position_y      = msg->multi_target_pos[0].y;
+    radar_map_data_.opponent_engineer_position_x  = msg->multi_target_pos[1].x;
+    radar_map_data_.opponent_engineer_position_y  = msg->multi_target_pos[1].y;
+    radar_map_data_.opponent_infantry_3_position_x = msg->multi_target_pos[2].x;
+    radar_map_data_.opponent_infantry_3_position_y = msg->multi_target_pos[2].y;
+    radar_map_data_.opponent_infantry_4_position_x = msg->multi_target_pos[3].x;
+    radar_map_data_.opponent_infantry_4_position_y = msg->multi_target_pos[3].y;
+    radar_map_data_.opponent_aerial_position_x    = msg->multi_target_pos[4].x;
+    radar_map_data_.opponent_aerial_position_y    = msg->multi_target_pos[4].y;
+    radar_map_data_.opponent_sentry_position_x    = msg->multi_target_pos[5].x;
+    radar_map_data_.opponent_sentry_position_y    = msg->multi_target_pos[5].y;
+    radar_map_data_.ally_hero_position_x          = msg->multi_target_pos[6].x;
+    radar_map_data_.ally_hero_position_y          = msg->multi_target_pos[6].y;
+    radar_map_data_.ally_engineer_position_x      = msg->multi_target_pos[7].x;
+    radar_map_data_.ally_engineer_position_y      = msg->multi_target_pos[7].y;
+    radar_map_data_.ally_infantry_3_position_x    = msg->multi_target_pos[8].x;
+    radar_map_data_.ally_infantry_3_position_y    = msg->multi_target_pos[8].y;
+    radar_map_data_.ally_infantry_4_position_x    = msg->multi_target_pos[9].x;
+    radar_map_data_.ally_infantry_4_position_y    = msg->multi_target_pos[9].y;
+    radar_map_data_.ally_aerial_position_x        = msg->multi_target_pos[10].x;
+    radar_map_data_.ally_aerial_position_y        = msg->multi_target_pos[10].y;
+    radar_map_data_.ally_sentry_position_x        = msg->multi_target_pos[11].x;
+    radar_map_data_.ally_sentry_position_y        = msg->multi_target_pos[11].y;
 }
 
 int main(int argc, char* argv[]) {

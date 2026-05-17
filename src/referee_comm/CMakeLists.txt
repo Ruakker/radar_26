@@ -80,6 +80,7 @@ ament_auto_add_executable(virtual_referee_comm_node src/virtual_referee_comm_nod
 ament_auto_add_executable(referee_comm_node
   src/referee_comm_node.cpp
   src/referee_callbacks.cpp
+  src/zmq_dji_parser.cpp
 )
 
 target_compile_definitions(referee_comm_node PRIVATE __linux__)

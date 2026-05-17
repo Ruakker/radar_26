@@ -9,6 +9,7 @@
 #include "radar_interfaces/msg/dart_info.hpp"
 #include "radar_interfaces/msg/game_robot_hp.hpp"
 #include "radar_interfaces/msg/game_status.hpp"
+#include "radar_interfaces/msg/radar_client_cmd.hpp"
 #include "radar_interfaces/msg/radar_info.hpp"
 #include "radar_interfaces/msg/radar_mark_data.hpp"
 #include "radar_interfaces/msg/robot_status.hpp"
@@ -16,6 +17,7 @@
 #include "rclcpp/rclcpp.hpp"
 
 #include "referee_comm/zmq.hpp"
+#include "referee_comm/zmq_dji_parser.hpp"
 
 extern "C" {
 #include "mod_RefSystem.h"
@@ -42,12 +44,18 @@ public:
     radar_interfaces::msg::RadarInfo& radar_info_msg() { return radar_info_msg_; }
     radar_interfaces::msg::RadarMarkData& radar_mark_data_msg() { return radar_mark_data_msg_; }
     radar_interfaces::msg::RobotStatus& robot_status_msg() { return robot_status_msg_; }
+
+    // 雷达决策数据访问（供 Decision_Set_Operation 回调使用）
+    radar_map_robot_data_t radar_map_data_{};
+    std::mutex radar_map_mutex_;
+    radar_cmd_info_t radar_cmd_data_{};
+    std::mutex radar_cmd_mutex_;
+
 private:
-    void parse_referee_data(const uint8_t* data, size_t len);
     void send_difficulty(uint8_t difficulty);
+    void radar_client_cmd_cb(const radar_interfaces::msg::RadarClientCmd::SharedPtr msg);
 
     std::thread init_thread_;
-    std::mutex parse_mutex_;
     std::mutex sender_mutex_;
 
     rclcpp::Publisher<radar_interfaces::msg::DartInfo>::SharedPtr dart_info_pub_;
@@ -71,4 +79,12 @@ private:
     uint8_t last_difficulty_level_{1};
 
     rclcpp::TimerBase::SharedPtr heartbeat_timer_;
+
+    // 雷达决策
+    rclcpp::Subscription<radar_interfaces::msg::RadarClientCmd>::SharedPtr radar_client_cmd_sub_;
+
+    // ZMQ DJI 协议解析器（独立于串口路径）
+    ZmqDjiParser zmq_parser_;
+    int zmq_info_stream_{-1};
+    int zmq_interference_stream_{-1};
 };
