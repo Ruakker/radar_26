@@ -9,3 +9,6 @@ referee_comm_node:
     gnuradio_info_recv_endpoint: "tcp://127.0.0.1:5556"
     gnuradio_interference_recv_endpoint: "tcp://127.0.0.1:5557"
     gnuradio_heartbeat_ms: 1000
+
+    # 0x0A01 敌方坐标超时（ms），超时后回退到 ROS 订阅数据
+    sdr_pos_timeout_ms: 1000

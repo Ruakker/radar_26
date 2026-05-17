@@ -52,7 +52,23 @@ RefereeCommNode::RefereeCommNode()
         []() -> radar_map_robot_data_t {
             if (!instance) return radar_map_robot_data_t{};
             std::lock_guard<std::mutex> lock(instance->radar_map_mutex_);
-            RCLCPP_INFO(instance->get_logger(), "Radar map data sent");
+            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - instance->zmq_opponent_pos_time_).count();
+            if (elapsed < instance->sdr_pos_timeout_ms_) {
+                auto& z = instance->zmq_opponent_pos_;
+                instance->radar_map_data_.opponent_hero_position_x = z.opponent_hero_position_x;
+                instance->radar_map_data_.opponent_hero_position_y = z.opponent_hero_position_y;
+                instance->radar_map_data_.opponent_engineer_position_x = z.opponent_engineer_position_x;
+                instance->radar_map_data_.opponent_engineer_position_y = z.opponent_engineer_position_y;
+                instance->radar_map_data_.opponent_infantry_3_position_x = z.opponent_infantry_3_position_x;
+                instance->radar_map_data_.opponent_infantry_3_position_y = z.opponent_infantry_3_position_y;
+                instance->radar_map_data_.opponent_infantry_4_position_x = z.opponent_infantry_4_position_x;
+                instance->radar_map_data_.opponent_infantry_4_position_y = z.opponent_infantry_4_position_y;
+                instance->radar_map_data_.opponent_aerial_position_x = z.opponent_aerial_position_x;
+                instance->radar_map_data_.opponent_aerial_position_y = z.opponent_aerial_position_y;
+                instance->radar_map_data_.opponent_sentry_position_x = z.opponent_sentry_position_x;
+                instance->radar_map_data_.opponent_sentry_position_y = z.opponent_sentry_position_y;
+            }
             return instance->radar_map_data_;
         }
     );
@@ -91,11 +107,21 @@ RefereeCommNode::RefereeCommNode()
                     key->opponent_key_4, key->opponent_key_5, key->opponent_key_6);
     });
 
+    // 0x0A01 敌方坐标 → 优先于 ROS 订阅数据
+    zmq_parser_.attach_callback(Index_opponent_position_t, [](void* data) {
+        if (!instance) return;
+        auto* pos = static_cast<opponent_position_t*>(data);
+        std::lock_guard<std::mutex> lock(instance->radar_map_mutex_);
+        instance->zmq_opponent_pos_ = *pos;
+        instance->zmq_opponent_pos_time_ = std::chrono::steady_clock::now();
+    });
+
     // GNURadio ZMQ 通信
     auto send_endpoint = this->declare_parameter<std::string>("gnuradio_send_endpoint", "tcp://127.0.0.1:5556");
     auto info_recv_endpoint = this->declare_parameter<std::string>("gnuradio_info_recv_endpoint", "tcp://127.0.0.1:5557");
     auto interference_recv_endpoint = this->declare_parameter<std::string>("gnuradio_interference_recv_endpoint", "tcp://127.0.0.1:5558");
     auto heartbeat_ms = this->declare_parameter<int>("gnuradio_heartbeat_ms", 1000);
+    sdr_pos_timeout_ms_ = this->declare_parameter<int>("sdr_pos_timeout_ms", 1000);
 
     zmq_sender_ = std::make_unique<ZmqSender>(send_endpoint, ZMQ_PUSH);
     zmq_sender_->start();

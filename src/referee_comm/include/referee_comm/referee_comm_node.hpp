@@ -87,4 +87,9 @@ private:
     ZmqDjiParser zmq_parser_;
     int zmq_info_stream_{-1};
     int zmq_interference_stream_{-1};
+
+    // 0x0A01 敌方坐标（ZMQ 优先，超时回退 ROS）
+    opponent_position_t zmq_opponent_pos_{};
+    std::chrono::steady_clock::time_point zmq_opponent_pos_time_{};
+    int sdr_pos_timeout_ms_{1000};
 };
