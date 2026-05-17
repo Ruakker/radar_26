@@ -37,6 +37,8 @@ void dart_info_cb(RefereeCommNode* node, void* data) {
     msg.accumulated_hit_count = dart_info->dart_info.opponent_hit_count;
     msg.selected_target = dart_info->dart_info.selected_target;
     node->dart_info_pub()->publish(msg);
+
+    node->on_dart_info_update(dart_info->dart_info.selected_target);
 }
 
 void radar_mark_data_cb(RefereeCommNode* node, void* data) {
@@ -73,6 +75,8 @@ void game_status_cb(RefereeCommNode* node, void* data) {
     msg.stage_remain_time = game_status->stage_remain_time;
     msg.sync_time_stamp = game_status->SyncTimeStamp;
     node->game_status_pub()->publish(msg);
+
+    node->on_game_status_update(game_status->stage_remain_time);
 }
 
 void game_robot_hp_cb(RefereeCommNode* node, void* data) {
@@ -91,6 +95,8 @@ void game_robot_hp_cb(RefereeCommNode* node, void* data) {
     msg.ally_outpost_hp = game_robot_hp->ally_outpost_HP;
     msg.ally_base_hp = game_robot_hp->ally_base_HP;
     node->game_robot_hp_pub()->publish(msg);
+
+    node->on_game_robot_hp_update(game_robot_hp->ally_base_HP);
 }
 
 void radar_info_cb(RefereeCommNode* node, void* data) {
@@ -108,4 +114,6 @@ void radar_info_cb(RefereeCommNode* node, void* data) {
 
     // 干扰波难度变化时通知 GNURadio
     node->notify_difficulty_change(msg.interference_difficulty_level);
+
+    node->on_radar_info_update(radar_info->double_damage_chance, radar_info->opponent_double_damage_active);
 }

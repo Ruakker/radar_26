@@ -12,3 +12,9 @@ referee_comm_node:
 
     # 0x0A01 敌方坐标超时（ms），超时后回退到 ROS 订阅数据
     sdr_pos_timeout_ms: 1000
+
+    # 双倍易伤触发阈值
+    dv_time_threshold_1: 210    # 剩余时间 < t 且 count >= 2
+    dv_time_threshold_2: 120    # 剩余时间 < t 且 count >= 1
+    dv_hp_threshold_1: 4000     # 基地血量 <= hp 且 count >= 2
+    dv_hp_threshold_2: 3000     # 基地血量 <= hp 且 count >= 1

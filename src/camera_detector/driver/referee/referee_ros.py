@@ -19,7 +19,6 @@ from radar_interfaces.msg import (
     RobotStatus,
     RadarClientCmd,
     RadarCustomCmd,
-    RadarDecisionCmd,
 )
 
 
@@ -27,11 +26,6 @@ class FACTION(Enum):
     RED = 0
     BLUE = 1
     UNKNOWN = 2  ## take UNKNOWN as RED by default
-
-
-class RadarTriggerState(Enum):
-    IDLE = 0
-    TRIGGERING = 1
 
 
 class RadarCustomCmdMessage:
@@ -174,21 +168,6 @@ class RadarInfoMessage:
         self.can_modify_password = kwargs.get("can_modify_password", 0)
 
 
-class RadarDecisionCmdMessage:
-    """
-    向裁判系统发送的雷达自主决策信息
-    """
-
-    def __init__(self, **kwargs):
-        self.time_stamp = kwargs.get("time_stamp", 0.0)
-
-        self.trigger_double_vulnerability = kwargs.get(
-            "trigger_double_vulnerability", 0
-        )
-        self.trigger_password_cmd = kwargs.get("trigger_password_cmd", 0)
-        self.password = kwargs.get("password", [0] * 6)
-
-
 class RefereeRosClient(Node):
     _instance = None
 
@@ -220,9 +199,6 @@ class RefereeRosClient(Node):
             "referee.topic_radar_client_cmd", "/referee/radar_client_cmd"
         )
         self.declare_parameter(
-            "referee.topic_radar_decision_cmd", "/referee/radar_decision_cmd"
-        )
-        self.declare_parameter(
             "referee.topic_radar_custom_cmd", "/referee/radar_custom_cmd"
         )
 
@@ -239,20 +215,6 @@ class RefereeRosClient(Node):
         self.enemy_aerial_dart_info = EnemyAerialDartStatusMessage()
         self.radar_mark_data_msg = RadarMarkDataMessage()
         self.radar_info_msg = RadarInfoMessage()
-        self.radar_decision_cmd_msg = RadarDecisionCmdMessage()
-
-        # Logic state
-        self.dart_target = 0
-        self.last_dart_target = 0
-        self.dart_target_4_counter = 0
-        self.dart_target_4_fixed = False
-        self.stage_remain_time = 99999
-        self.outpost_hp = 750
-        self.base_hp = 5000
-        self.request_count = 0
-        self.trigger_state = RadarTriggerState.IDLE
-        self.triggered_cnt = 0
-        self.timer_cnt = 0
 
         # Subscribers
         if RobotStatus:
@@ -323,7 +285,6 @@ class RefereeRosClient(Node):
         # Publishers
         self.pub_client_cmd = None
         self.pub_custom_cmd = None
-        self.pub_decision_cmd = None
 
         if RadarClientCmd:
             topic_name = self.get_parameter("referee.topic_radar_client_cmd").value
@@ -338,14 +299,6 @@ class RefereeRosClient(Node):
             if topic_name:
                 self.pub_custom_cmd = self.create_publisher(
                     msg_type=RadarCustomCmd,
-                    topic=topic_name,
-                    qos_profile=qos_profile_sensor_data,
-                )
-        if RadarDecisionCmd:
-            topic_name = self.get_parameter("referee.topic_radar_decision_cmd").value
-            if topic_name:
-                self.pub_decision_cmd = self.create_publisher(
-                    msg_type=RadarDecisionCmd,
                     topic=topic_name,
                     qos_profile=qos_profile_sensor_data,
                 )
@@ -386,25 +339,6 @@ class RefereeRosClient(Node):
     def get_faction(self):
         return self.faction
 
-    def _trigger_double_vulnerability(self):
-        # triggered
-        if (
-            self.radar_info_msg.is_double_vulnerability_active == 1
-            or self.radar_info_msg.double_vulnerability_count_remaining == 0
-        ):
-            self.trigger_state = RadarTriggerState.IDLE
-            self.get_logger().info("[RefereeRos] Double vulnerability triggered/reset.")
-            self.dart_target_4_counter = 0
-            self.dart_target_4_fixed = False
-            self.triggered_cnt += 1
-            return
-
-        # triggering
-        self.radar_decision_cmd_msg.trigger_double_vulnerability = (
-            3 - self.radar_info_msg.double_vulnerability_count_remaining
-        )
-        self.publish_radar_decision_cmd()
-
     # Callbacks
     def robot_status_cb(self, msg: RobotStatus):
         self.referee_connected_flag = True
@@ -419,48 +353,9 @@ class RefereeRosClient(Node):
         self.referee_connected_flag = True
         self.last_referee_msg_time = time.time()
 
-        self.stage_remain_time = msg.stage_remain_time
-
-        # Double vulnerability logic
-        if self.trigger_state == RadarTriggerState.IDLE:
-            if (
-                self.radar_info_msg.double_vulnerability_count_remaining >= 2
-                and self.radar_info_msg.is_double_vulnerability_active == 0
-                and self.stage_remain_time < 210
-            ) or (
-                self.radar_info_msg.double_vulnerability_count_remaining >= 1
-                and self.radar_info_msg.is_double_vulnerability_active == 0
-                and self.stage_remain_time < 120
-            ):
-                self.get_logger().warning(
-                    "[RefereeRos] Resetting double vulnerability count due to stage time."
-                )
-                self.request_count += 1
-                self.trigger_state = RadarTriggerState.TRIGGERING
-
     def game_robot_hp_cb(self, msg: GameRobotHP):
         self.referee_connected_flag = True
         self.last_referee_msg_time = time.time()
-
-        self.outpost_hp = msg.ally_outpost_hp
-        self.base_hp = msg.ally_base_hp
-
-        # Double vulnerability logic
-        if self.trigger_state == RadarTriggerState.IDLE:
-            if (
-                self.radar_info_msg.double_vulnerability_count_remaining >= 2
-                and self.radar_info_msg.is_double_vulnerability_active == 0
-                and self.base_hp <= 3000
-            ) or (
-                self.radar_info_msg.double_vulnerability_count_remaining >= 1
-                and self.radar_info_msg.is_double_vulnerability_active == 0
-                and self.base_hp <= 2000
-            ):
-                self.get_logger().warning(
-                    "[RefereeRos] Resetting double vulnerability count due to base hp."
-                )
-                self.request_count += 1
-                self.trigger_state = RadarTriggerState.TRIGGERING
 
     def dart_status_cb(self, msg: DartInfo):
         self.referee_connected_flag = True
@@ -470,29 +365,6 @@ class RefereeRosClient(Node):
         self.dart_info.recent_hit_target = msg.recent_hit_target
         self.dart_info.dart_remaining_time = msg.dart_remaining_time
         self.dart_info.accumulated_hit_count = msg.accumulated_hit_count
-
-        # Double vulnerability logic
-        self.dart_target = self.dart_info.selected_target
-        if self.trigger_state == RadarTriggerState.IDLE:
-            if (
-                self.radar_info_msg.double_vulnerability_count_remaining > 0
-                and self.radar_info_msg.is_double_vulnerability_active == 0
-            ):
-                if (self.last_dart_target in [0, 1, 2, 3]) and (self.dart_target == 4):
-                    self.dart_target_4_counter += 1
-                    self.dart_target_4_fixed = True
-                elif self.dart_target in [0, 1, 2, 3]:
-                    self.dart_target_4_counter = 0
-                    self.dart_target_4_fixed = False
-
-                if self.dart_target_4_fixed and self.dart_target_4_counter >= 1:
-                    self.get_logger().warning(
-                        "[RefereeRos] Triggering double vulnerability."
-                    )
-                    self.request_count += 1
-                    self.trigger_state = RadarTriggerState.TRIGGERING
-
-        self.last_dart_target = self.dart_target
 
     def radar_mark_progress_cb(self, msg: RadarMarkData):
         self.referee_connected_flag = True
@@ -606,25 +478,6 @@ class RefereeRosClient(Node):
         msg.multi_target_pos = self._pack_multi_target_pos(self.radar_client_cmd_msg)
         self.pub_client_cmd.publish(msg)
 
-    def publish_radar_decision_cmd(self):
-        if RadarDecisionCmd is None or self.pub_decision_cmd is None:
-            self.get_logger().warning(
-                "[RefereeRos] RadarDecisionCmd or publisher not available."
-            )
-            return
-        msg = RadarDecisionCmd()
-        msg.header = Header()
-        msg.header.stamp = self._pack_ros_time_stamp(
-            self.radar_decision_cmd_msg.time_stamp
-        )
-        msg.header.frame_id = "camera_detector"
-        msg.trigger_double_vulnerability = (
-            self.radar_decision_cmd_msg.trigger_double_vulnerability
-        )
-        msg.trigger_password_cmd = self.radar_decision_cmd_msg.trigger_password_cmd
-        msg.password = self.radar_decision_cmd_msg.password
-        self.pub_decision_cmd.publish(msg)
-
     # Check connections
     def timer_callback(self):
         # 0.1s per loop
@@ -636,10 +489,3 @@ class RefereeRosClient(Node):
             self.enemy_aerial_dart_info.enemy_aerial_valid = False
             self.enemy_aerial_dart_info.enemy_dart_gate_active = False
             self.enemy_aerial_dart_info.dart_gate_cloud_size = 0
-
-        self.timer_cnt += 1
-        if (
-            self.timer_cnt % 3 == 0
-            and self.trigger_state == RadarTriggerState.TRIGGERING
-        ):
-            self._trigger_double_vulnerability()

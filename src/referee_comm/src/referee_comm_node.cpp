@@ -46,7 +46,6 @@ RefereeCommNode::RefereeCommNode()
         []() -> radar_cmd_info_t {
             if (!instance) return radar_cmd_info_t{};
             std::lock_guard<std::mutex> lock(instance->radar_cmd_mutex_);
-            RCLCPP_INFO(instance->get_logger(), "Radar command data sent");
             return instance->radar_cmd_data_;
         },
         []() -> radar_map_robot_data_t {
@@ -123,6 +122,12 @@ RefereeCommNode::RefereeCommNode()
     auto heartbeat_ms = this->declare_parameter<int>("gnuradio_heartbeat_ms", 1000);
     sdr_pos_timeout_ms_ = this->declare_parameter<int>("sdr_pos_timeout_ms", 1000);
 
+    // 双倍易伤触发阈值
+    time_threshold_1_ = this->declare_parameter<int>("dv_time_threshold_1", 210);
+    time_threshold_2_ = this->declare_parameter<int>("dv_time_threshold_2", 120);
+    hp_threshold_1_ = this->declare_parameter<int>("dv_hp_threshold_1", 3000);
+    hp_threshold_2_ = this->declare_parameter<int>("dv_hp_threshold_2", 2000);
+
     zmq_sender_ = std::make_unique<ZmqSender>(send_endpoint, ZMQ_PUSH);
     zmq_sender_->start();
 
@@ -146,13 +151,46 @@ RefereeCommNode::RefereeCommNode()
     radar_client_cmd_sub_ = this->create_subscription<radar_interfaces::msg::RadarClientCmd>(
         "referee/radar_client_cmd", qos,
         [this](const radar_interfaces::msg::RadarClientCmd::SharedPtr msg) {
-            radar_client_cmd_cb(msg);
+            std::lock_guard<std::mutex> lock(radar_map_mutex_);
+            // multi_target_pos[0-5] = blue(opponent), [6-11] = red(ally)
+            radar_map_data_.opponent_hero_position_x      = msg->multi_target_pos[0].x;
+            radar_map_data_.opponent_hero_position_y      = msg->multi_target_pos[0].y;
+            radar_map_data_.opponent_engineer_position_x  = msg->multi_target_pos[1].x;
+            radar_map_data_.opponent_engineer_position_y  = msg->multi_target_pos[1].y;
+            radar_map_data_.opponent_infantry_3_position_x = msg->multi_target_pos[2].x;
+            radar_map_data_.opponent_infantry_3_position_y = msg->multi_target_pos[2].y;
+            radar_map_data_.opponent_infantry_4_position_x = msg->multi_target_pos[3].x;
+            radar_map_data_.opponent_infantry_4_position_y = msg->multi_target_pos[3].y;
+            radar_map_data_.opponent_aerial_position_x    = msg->multi_target_pos[4].x;
+            radar_map_data_.opponent_aerial_position_y    = msg->multi_target_pos[4].y;
+            radar_map_data_.opponent_sentry_position_x    = msg->multi_target_pos[5].x;
+            radar_map_data_.opponent_sentry_position_y    = msg->multi_target_pos[5].y;
+            radar_map_data_.ally_hero_position_x          = msg->multi_target_pos[6].x;
+            radar_map_data_.ally_hero_position_y          = msg->multi_target_pos[6].y;
+            radar_map_data_.ally_engineer_position_x      = msg->multi_target_pos[7].x;
+            radar_map_data_.ally_engineer_position_y      = msg->multi_target_pos[7].y;
+            radar_map_data_.ally_infantry_3_position_x    = msg->multi_target_pos[8].x;
+            radar_map_data_.ally_infantry_3_position_y    = msg->multi_target_pos[8].y;
+            radar_map_data_.ally_infantry_4_position_x    = msg->multi_target_pos[9].x;
+            radar_map_data_.ally_infantry_4_position_y    = msg->multi_target_pos[9].y;
+            radar_map_data_.ally_aerial_position_x        = msg->multi_target_pos[10].x;
+            radar_map_data_.ally_aerial_position_y        = msg->multi_target_pos[10].y;
+            radar_map_data_.ally_sentry_position_x        = msg->multi_target_pos[11].x;
+            radar_map_data_.ally_sentry_position_y        = msg->multi_target_pos[11].y;
         });
 
     // 心跳定时器
     heartbeat_timer_ = this->create_wall_timer(
         std::chrono::milliseconds(heartbeat_ms),
         [this]() { send_difficulty(last_difficulty_level_); });
+
+    // 双倍易伤触发定时器（100ms 周期，每 3 次执行一次触发，即 0.3s）
+    trigger_timer_ = this->create_wall_timer(100ms, [this]() {
+        trigger_timer_cnt_++;
+        if (trigger_timer_cnt_ % 3 == 0 && trigger_state_ == TriggerState::TRIGGERING) {
+            execute_trigger();
+        }
+    });
 
     RCLCPP_INFO(this->get_logger(), "Referee Comm Node started");
 }
@@ -182,33 +220,94 @@ void RefereeCommNode::notify_difficulty_change(uint8_t difficulty) {
     send_difficulty(difficulty);
 }
 
-void RefereeCommNode::radar_client_cmd_cb(const radar_interfaces::msg::RadarClientCmd::SharedPtr msg) {
-    std::lock_guard<std::mutex> lock(radar_map_mutex_);
-    // multi_target_pos[0-5] = blue(opponent), [6-11] = red(ally)
-    radar_map_data_.opponent_hero_position_x      = msg->multi_target_pos[0].x;
-    radar_map_data_.opponent_hero_position_y      = msg->multi_target_pos[0].y;
-    radar_map_data_.opponent_engineer_position_x  = msg->multi_target_pos[1].x;
-    radar_map_data_.opponent_engineer_position_y  = msg->multi_target_pos[1].y;
-    radar_map_data_.opponent_infantry_3_position_x = msg->multi_target_pos[2].x;
-    radar_map_data_.opponent_infantry_3_position_y = msg->multi_target_pos[2].y;
-    radar_map_data_.opponent_infantry_4_position_x = msg->multi_target_pos[3].x;
-    radar_map_data_.opponent_infantry_4_position_y = msg->multi_target_pos[3].y;
-    radar_map_data_.opponent_aerial_position_x    = msg->multi_target_pos[4].x;
-    radar_map_data_.opponent_aerial_position_y    = msg->multi_target_pos[4].y;
-    radar_map_data_.opponent_sentry_position_x    = msg->multi_target_pos[5].x;
-    radar_map_data_.opponent_sentry_position_y    = msg->multi_target_pos[5].y;
-    radar_map_data_.ally_hero_position_x          = msg->multi_target_pos[6].x;
-    radar_map_data_.ally_hero_position_y          = msg->multi_target_pos[6].y;
-    radar_map_data_.ally_engineer_position_x      = msg->multi_target_pos[7].x;
-    radar_map_data_.ally_engineer_position_y      = msg->multi_target_pos[7].y;
-    radar_map_data_.ally_infantry_3_position_x    = msg->multi_target_pos[8].x;
-    radar_map_data_.ally_infantry_3_position_y    = msg->multi_target_pos[8].y;
-    radar_map_data_.ally_infantry_4_position_x    = msg->multi_target_pos[9].x;
-    radar_map_data_.ally_infantry_4_position_y    = msg->multi_target_pos[9].y;
-    radar_map_data_.ally_aerial_position_x        = msg->multi_target_pos[10].x;
-    radar_map_data_.ally_aerial_position_y        = msg->multi_target_pos[10].y;
-    radar_map_data_.ally_sentry_position_x        = msg->multi_target_pos[11].x;
-    radar_map_data_.ally_sentry_position_y        = msg->multi_target_pos[11].y;
+// ===== 双倍易伤触发逻辑 =====
+
+void RefereeCommNode::on_game_status_update(uint16_t stage_remain_time) {
+    std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
+    stage_remain_time_ = stage_remain_time;
+    check_trigger_on_game_status();
+}
+
+void RefereeCommNode::on_game_robot_hp_update(uint16_t base_hp) {
+    std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
+    base_hp_ = base_hp;
+    check_trigger_on_hp();
+}
+
+void RefereeCommNode::on_dart_info_update(uint8_t selected_target) {
+    std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
+    last_dart_target_ = dart_target_;
+    dart_target_ = selected_target;
+    check_trigger_on_dart();
+}
+
+void RefereeCommNode::on_radar_info_update(uint8_t count_remaining, uint8_t is_active) {
+    std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
+    dv_count_remaining_ = count_remaining;
+    dv_is_active_ = is_active;
+}
+
+void RefereeCommNode::check_trigger_on_game_status() {
+    if (trigger_state_ != TriggerState::IDLE) return;
+    if (dv_is_active_ != 0) return;
+    if ((dv_count_remaining_ >= 2 && stage_remain_time_ < time_threshold_1_) ||
+        (dv_count_remaining_ >= 1 && stage_remain_time_ < time_threshold_2_)) {
+        radar_cmd_value_++;
+        radar_cmd_data_.radar_cmd = radar_cmd_value_;
+        trigger_state_ = TriggerState::TRIGGERING;
+        RCLCPP_INFO(this->get_logger(), "Double vulnerability triggered by time: remain=%us, count=%u, cmd=%u",
+                    stage_remain_time_, dv_count_remaining_, radar_cmd_value_);
+    }
+}
+
+void RefereeCommNode::check_trigger_on_hp() {
+    if (trigger_state_ != TriggerState::IDLE) return;
+    if (dv_is_active_ != 0) return;
+    if ((dv_count_remaining_ >= 2 && base_hp_ <= hp_threshold_1_) ||
+        (dv_count_remaining_ >= 1 && base_hp_ <= hp_threshold_2_)) {
+        radar_cmd_value_++;
+        radar_cmd_data_.radar_cmd = radar_cmd_value_;
+        trigger_state_ = TriggerState::TRIGGERING;
+        RCLCPP_INFO(this->get_logger(), "Double vulnerability triggered by HP: base_hp=%u, count=%u, cmd=%u",
+                    base_hp_, dv_count_remaining_, radar_cmd_value_);
+    }
+}
+
+void RefereeCommNode::check_trigger_on_dart() {
+    if (trigger_state_ != TriggerState::IDLE) return;
+    if (dv_is_active_ != 0 || dv_count_remaining_ == 0) return;
+
+    if (last_dart_target_ <= 3 && dart_target_ == 4) {
+        dart_target_4_counter_++;
+        dart_target_4_fixed_ = true;
+    } else if (dart_target_ <= 3) {
+        dart_target_4_counter_ = 0;
+        dart_target_4_fixed_ = false;
+    }
+
+    if (dart_target_4_fixed_ && dart_target_4_counter_ >= 1) {
+        radar_cmd_value_++;
+        radar_cmd_data_.radar_cmd = radar_cmd_value_;
+        trigger_state_ = TriggerState::TRIGGERING;
+        RCLCPP_INFO(this->get_logger(), "Double vulnerability triggered by dart: target=%u, count=%u, cmd=%u",
+                    dart_target_, dv_count_remaining_, radar_cmd_value_);
+    }
+}
+
+void RefereeCommNode::execute_trigger() {
+    std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
+    // 终止条件：双倍易伤已生效或无剩余机会
+    if (dv_is_active_ == 1 || dv_count_remaining_ == 0) {
+        RCLCPP_INFO(this->get_logger(), "Double vulnerability trigger complete (active=%u, remain=%u, cmd=%u)",
+                    dv_is_active_, dv_count_remaining_, radar_cmd_value_);
+        trigger_state_ = TriggerState::IDLE;
+        dart_target_4_counter_ = 0;
+        dart_target_4_fixed_ = false;
+        return;
+    }
+    // 触发中：保持 radar_cmd = radar_cmd_value_（单增，不归零）
+    radar_cmd_data_.radar_cmd = radar_cmd_value_;
+    RCLCPP_DEBUG(this->get_logger(), "Triggering double vulnerability: radar_cmd=%u", radar_cmd_data_.radar_cmd);
 }
 
 int main(int argc, char* argv[]) {

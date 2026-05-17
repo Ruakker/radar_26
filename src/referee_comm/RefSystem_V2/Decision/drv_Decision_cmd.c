@@ -78,7 +78,7 @@ void Addition_Transmit_Thread(void *parameter)
         Ref_Data_Send_No_Limit((void *)&Cmd_Addition_Data, sizeof(Cmd_Addition_Data), ID_client_mini_map_receive);
 #endif
 #ifdef REF_RADAR_COORDINATE_SEND
-        Ref_Data_Send_No_Limit((void *)&Cmd_Addition_Data, sizeof(Cmd_Addition_Data), ID_map_data_t);
+        Ref_Data_Send_No_Limit((void *)&Cmd_Addition_Data, sizeof(Cmd_Addition_Data), ID_client_mini_map_receive);
 #endif
     }
 }

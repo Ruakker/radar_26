@@ -37,6 +37,12 @@ public:
     const rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr& robot_status_pub() const { return robot_status_pub_; }
     void notify_difficulty_change(uint8_t difficulty);
 
+    // 双倍易伤触发：回调入口（由 referee_callbacks 调用）
+    void on_game_status_update(uint16_t stage_remain_time);
+    void on_game_robot_hp_update(uint16_t base_hp);
+    void on_dart_info_update(uint8_t selected_target);
+    void on_radar_info_update(uint8_t count_remaining, uint8_t is_active);
+
     // Getters for message buffers
     radar_interfaces::msg::DartInfo& dart_info_msg() { return dart_info_msg_; }
     radar_interfaces::msg::GameRobotHP& game_robot_hp_msg() { return game_robot_hp_msg_; }
@@ -53,7 +59,6 @@ public:
 
 private:
     void send_difficulty(uint8_t difficulty);
-    void radar_client_cmd_cb(const radar_interfaces::msg::RadarClientCmd::SharedPtr msg);
 
     std::thread init_thread_;
     std::mutex sender_mutex_;
@@ -92,4 +97,30 @@ private:
     opponent_position_t zmq_opponent_pos_{};
     std::chrono::steady_clock::time_point zmq_opponent_pos_time_{};
     int sdr_pos_timeout_ms_{1000};
+
+    // 双倍易伤触发状态机
+    enum class TriggerState { IDLE, TRIGGERING };
+    TriggerState trigger_state_{TriggerState::IDLE};
+    uint16_t stage_remain_time_{0xFFFF};
+    uint16_t base_hp_{5000};
+    uint8_t dart_target_{0};
+    uint8_t last_dart_target_{0};
+    uint8_t dart_target_4_counter_{0};
+    bool dart_target_4_fixed_{false};
+    uint8_t dv_count_remaining_{0};
+    uint8_t dv_is_active_{0};
+    uint8_t radar_cmd_value_{0};  // 单增请求序号，永不归零
+    uint32_t trigger_timer_cnt_{0};
+    rclcpp::TimerBase::SharedPtr trigger_timer_;
+
+    // 可配置阈值
+    uint32_t time_threshold_1_{210};
+    uint32_t time_threshold_2_{120};
+    uint16_t hp_threshold_1_{3000};
+    uint16_t hp_threshold_2_{2000};
+
+    void check_trigger_on_game_status();
+    void check_trigger_on_hp();
+    void check_trigger_on_dart();
+    void execute_trigger();
 };
