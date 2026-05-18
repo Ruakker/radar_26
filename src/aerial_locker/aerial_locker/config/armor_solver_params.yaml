@@ -8,8 +8,8 @@
       sigma2_q_y: 10.0
       sigma2_q_z: 10.0
 
-      r_y: 1e-7
-      r_p: 1e-7
+      r_y: 1e-6
+      r_p: 1e-6
       r_d: 0.1
 
     tracker:
@@ -19,6 +19,6 @@
 
     solver:
       # prediction_delay: 0.0
-      prediction_delay: 0.018
+      prediction_delay: 0.03
       gimbal_frame: gimbal_link
       gun_frame: gun_link

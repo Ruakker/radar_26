@@ -146,9 +146,30 @@ class SimpleHikCamera(Node):
             return ret
 
         self._print_device_info(device_list)
-        stDeviceInfo = cast(
-            device_list.pDeviceInfo[0], POINTER(MV_CC_DEVICE_INFO)
-        ).contents
+
+        target_name = getattr(self.args, "camera_name", None)
+        stDeviceInfo = None
+        if target_name:
+            for i in range(device_list.nDeviceNum):
+                dev_info = cast(
+                    device_list.pDeviceInfo[i], POINTER(MV_CC_DEVICE_INFO)
+                ).contents
+                if dev_info.nTLayerType == MV_USB_DEVICE:
+                    usb_info = dev_info.SpecialInfo.stUsb3VInfo
+                    name_bytes = bytearray(usb_info.chUserDefinedName)
+                    device_name = name_bytes.split(b"\x00")[0].decode("ascii", errors="ignore")
+                    if device_name == target_name:
+                        stDeviceInfo = dev_info
+                        self.get_logger().info(f"Found target camera: {device_name}")
+                        break
+            if stDeviceInfo is None:
+                self.get_logger().error(f"Camera '{target_name}' not found among {device_list.nDeviceNum} devices")
+                return 0xFF
+        else:
+            stDeviceInfo = cast(
+                device_list.pDeviceInfo[0], POINTER(MV_CC_DEVICE_INFO)
+            ).contents
+
         ret = self.cam.MV_CC_CreateHandle(stDeviceInfo)
         if ret != 0:
             self.get_logger().error(f"Create handle failed! Error code: {hex(ret)}")

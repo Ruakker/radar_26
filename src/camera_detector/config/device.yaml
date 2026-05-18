@@ -1,4 +1,5 @@
 camera:
+  camera_name: "base_camera"
   acquisition_rate: 19.0
   exposure_time: 10000
   gain: 23.0

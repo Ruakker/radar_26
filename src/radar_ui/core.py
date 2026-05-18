@@ -5,6 +5,7 @@ import logging
 from PyQt5.QtCore import (
     QCoreApplication,
     QDateTime,
+    QEvent,
     QRect,
     QSize,
     Qt,
@@ -81,6 +82,7 @@ class RadarStationMainWindow(QMainWindow):
         assert self.camera is not None, "Hik Camera instance is not initialized."
         self.camera.register_group("radar_station")
         self.is_setting_exposure = False
+        self.camera_fullscreen_win = None
 
     def init_ui(self):
         """初始化用户界面"""
@@ -112,6 +114,21 @@ class RadarStationMainWindow(QMainWindow):
         main_layout.setStretch(1, 2)
         main_layout.setStretch(2, 1)
 
+    def eventFilter(self, obj, event):
+        if obj is self.camera_label and event.type() == QEvent.MouseButtonDblClick:
+            self._open_camera_fullscreen()
+            return True
+        return super().eventFilter(obj, event)
+
+    def _open_camera_fullscreen(self):
+        if self.camera_fullscreen_win is None or not self.camera_fullscreen_win.isVisible():
+            self.camera_fullscreen_win = CameraFullscreenWindow(self)
+            self.camera_fullscreen_win.show()
+            self.camera_fullscreen_win.showMaximized()
+        else:
+            self.camera_fullscreen_win.raise_()
+            self.camera_fullscreen_win.activateWindow()
+
     # 修改原有的RadarStationMainWindow类中的create_image_panel方法
     def create_image_panel(self):
         """创建图像显示面板"""
@@ -125,6 +142,7 @@ class RadarStationMainWindow(QMainWindow):
         self.camera_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.camera_label.setStyleSheet("border: 1px solid black")
         self.camera_label.setAlignment(Qt.AlignCenter)
+        self.camera_label.installEventFilter(self)
         layout.addWidget(self.camera_label, 1)
 
         # 雷达点云显示（可选）
@@ -417,7 +435,7 @@ class RadarStationMainWindow(QMainWindow):
         #     )
 
     def display_image(self, image, label_widget):
-        """显示图像到指定的标签控件"""
+        """显示图像到指定的标签控件，返回QImage用于全屏窗口"""
         if image is not None:
             # 将OpenCV图像转换为QImage
             if image.ndim == 3 and image.shape[2] == 3:
@@ -442,12 +460,15 @@ class RadarStationMainWindow(QMainWindow):
                 target_size, Qt.KeepAspectRatio, Qt.SmoothTransformation
             )
             label_widget.setPixmap(pixmap)
+            return q_image
         else:
             label_widget.setText("图像获取失败")
+            return None
 
     def update_images(self):
         """更新图像显示"""
         image, time_stamp = self.camera.get_image_latest("radar_station", timeout=1)
+        q_image = None
         if image is not None:
             if (
                 hasattr(self, "main_event_loop")
@@ -456,14 +477,18 @@ class RadarStationMainWindow(QMainWindow):
             ):
                 if (detect_img := self.main_event_loop.detect_vis_img) is not None:
                     # 显示检测结果图像
-                    self.display_image(detect_img, self.camera_label)
+                    q_image = self.display_image(detect_img, self.camera_label)
                 else:
                     self.camera_label.setText("等待检测数据")
             else:
                 # 显示相机图像
-                self.display_image(image, self.camera_label)
+                q_image = self.display_image(image, self.camera_label)
         else:
             self.camera_label.setText("相机图像获取失败")
+
+        # 更新全屏预览窗口
+        if self.camera_fullscreen_win is not None and self.camera_fullscreen_win.isVisible() and q_image is not None:
+            self.camera_fullscreen_win.update_image(q_image)
 
         if (
             hasattr(self, "main_event_loop")
@@ -1377,6 +1402,52 @@ class ClickableImageLabel(QLabel):
         """鼠标离开事件"""
         self.setCursor(Qt.ArrowCursor)
         super().leaveEvent(event)
+
+
+class CameraFullscreenWindow(QDialog):
+    """相机图像全屏预览窗口，双击camera_label打开"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("相机图像预览")
+        self.setMinimumSize(800, 600)
+        self.setWindowFlags(
+            Qt.Window
+            | Qt.WindowTitleHint
+            | Qt.WindowSystemMenuHint
+            | Qt.WindowMinMaxButtonsHint
+            | Qt.WindowCloseButtonHint
+        )
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+
+        self.image_label = QLabel("等待图像...")
+        self.image_label.setAlignment(Qt.AlignCenter)
+        self.image_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        layout.addWidget(self.image_label)
+
+        self._current_pixmap = None
+
+    def update_image(self, q_image):
+        """更新显示的图像（接收QImage，自动缩放适应窗口）"""
+        if q_image is None:
+            return
+        pixmap = QPixmap.fromImage(q_image)
+        self._current_pixmap = pixmap
+        scaled = pixmap.scaled(
+            self.image_label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
+        )
+        self.image_label.setPixmap(scaled)
+
+    def resizeEvent(self, event):
+        """窗口大小改变时重新缩放图像"""
+        super().resizeEvent(event)
+        if self._current_pixmap is not None:
+            scaled = self._current_pixmap.scaled(
+                self.image_label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
+            )
+            self.image_label.setPixmap(scaled)
 
 
 class CalibrationGuideDialog(QDialog):

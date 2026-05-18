@@ -6,12 +6,12 @@
     CameraName: gimbal_camera
 
     # Recording parameters
-    Record: false
+    Record: true
     Path: /home/hero/projects/record/
     MaxFrames: 2500
     FrameSkipInterval: 5
     FPS: 20
 
-    ExposureTime: 5000.0
+    ExposureTime: 1000.0
     # ExposureTime: 50000.0
     Gain: 12.02

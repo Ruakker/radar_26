@@ -4,7 +4,7 @@
     target_frame: odom
 
     use_trt: false # true: TRT推理预检, false: 传统检测全图处理
-    detect_color: ["RED", "BLUE"] # ["RED", "BLUE", "PURPLE"]
+    detect_color: ["BLUE"] # ["RED", "BLUE", "PURPLE"]
     binary_thres: 40
 
     use_subpix: true # 使用cornerSubPix亚像素优化四角点
@@ -19,7 +19,7 @@
       min_ratio: 0.4 # 灯条横边比竖边
       max_ratio: 2.5
       max_angle: 40.0 # 正放时为 0 度
-      min_area: 10.0
+      min_area: 30.0
       max_area: 1000.0 # <= 0 表示不限制上限
       min_quad_coverage: 0.5 # contour_area / quad_area 下限
       max_quad_coverage: 1.5 # contour_area / quad_area 上限
