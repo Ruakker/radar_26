@@ -125,9 +125,9 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
         }
     }
 
-    // Set traditional detector color from detect_color (non-TRT mode)
+    // Set traditional detector colors from detect_colors (non-TRT mode)
     if (!use_trt_ && !detect_colors.empty()) {
-        detector_->detect_color = detect_colors.front();
+        detector_->detect_colors = detect_colors;
     }
 
     cam_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
@@ -195,7 +195,7 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
             cv::Rect roi(x, y, w, h);
             cv::Mat roi_img = img_rgb(roi);
 
-            detector_->detect_color = mapped_color;
+            detector_->detect_colors = {mapped_color};
             armors = detectArmors(roi_img, img_msg->header, cv::Point2f(x, y));
 
             if (debug_) {

@@ -359,6 +359,14 @@ rt_size_t rt_device_write(rt_device_t dev, rt_uint32_t pos,
     serial_dev_t *sdev = (serial_dev_t *)dev;
     if (!sdev || sdev->fd < 0) return 0;
 
+    /* DEBUG: dump raw bytes before writing */
+    // {
+    //     const uint8_t *p = (const uint8_t *)buffer;
+    //     fprintf(stderr, "[SERIAL TX %u bytes]", (unsigned)size);
+    //     for (size_t i = 0; i < size; i++) fprintf(stderr, " %02X", p[i]);
+    //     fprintf(stderr, "\n");
+    // }
+
     ssize_t written = write(sdev->fd, buffer, size);
     if (written < 0) written = 0;
 

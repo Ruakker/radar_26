@@ -6,8 +6,9 @@
     gimbal_frame: "gimbal_link"
     timestamp_offset: 0.00
     gimbal_cmd_timeout: 0.5
-    aerial_pos_timeout: 0.5
     tf_timeout: 0.1
+
+    always_fire: false
 
     yaw_min_deg: 0.0
     yaw_max_deg: 120.0
@@ -15,9 +16,9 @@
     pitch_max_deg: 59.0
 
     scan_yaw_min_deg: 50.0
-    scan_yaw_max_deg: 90.0
-    scan_pitch_min_deg: 27.0
-    scan_pitch_max_deg: 35.0
+    scan_yaw_max_deg: 80.0
+    scan_pitch_min_deg: 20.0
+    scan_pitch_max_deg: 30.0
     scan_step_yaw_deg: 1.0
     scan_step_pitch_deg: 3.0
     scan_step_interval_s: 0.5

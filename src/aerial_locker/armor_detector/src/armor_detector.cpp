@@ -42,7 +42,7 @@
 namespace armor_detector {
 Detector::Detector(const int &bin_thres, const LightParams &l, const ArmorParams &a)
     : binary_thres(bin_thres),
-      detect_color(utils::EnemyColor::PURPLE),
+      detect_colors(),
       light_params(l),
       armor_params(a) {}
 
@@ -327,7 +327,8 @@ std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
             }
 
             // 仅保留与 TRT 映射颜色一致的灯条。
-            if (light.color != utils::EnemyColor::PURPLE && detect_color != light.color) {
+            if (light.color != utils::EnemyColor::PURPLE &&
+                std::find(detect_colors.begin(), detect_colors.end(), light.color) == detect_colors.end()) {
                 continue;
             }
 

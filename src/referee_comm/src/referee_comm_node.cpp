@@ -19,6 +19,7 @@ RefereeCommNode::RefereeCommNode()
     radar_info_pub_ = this->create_publisher<radar_interfaces::msg::RadarInfo>("referee/radar_info", qos);
     radar_mark_data_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkData>("referee/radar_mark_data", qos);
     robot_status_pub_ = this->create_publisher<radar_interfaces::msg::RobotStatus>("referee/robot_status", qos);
+    fire_cmd_pub_ = this->create_publisher<std_msgs::msg::Bool>("referee/fire_cmd", qos);
     static RefereeCommNode* instance = this;
 
     // ===== 串口路径：RefSystem_V2 回调 =====
@@ -46,6 +47,7 @@ RefereeCommNode::RefereeCommNode()
         []() -> radar_cmd_info_t {
             if (!instance) return radar_cmd_info_t{};
             std::lock_guard<std::mutex> lock(instance->radar_cmd_mutex_);
+            RCLCPP_INFO(instance->get_logger(), "Sent radar command");
             return instance->radar_cmd_data_;
         },
         []() -> radar_map_robot_data_t {
@@ -68,6 +70,9 @@ RefereeCommNode::RefereeCommNode()
                 instance->radar_map_data_.opponent_sentry_position_x = z.opponent_sentry_position_x;
                 instance->radar_map_data_.opponent_sentry_position_y = z.opponent_sentry_position_y;
             }
+            RCLCPP_INFO(instance->get_logger(), "Sent radar map data (ZMQ %s, elapsed=%dms)", (elapsed < instance->sdr_pos_timeout_ms_) ? "used" : "timeout", static_cast<int>(elapsed));
+            // 同步多机通信：将敌方坐标发送给己方机器人
+            instance->send_com_opponent_position_impl(instance->radar_map_data_);
             return instance->radar_map_data_;
         }
     );
@@ -184,10 +189,9 @@ RefereeCommNode::RefereeCommNode()
         std::chrono::milliseconds(heartbeat_ms),
         [this]() { send_difficulty(last_difficulty_level_); });
 
-    // 双倍易伤触发定时器（100ms 周期，每 3 次执行一次触发，即 0.3s）
-    trigger_timer_ = this->create_wall_timer(100ms, [this]() {
-        trigger_timer_cnt_++;
-        if (trigger_timer_cnt_ % 3 == 0 && trigger_state_ == TriggerState::TRIGGERING) {
+    // 双倍易伤触发定时器
+    trigger_timer_ = this->create_wall_timer(500ms, [this]() {
+        if (trigger_state_ == TriggerState::TRIGGERING) {
             execute_trigger();
         }
     });
@@ -216,29 +220,48 @@ void RefereeCommNode::send_difficulty(uint8_t difficulty) {
 void RefereeCommNode::notify_difficulty_change(uint8_t difficulty) {
     if (difficulty < 1 || difficulty > 3) return;
     if (difficulty == last_difficulty_level_) return;
+    if (difficulty > last_difficulty_level_) {
+        std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
+        radar_cmd_data_.password_cmd = 0;
+        RCLCPP_INFO(this->get_logger(), "Difficulty increased %u -> %u, reset password_cmd", last_difficulty_level_, difficulty);
+    }
     last_difficulty_level_ = difficulty;
     send_difficulty(difficulty);
 }
 
 // ===== 双倍易伤触发逻辑 =====
 
-void RefereeCommNode::on_game_status_update(uint16_t stage_remain_time) {
+void RefereeCommNode::on_game_status_update(uint8_t game_progress, uint16_t stage_remain_time) {
     std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
+    // 比赛重置：重置雷达发送计数器和触发状态
+    if (game_progress == 3) {
+        radar_cmd_value_ = 0;
+        memset(&radar_cmd_data_, 0, sizeof(radar_cmd_data_));
+        trigger_state_ = TriggerState::IDLE;
+        fire_state_ = false;
+        std_msgs::msg::Bool fire_msg;
+        fire_msg.data = false;
+        fire_cmd_pub_->publish(fire_msg);
+    }
     stage_remain_time_ = stage_remain_time;
     check_trigger_on_game_status();
+    update_fire_flag();
 }
 
 void RefereeCommNode::on_game_robot_hp_update(uint16_t base_hp) {
     std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
     base_hp_ = base_hp;
     check_trigger_on_hp();
+    update_fire_flag();
 }
 
-void RefereeCommNode::on_dart_info_update(uint8_t selected_target) {
+void RefereeCommNode::on_dart_info_update(uint8_t selected_target, uint8_t dart_remaining_time) {
     std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
     last_dart_target_ = dart_target_;
     dart_target_ = selected_target;
+    this->dart_remaining_time_ = dart_remaining_time;
     check_trigger_on_dart();
+    update_fire_flag();
 }
 
 void RefereeCommNode::on_radar_info_update(uint8_t count_remaining, uint8_t is_active) {
@@ -275,39 +298,57 @@ void RefereeCommNode::check_trigger_on_hp() {
 
 void RefereeCommNode::check_trigger_on_dart() {
     if (trigger_state_ != TriggerState::IDLE) return;
-    if (dv_is_active_ != 0 || dv_count_remaining_ == 0) return;
+    if (dv_is_active_ != 0) return;
 
-    if (last_dart_target_ <= 3 && dart_target_ == 4) {
-        dart_target_4_counter_++;
-        dart_target_4_fixed_ = true;
-    } else if (dart_target_ <= 3) {
-        dart_target_4_counter_ = 0;
-        dart_target_4_fixed_ = false;
-    }
-
-    if (dart_target_4_fixed_ && dart_target_4_counter_ >= 1) {
+    if (dart_remaining_time_ > 0) {
         radar_cmd_value_++;
         radar_cmd_data_.radar_cmd = radar_cmd_value_;
         trigger_state_ = TriggerState::TRIGGERING;
-        RCLCPP_INFO(this->get_logger(), "Double vulnerability triggered by dart: target=%u, count=%u, cmd=%u",
-                    dart_target_, dv_count_remaining_, radar_cmd_value_);
+        RCLCPP_INFO(this->get_logger(), "Double vulnerability triggered by dart: dart_remaining_time=%u, count=%u, cmd=%u",
+                    dart_remaining_time_, dv_count_remaining_, radar_cmd_value_);
     }
 }
 
 void RefereeCommNode::execute_trigger() {
     std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
-    // 终止条件：双倍易伤已生效或无剩余机会
-    if (dv_is_active_ == 1 || dv_count_remaining_ == 0) {
+    // 终止条件：双倍易伤已生效
+    if (dv_is_active_ == 1) {
         RCLCPP_INFO(this->get_logger(), "Double vulnerability trigger complete (active=%u, remain=%u, cmd=%u)",
                     dv_is_active_, dv_count_remaining_, radar_cmd_value_);
         trigger_state_ = TriggerState::IDLE;
-        dart_target_4_counter_ = 0;
-        dart_target_4_fixed_ = false;
         return;
     }
     // 触发中：保持 radar_cmd = radar_cmd_value_（单增，不归零）
     radar_cmd_data_.radar_cmd = radar_cmd_value_;
-    RCLCPP_DEBUG(this->get_logger(), "Triggering double vulnerability: radar_cmd=%u", radar_cmd_data_.radar_cmd);
+    RCLCPP_INFO(this->get_logger(), "Triggering double vulnerability: radar_cmd=%u", radar_cmd_data_.radar_cmd);
+}
+
+// ===== Fire Flag =====
+
+void RefereeCommNode::update_fire_flag() {
+    bool new_fire = (dart_target_ == 4) ||
+                    (stage_remain_time_ < time_threshold_1_) ||
+                    (base_hp_ <= hp_threshold_1_);
+    if (new_fire != fire_state_) {
+        fire_state_ = new_fire;
+        std_msgs::msg::Bool msg;
+        msg.data = fire_state_;
+        fire_cmd_pub_->publish(msg);
+        RCLCPP_INFO(this->get_logger(), "Fire flag: %s (target=%u, time=%u, hp=%u)",
+                    fire_state_ ? "ON" : "OFF", dart_target_, stage_remain_time_, base_hp_);
+    }
+}
+
+// ===== 多机通信：发送敌方坐标 =====
+
+void RefereeCommNode::send_com_opponent_position_impl(const radar_map_robot_data_t& data) {
+    com_opponent_position_t pos{};
+    memcpy(&pos, &data, sizeof(pos));
+    for (auto target : com_targets_) {
+        Ref_Mult_Comunicate(target, Com_ID_opponent_position,
+                            reinterpret_cast<uint8_t*>(&pos), sizeof(pos));
+    }
+    RCLCPP_INFO(this->get_logger(), "Sent opponent position to allies via multi-communicate");
 }
 
 int main(int argc, char* argv[]) {

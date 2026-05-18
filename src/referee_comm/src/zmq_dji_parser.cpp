@@ -28,7 +28,12 @@ void ZmqDjiParser::parse(int stream_id, const uint8_t* data, size_t len) {
     auto& st = streams_[stream_id];
 
     // 将新数据追加到缓冲区
-    if (st.offset + len > st.buf.size()) {
+    if (len > st.buf.size()) {
+        // 单次数据超过整个缓冲区，只取尾部
+        data += len - st.buf.size();
+        len = st.buf.size();
+        st.offset = 0;
+    } else if (st.offset + len > st.buf.size()) {
         st.offset = 0;  // 溢出则重置
     }
     memcpy(st.buf.data() + st.offset, data, len);
@@ -82,6 +87,8 @@ void ZmqDjiParser::parse(int stream_id, const uint8_t* data, size_t len) {
 }
 
 void ZmqDjiParser::process_frame(const uint8_t* frame, size_t frame_len) {
+    if (frame_len < sizeof(FrameHeader_t) + LEN_CMDID + LEN_TAIL) return;
+
     const auto* f = reinterpret_cast<const Frame_t*>(frame);
 
     // 拷贝数据到本地存储

@@ -38,7 +38,7 @@ void dart_info_cb(RefereeCommNode* node, void* data) {
     msg.selected_target = dart_info->dart_info.selected_target;
     node->dart_info_pub()->publish(msg);
 
-    node->on_dart_info_update(dart_info->dart_info.selected_target);
+    node->on_dart_info_update(dart_info->dart_info.selected_target, dart_info->dart_remaining_time);
 }
 
 void radar_mark_data_cb(RefereeCommNode* node, void* data) {
@@ -76,7 +76,7 @@ void game_status_cb(RefereeCommNode* node, void* data) {
     msg.sync_time_stamp = game_status->SyncTimeStamp;
     node->game_status_pub()->publish(msg);
 
-    node->on_game_status_update(game_status->stage_remain_time);
+    node->on_game_status_update(game_status->game_data.game_progress, game_status->stage_remain_time);
 }
 
 void game_robot_hp_cb(RefereeCommNode* node, void* data) {

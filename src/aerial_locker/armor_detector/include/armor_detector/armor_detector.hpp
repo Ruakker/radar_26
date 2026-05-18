@@ -86,7 +86,7 @@ class Detector {
 
     // Parameters
     int binary_thres;
-    utils::EnemyColor detect_color;
+    std::vector<utils::EnemyColor> detect_colors;
     LightParams light_params;
     ArmorParams armor_params;
 

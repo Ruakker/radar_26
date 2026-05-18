@@ -38,11 +38,9 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
     baud_rate_ = this->declare_parameter<int>("baud_rate", 115200);
     timestamp_offset_ = this->declare_parameter<double>("timestamp_offset", 0.0);
 
-    aerial_pos_frame_ = this->declare_parameter<std::string>("aerial_pos_frame", "odom");
     gimbal_frame_ = this->declare_parameter<std::string>("gimbal_frame", "gimbal_link");
 
     gimbal_cmd_timeout_s_ = this->declare_parameter<double>("gimbal_cmd_timeout", 0.2);
-    aerial_pos_timeout_s_ = this->declare_parameter<double>("aerial_pos_timeout", 0.2);
     tf_timeout_s_ = this->declare_parameter<double>("tf_timeout", 0.1);
 
     yaw_min_deg_ = this->declare_parameter<double>("yaw_min_deg", 0.0);
@@ -75,7 +73,6 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
     manual_pitch_step_deg_ = this->declare_parameter<double>("manual_pitch_step_deg", 3.0);
 
     last_gimbal_cmd_time_ = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
-    last_aerial_pos_time_ = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
     last_scan_step_time_ = this->now();
     scan_yaw_deg_ = scan_yaw_min_deg_;
     scan_pitch_deg_ = scan_pitch_min_deg_;
@@ -114,8 +111,10 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
             "/manual_gimbal_cmd", qos,
             std::bind(&SerialNode::handleManualGimbalCmd, this, std::placeholders::_1));
     }
-    aerial_pos_sub_ = this->create_subscription<aerial_interfaces::msg::AerialPos>(
-        "/aerial_pos", qos, std::bind(&SerialNode::handleAerialPos, this, std::placeholders::_1));
+    always_fire_ = this->declare_parameter<bool>("always_fire", true);
+    fire_cmd_sub_ = this->create_subscription<std_msgs::msg::Bool>(
+        "referee/fire_cmd", qos,
+        [this](const std_msgs::msg::Bool::SharedPtr msg) { fire_cmd_ = msg->data; });
     gimbal_fb_pub_ = this->create_publisher<aerial_interfaces::msg::GimbalFb>("gimbal_fb", qos);
 
     tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
@@ -165,31 +164,6 @@ void SerialNode::handleManualGimbalCmd(const aerial_interfaces::msg::GimbalCmd::
                          "manual cmd: yaw=%.2f deg, pitch=%.2f deg", yaw_deg, pitch_deg);
 }
 
-void SerialNode::handleAerialPos(const aerial_interfaces::msg::AerialPos::SharedPtr msg) {
-    geometry_msgs::msg::PointStamped in;
-    in.header = msg->header;
-    in.point = msg->enemy_position;
-
-    if (in.header.stamp.sec == 0 && in.header.stamp.nanosec == 0) {
-        RCLCPP_WARN(this->get_logger(), "aerial_pos timestamp is invalid; using current time");
-        in.header.stamp = this->now();
-    }
-    if (in.header.frame_id.empty()) {
-        RCLCPP_ERROR(this->get_logger(), "aerial_pos frame_id is empty; cannot transform");
-        return;
-    }
-
-    try {
-        aerial_pos_gimbal_ =
-            tf_buffer_.transform(in, gimbal_frame_, tf2::durationFromSec(tf_timeout_s_));
-        last_aerial_pos_time_ = this->now();
-        has_aerial_pos_ = true;
-    } catch (const tf2::TransformException& ex) {
-        RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 2000,
-                             "aerial_pos transform failed: %s", ex.what());
-    }
-}
-
 void SerialNode::sendLoop() {
     updateControlCommand();
     RCLCPP_INFO(this->get_logger(), "SEND: %f %f %u", -ctrl_info_.ctrl_yaw_angle,
@@ -199,17 +173,13 @@ void SerialNode::sendLoop() {
 
 void SerialNode::updateControlCommand() {
     const auto now = this->now();
-    ctrl_info_.fire = 1;
+    ctrl_info_.fire = (always_fire_ || fire_cmd_) ? 1 : 0;
     if (manual_control_enable_) {
         applyManualControl();
         return;
     }
     if (isGimbalCmdValid(now)) {
         applyGimbalCmd();
-        return;
-    }
-    if (isAerialPosValid(now)) {
-        applyAerialPos();
         return;
     }
     applyScan();
@@ -278,29 +248,11 @@ bool SerialNode::isGimbalCmdValid(const rclcpp::Time& now) const {
     return gimbal_cmd_tracking_;
 }
 
-bool SerialNode::isAerialPosValid(const rclcpp::Time& now) const {
-    if (!has_aerial_pos_) {
-        return false;
-    }
-    if ((now - last_aerial_pos_time_).seconds() > aerial_pos_timeout_s_) {
-        return false;
-    }
-    return true;
-}
-
 void SerialNode::applyGimbalCmd() {
     ctrl_info_.ctrl_yaw_angle = -static_cast<float>(gimbal_cmd_yaw_deg_);
     ctrl_info_.ctrl_pitch_angle = -static_cast<float>(gimbal_cmd_pitch_deg_);
     scan_yaw_deg_ = -gimbal_cmd_yaw_deg_;
     scan_pitch_deg_ = -gimbal_cmd_pitch_deg_;
-}
-
-void SerialNode::applyAerialPos() {
-    const auto& p = aerial_pos_gimbal_.point;
-    const double yaw = std::atan2(p.y, p.x) * 180.0 / M_PI;
-    const double pitch = std::atan2(p.z, std::hypot(p.x, p.y)) * 180.0 / M_PI;
-    ctrl_info_.ctrl_yaw_angle = static_cast<float>(yaw);
-    ctrl_info_.ctrl_pitch_angle = static_cast<float>(pitch);
 }
 
 void SerialNode::applyScan() {

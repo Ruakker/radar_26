@@ -9,7 +9,7 @@ options:
     description: ''
     gen_cmake: 'On'
     gen_linking: dynamic
-    generate_options: qt_gui
+    generate_options: no_gui
     hier_block_src_path: '.:'
     id: default
     max_nouts: '0'
@@ -127,27 +127,6 @@ blocks:
     bus_source: false
     bus_structure: null
     coordinate: [2688, 180.0]
-    rotation: 0
-    state: enabled
-- name: Delay
-  id: variable_qtgui_range
-  parameters:
-    comment: ''
-    gui_hint: ''
-    label: ''
-    min_len: '200'
-    orient: QtCore.Qt.Horizontal
-    rangeType: float
-    start: '0'
-    step: '1'
-    stop: '20000'
-    value: '0'
-    widget: counter_slider
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [1248, 16.0]
     rotation: 0
     state: enabled
 - name: NOP
@@ -394,7 +373,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '433200000'
+    value: '433920000'
   states:
     bus_sink: false
     bus_source: false
@@ -406,7 +385,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '432800000'
+    value: '434320000'
   states:
     bus_sink: false
     bus_source: false
@@ -418,7 +397,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '432200000'
+    value: '434920000'
   states:
     bus_sink: false
     bus_source: false
@@ -430,7 +409,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '432500000'
+    value: '434620000'
   states:
     bus_sink: false
     bus_source: false
@@ -675,14 +654,14 @@ blocks:
     comment: ''
     maxoutbuf: '0'
     minoutbuf: '0'
-    threshold: '-60'
+    threshold: '-62'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [784, 492.0]
+    coordinate: [792, 612.0]
     rotation: 0
-    state: enabled
+    state: disabled
 - name: analog_simple_squelch_cc_0_0_0
   id: analog_simple_squelch_cc
   parameters:
@@ -1334,7 +1313,7 @@ blocks:
     comment: ''
     constellation: digital.constellation_bpsk().base()
     damping: '1.0'
-    loop_bw: '0.1'
+    loop_bw: '0.05'
     max_dev: '0.05'
     maxoutbuf: '0'
     minoutbuf: '0'
@@ -1344,7 +1323,7 @@ blocks:
     resamp_type: digital.IR_MMSE_8TAP
     sps: SPS_low
     ted_gain: '1.0'
-    ted_type: digital.TED_ZERO_CROSSING
+    ted_type: digital.TED_EARLY_LATE
     type: ff
   states:
     bus_sink: false
@@ -1405,7 +1384,7 @@ blocks:
       \u90E8\u5F00\u9500\uFF09\n        # \u8FD9\u91CC\u867D\u7136\u8FD8\u662F while\uFF0C\
       \u4F46\u901A\u8FC7\u51CF\u5C11\u6253\u5370\u548C\u7B80\u5316\u62FC\u63A5\u6765\
       \u63D0\u901F\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
-      \            bit = 1 if in_bits[in_idx] > 0 else 0\n            in_idx += 1\n\
+      \            bit = 0 if in_bits[in_idx] > 0 else 1\n            in_idx += 1\n\
       \            \n            if self.state == 0:\n                self.shift_reg\
       \ = ((self.shift_reg << 1) | bit) & self.sync_mask\n                # \u5982\
       \u679C\u4E0D\u9700\u8981\u5B9E\u65F6\u7EA0\u9519\uFF0C\u76F4\u63A5\u7528 ==\
@@ -1469,7 +1448,7 @@ blocks:
       \u90E8\u5F00\u9500\uFF09\n        # \u8FD9\u91CC\u867D\u7136\u8FD8\u662F while\uFF0C\
       \u4F46\u901A\u8FC7\u51CF\u5C11\u6253\u5370\u548C\u7B80\u5316\u62FC\u63A5\u6765\
       \u63D0\u901F\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
-      \            bit = 1 if in_bits[in_idx] > 0 else 0\n            in_idx += 1\n\
+      \            bit = 0 if in_bits[in_idx] > 0 else 1\n            in_idx += 1\n\
       \            \n            if self.state == 0:\n                self.shift_reg\
       \ = ((self.shift_reg << 1) | bit) & self.sync_mask\n                # \u5982\
       \u679C\u4E0D\u9700\u8981\u5B9E\u65F6\u7EA0\u9519\uFF0C\u76F4\u63A5\u7528 ==\
@@ -1675,8 +1654,8 @@ blocks:
       \            out_bytes[out_idx] = self.out_queue.pop(0)\n            out_idx\
       \ += 1\n            \n        # 2. \u5904\u7406\u8F93\u5165\u7684\u6BD4\u7279\
       \u6D41\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
-      \            # \u83B7\u53D6\u5F53\u524D\u6BD4\u7279\n            bit = 0 if\
-      \ in_bits[in_idx] > 0 else 1\n            in_idx += 1\n            \n      \
+      \            # \u83B7\u53D6\u5F53\u524D\u6BD4\u7279\n            bit = 1 if\
+      \ in_bits[in_idx] > 0 else 0\n            in_idx += 1\n            \n      \
       \      # \u72B6\u6001 0: \u5BFB\u627E Access Code (\u540C\u6B65\u5B57)\n   \
       \         if self.state == 0:\n                self.shift_reg = ((self.shift_reg\
       \ << 1) | bit) & self.sync_mask\n                \n                # \u8BA1\u7B97\
@@ -1752,7 +1731,7 @@ blocks:
       \u6BD4\u7279\u6570\u636E\n        while in_idx < len(in_bits) and out_idx <\
       \ len(out_bytes):\n            # \u83B7\u53D6\u6BD4\u7279\u903B\u8F91 (\u4E09\
       \u7EA7\u5E72\u6270\u901A\u5E38\u7EF4\u6301 0 if > 0 else 1)\n            bit\
-      \ = 0 if in_bits[in_idx] > 0 else 1\n            in_idx += 1\n            \n\
+      \ = 1 if in_bits[in_idx] > 0 else 0\n            in_idx += 1\n            \n\
       \            # \u72B6\u6001 0: \u5BFB\u627E\u540C\u6B65\u5B57\n            if\
       \ self.state == 0:\n                self.shift_reg = ((self.shift_reg << 1)\
       \ | bit) & self.sync_mask\n                \n                # \u8BA1\u7B97\u6C49\
@@ -1847,7 +1826,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '250769'
+    center_freq: '-250769'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
@@ -1867,7 +1846,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '250769'
+    center_freq: '-250769'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
@@ -1887,13 +1866,13 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '-1000000'
+    center_freq: '1000000'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
     minoutbuf: '0'
     samp_rate: samp_rate_one*4
-    taps: firdes.low_pass(1,samp_rate_one*3,470000,50000)
+    taps: firdes.low_pass(1,samp_rate_one*4,470000,50000)
     type: ccc
   states:
     bus_sink: false
@@ -1907,7 +1886,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '-505769'
+    center_freq: '505769'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
@@ -1933,7 +1912,7 @@ blocks:
     maxoutbuf: '0'
     minoutbuf: '0'
     samp_rate: samp_rate*4
-    taps: firdes.low_pass(1,samp_rate*3,270000,50000)
+    taps: firdes.low_pass(1,samp_rate*4,270000,50000)
     type: ccc
   states:
     bus_sink: false
@@ -1947,7 +1926,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '-1110769'
+    center_freq: '1110769'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
@@ -1959,7 +1938,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [528, 1484.0]
+    coordinate: [536, 1484.0]
     rotation: 0
     state: enabled
 - name: iio_pluto_source_0
@@ -1978,7 +1957,7 @@ blocks:
     fstop: '0'
     gain1: '''manual'''
     len_tag_key: packet_len
-    manual_gain1: '42'
+    manual_gain1: '55'
     maxoutbuf: '0'
     minoutbuf: '0'
     quadrature: 'True'
@@ -2019,6 +1998,103 @@ blocks:
     coordinate: [2912, 24.0]
     rotation: 0
     state: enabled
+- name: qtgui_time_sink_x_0_0_0_1
+  id: qtgui_time_sink_x
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    autoscale: 'False'
+    axislabels: 'True'
+    color1: blue
+    color10: dark blue
+    color2: red
+    color3: green
+    color4: black
+    color5: cyan
+    color6: magenta
+    color7: yellow
+    color8: dark red
+    color9: dark green
+    comment: ''
+    ctrlpanel: 'False'
+    entags: 'True'
+    grid: 'False'
+    gui_hint: ''
+    label1: Signal 1
+    label10: Signal 10
+    label2: Signal 2
+    label3: Signal 3
+    label4: Signal 4
+    label5: Signal 5
+    label6: Signal 6
+    label7: Signal 7
+    label8: Signal 8
+    label9: Signal 9
+    legend: 'True'
+    marker1: '-1'
+    marker10: '-1'
+    marker2: '-1'
+    marker3: '-1'
+    marker4: '-1'
+    marker5: '-1'
+    marker6: '-1'
+    marker7: '-1'
+    marker8: '-1'
+    marker9: '-1'
+    name: "\"\u4FE1\u606F\u63A5\u6536\u7AEF\""
+    nconnections: '1'
+    size: NOP
+    srate: samp_rate*4
+    stemplot: 'False'
+    style1: '1'
+    style10: '1'
+    style2: '1'
+    style3: '1'
+    style4: '1'
+    style5: '1'
+    style6: '1'
+    style7: '1'
+    style8: '1'
+    style9: '1'
+    tr_chan: '0'
+    tr_delay: '0'
+    tr_level: '0.0'
+    tr_mode: qtgui.TRIG_MODE_FREE
+    tr_slope: qtgui.TRIG_SLOPE_POS
+    tr_tag: '""'
+    type: complex
+    update_time: '0.10'
+    width1: '1'
+    width10: '1'
+    width2: '1'
+    width3: '1'
+    width4: '1'
+    width5: '1'
+    width6: '1'
+    width7: '1'
+    width8: '1'
+    width9: '1'
+    ylabel: Amplitude
+    ymax: '1'
+    ymin: '-1'
+    yunit: '""'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [336, 1092.0]
+    rotation: 0
+    state: disabled
 - name: rational_resampler_xxx_0_0_0
   id: rational_resampler_xxx
   parameters:
@@ -2063,17 +2139,17 @@ blocks:
   id: snippet
   parameters:
     alias: ''
-    code: "import threading\nimport zmq\n\ndef zmq_control_thread(tb):\n    \"\"\"\
-      \n    \u8FD9\u662F\u4E00\u4E2A\u72EC\u7ACB\u7684\u5B88\u62A4\u7EBF\u7A0B\uFF0C\
-      \u4E13\u95E8\u8D1F\u8D23\u76D1\u542C ZMQ \u7AEF\u53E3\u5E76\u63A7\u5236\u6D41\
-      \u56FE\u3002\n    tb \u4EE3\u8868 top_block\uFF0C\u4E5F\u5C31\u662F\u5F53\u524D\
-      \u8FD0\u884C\u7684\u6574\u4E2A\u6D41\u56FE\u5B9E\u4F8B\u3002\n    \"\"\"\n \
-      \   # 1. \u521D\u59CB\u5316 ZMQ PULL (\u8BA2\u9605\u8005) \u8282\u70B9\n   \
-      \ context = zmq.Context()\n    socket = context.socket(zmq.PULL)\n    socket.bind(\"\
+    code: "import threading\nimport zmq\nimport struct\n\ndef zmq_control_thread(tb):\n\
+      \    \"\"\"\n    \u8FD9\u662F\u4E00\u4E2A\u72EC\u7ACB\u7684\u5B88\u62A4\u7EBF\
+      \u7A0B\uFF0C\u4E13\u95E8\u8D1F\u8D23\u76D1\u542C ZMQ \u7AEF\u53E3\u5E76\u63A7\
+      \u5236\u6D41\u56FE\u3002\n    tb \u4EE3\u8868 top_block\uFF0C\u4E5F\u5C31\u662F\
+      \u5F53\u524D\u8FD0\u884C\u7684\u6574\u4E2A\u6D41\u56FE\u5B9E\u4F8B\u3002\n \
+      \   \"\"\"\n    # 1. \u521D\u59CB\u5316 ZMQ SUB (\u8BA2\u9605\u8005) \u8282\u70B9\
+      \n    context = zmq.Context()\n    socket = context.socket(zmq.PULL)\n    socket.bind(\"\
       tcp://127.0.0.1:5555\")  # \u7ED1\u5B9A\u672C\u5730 5555 \u7AEF\u53E3\n    \n\
-      \    print(\"[ZMQ \u76D1\u542C\u5DF2\u542F\u52A8] \u7B49\u5F85\u5E72\u6270\u6CE2\
-      \u96BE\u5EA6 (1, 2, 3)...\")\n    \n    # 2. \u5F00\u542F\u6B7B\u5FAA\u73AF\uFF0C\
-      \u6301\u7EED\u76D1\u542C\u7F51\u7EDC\u7AEF\u53E3\n    while True:\n        try:\n\
+      \    print(\"[ZMQ \u76D1\u542C\u5DF2\u542F\u52A8] \u7B49\u5F85\u63A7\u5236\u6307\
+      \u4EE4 (1, 2, 3)...\")\n    \n    # 2. \u5F00\u542F\u6B7B\u5FAA\u73AF\uFF0C\u6301\
+      \u7EED\u76D1\u542C\u7F51\u7EDC\u7AEF\u53E3\n    while True:\n        try:\n\
       \            # \u963B\u585E\u7B49\u5F85\uFF0C\u76F4\u5230\u6536\u5230\u5B57\u7B26\
       \u4E32\u6D88\u606F\n            msg = socket.recv()\n            if len(msg)\
       \ != 1:\n                print(f\"[\u8B66\u544A] \u6536\u5230\u975E\u6CD5\u957F\
@@ -2085,9 +2161,9 @@ blocks:
       \u6539\u51FD\u6570\n                # \u6CE8\u610F\uFF1A\u5982\u679C\u4F60\u7684\
       \u53D8\u91CF\u540D\u4E0D\u53EB path_select\uFF0C\u8FD9\u91CC\u9700\u8981\u5BF9\
       \u5E94\u4FEE\u6539\n                tb.set_path_select(external_cmd) \n    \
-      \            \n                print(f\"[\u6210\u529F] \u6536\u5230\u5E72\u6270\
-      \u6CE2\u96BE\u5EA6: {external_cmd}\uFF0CSelector \u5DF2\u5207\u6362\u81F3\u7AEF\
-      \u53E3: out{external_cmd - 1}\")\n            else:\n                print(f\"\
+      \            \n                print(f\"[\u6210\u529F] \u6536\u5230\u5916\u90E8\
+      \u6307\u4EE4: {external_cmd}\uFF0C\u5E95\u5C42 Selector \u5DF2\u5207\u6362\u81F3\
+      \u7AEF\u53E3: out{external_cmd - 1}\")\n            else:\n                print(f\"\
       [\u8B66\u544A] \u6536\u5230\u672A\u77E5\u6307\u4EE4: {external_cmd}\uFF0C\u4FDD\
       \u6301\u5F53\u524D\u7EBF\u8DEF\u4E0D\u53D8\u3002\")\n                \n    \
       \    except Exception as e:\n            # \u9632\u6B62\u975E\u6570\u5B57\u5B57\
@@ -2109,9 +2185,9 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1336, 220.0]
+    coordinate: [1112, 140.0]
     rotation: 0
-    state: disabled
+    state: enabled
 - name: zeromq_push_sink_0_0_0_0_0
   id: zeromq_push_sink
   parameters:
@@ -2211,10 +2287,12 @@ connections:
 - [freq_xlating_fir_filter_xxx_0_0_0, '0', analog_simple_squelch_cc_0_0_0, '0']
 - [freq_xlating_fir_filter_xxx_0_0_0_0, '0', blocks_complex_to_mag_squared_0_0_1,
   '0']
+- [freq_xlating_fir_filter_xxx_0_0_1, '0', analog_agc_xx_0_0_1, '0']
 - [freq_xlating_fir_filter_xxx_0_0_1, '0', analog_simple_squelch_cc_0_0, '0']
 - [freq_xlating_fir_filter_xxx_0_0_2, '0', blocks_complex_to_mag_squared_0_0_0, '0']
 - [iio_pluto_source_0, '0', blocks_selector_0, '0']
 - [iio_pluto_source_0, '0', blocks_selector_0_0, '0']
+- [iio_pluto_source_0, '0', qtgui_time_sink_x_0_0_0_1, '0']
 - [rational_resampler_xxx_0_0_0, '0', fir_filter_xxx_0_0_1_0, '0']
 - [rational_resampler_xxx_0_0_1, '0', fir_filter_xxx_0_0_1, '0']
 

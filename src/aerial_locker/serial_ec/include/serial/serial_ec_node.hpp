@@ -6,12 +6,11 @@
 #include <string>
 #include <thread>
 
-#include "aerial_interfaces/msg/aerial_pos.hpp"
 #include "aerial_interfaces/msg/gimbal_cmd.hpp"
 #include "aerial_interfaces/msg/gimbal_fb.hpp"
-#include "geometry_msgs/msg/point_stamped.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "serial/boost_asio.hpp"
 #include "tf2_ros/transform_broadcaster.h"
 #include "tf2_ros/buffer.h"
@@ -25,20 +24,17 @@ public:
     ~SerialNode();
 
 private:
-    void handleAerialPos(const aerial_interfaces::msg::AerialPos::SharedPtr msg);
     void handleGimbalCmd(const aerial_interfaces::msg::GimbalCmd::SharedPtr msg);
     void sendLoop();
     void receiveLoop();
     void publishTf(double yaw_deg, double pitch_deg, const rclcpp::Time& stamp);
     void updateControlCommand();
     void applyGimbalCmd();
-    void applyAerialPos();
     void applyScan();
     void applyManualControl();
     void manualInputLoop();
     void handleManualGimbalCmd(const aerial_interfaces::msg::GimbalCmd::SharedPtr msg);
     bool isGimbalCmdValid(const rclcpp::Time& now) const;
-    bool isAerialPosValid(const rclcpp::Time& now) const;
 
     BoostAsio boost_asio_;
     rt_device_t serial_device_{nullptr};
@@ -48,7 +44,9 @@ private:
 
     rclcpp::Subscription<aerial_interfaces::msg::GimbalCmd>::SharedPtr gimbal_cmd_sub_;
     rclcpp::Subscription<aerial_interfaces::msg::GimbalCmd>::SharedPtr manual_cmd_sub_;
-    rclcpp::Subscription<aerial_interfaces::msg::AerialPos>::SharedPtr aerial_pos_sub_;
+    rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr fire_cmd_sub_;
+    bool fire_cmd_{false};
+    bool always_fire_{true};
     rclcpp::Publisher<aerial_interfaces::msg::GimbalFb>::SharedPtr gimbal_fb_pub_;
     rclcpp::TimerBase::SharedPtr send_timer_;
     rclcpp::TimerBase::SharedPtr receive_timer_;
@@ -62,14 +60,10 @@ private:
     int baud_rate_{115200};
     double timestamp_offset_;
 
-    std::string aerial_pos_frame_;
     std::string gimbal_frame_;
 
     bool has_gimbal_cmd_{false};
-    bool has_aerial_pos_{false};
-
     double gimbal_cmd_timeout_s_{0.2};
-    double aerial_pos_timeout_s_{0.2};
     double tf_timeout_s_{0.1};
 
     bool gimbal_cmd_tracking_{false};
@@ -77,9 +71,6 @@ private:
     double gimbal_cmd_yaw_deg_{0.0};
     double gimbal_cmd_pitch_deg_{0.0};
     rclcpp::Time last_gimbal_cmd_time_;
-
-    geometry_msgs::msg::PointStamped aerial_pos_gimbal_;
-    rclcpp::Time last_aerial_pos_time_;
 
     double yaw_min_deg_{0.0};
     double yaw_max_deg_{120.0};

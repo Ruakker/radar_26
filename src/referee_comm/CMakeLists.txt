@@ -16,7 +16,7 @@ ament_auto_find_build_dependencies()
 
 # RefSystem_V2 功能开关
 option(REF_USE_UI "Enable UI drawing module" OFF)
-option(REF_USE_ROBOTS_COMMUNICATE "Enable multi-robot communication" OFF)
+option(REF_USE_ROBOTS_COMMUNICATE "Enable multi-robot communication" ON)
 option(REF_USE_CUSTOM "Enable custom message (0x0308)" OFF)
 option(REF_SENTRY_DECISION "Enable sentry autonomous decision" OFF)
 option(REF_RADAR_DECISION "Enable radar autonomous decision" ON)
@@ -83,7 +83,7 @@ ament_auto_add_executable(referee_comm_node
   src/zmq_dji_parser.cpp
 )
 
-target_compile_definitions(referee_comm_node PRIVATE __linux__)
+target_compile_definitions(referee_comm_node PRIVATE __linux__ ${REF_DEFINITIONS})
 target_link_libraries(referee_comm_node
   refsystem
   zmq

@@ -14,6 +14,7 @@
 #include "radar_interfaces/msg/radar_mark_data.hpp"
 #include "radar_interfaces/msg/robot_status.hpp"
 #include "radar_interfaces/msg/target_pos.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "rclcpp/rclcpp.hpp"
 
 #include "referee_comm/zmq.hpp"
@@ -36,11 +37,12 @@ public:
     const rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr& radar_mark_data_pub() const { return radar_mark_data_pub_; }
     const rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr& robot_status_pub() const { return robot_status_pub_; }
     void notify_difficulty_change(uint8_t difficulty);
+    void update_fire_flag();
 
     // 双倍易伤触发：回调入口（由 referee_callbacks 调用）
-    void on_game_status_update(uint16_t stage_remain_time);
+    void on_game_status_update(uint8_t game_progress, uint16_t stage_remain_time);
     void on_game_robot_hp_update(uint16_t base_hp);
-    void on_dart_info_update(uint8_t selected_target);
+    void on_dart_info_update(uint8_t selected_target, uint8_t dart_remaining_time);
     void on_radar_info_update(uint8_t count_remaining, uint8_t is_active);
 
     // Getters for message buffers
@@ -69,6 +71,8 @@ private:
     rclcpp::Publisher<radar_interfaces::msg::RadarInfo>::SharedPtr radar_info_pub_;
     rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr radar_mark_data_pub_;
     rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr robot_status_pub_;
+    rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr fire_cmd_pub_;
+    bool fire_state_{false};
     radar_interfaces::msg::DartInfo dart_info_msg_;
     radar_interfaces::msg::GameRobotHP game_robot_hp_msg_;
     radar_interfaces::msg::GameStatus game_status_msg_;
@@ -105,12 +109,10 @@ private:
     uint16_t base_hp_{5000};
     uint8_t dart_target_{0};
     uint8_t last_dart_target_{0};
-    uint8_t dart_target_4_counter_{0};
-    bool dart_target_4_fixed_{false};
+    uint8_t dart_remaining_time_{0};
     uint8_t dv_count_remaining_{0};
     uint8_t dv_is_active_{0};
-    uint8_t radar_cmd_value_{0};  // 单增请求序号，永不归零
-    uint32_t trigger_timer_cnt_{0};
+    uint8_t radar_cmd_value_{0};
     rclcpp::TimerBase::SharedPtr trigger_timer_;
 
     // 可配置阈值
@@ -123,4 +125,15 @@ private:
     void check_trigger_on_hp();
     void check_trigger_on_dart();
     void execute_trigger();
+
+    // 多机通信：发送敌方坐标给己方机器人
+    void send_com_opponent_position_impl(const radar_map_robot_data_t& data);
+    std::vector<Ref_Robot_e> com_targets_{
+        REF_HERO,
+        REF_ENGINEER,
+        REF_STANDARD3,
+        REF_STANDARD4,
+        REF_AERIAL,
+        REF_SENTRY,
+    };
 };

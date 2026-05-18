@@ -92,19 +92,25 @@ private:
     void receive_loop() {
         std::cout << "[ZMQ] Receiver thread started." << std::endl;
         while (running_) {
-            zmq::message_t msg;
-            
-            // recv 返回 std::optional (cppzmq 新版) 或 bool (旧版)
-            // 这里的 recv_flags::none 配合构造函数里的 rcvtimeo 使用
-            auto result = socket_.recv(msg, zmq::recv_flags::none);
+            try {
+                zmq::message_t msg;
 
-            if (result) {
-                // 收到数据
-                if (callback_) {
-                    callback_(static_cast<const uint8_t*>(msg.data()), msg.size());
+                // recv 返回 std::optional (cppzmq 新版) 或 bool (旧版)
+                // 这里的 recv_flags::none 配合构造函数里的 rcvtimeo 使用
+                auto result = socket_.recv(msg, zmq::recv_flags::none);
+
+                if (result) {
+                    // 收到数据
+                    if (callback_) {
+                        callback_(static_cast<const uint8_t*>(msg.data()), msg.size());
+                    }
+                } else {
+                    // 超时或 EAGAIN，继续循环检查 running_ 标志
                 }
-            } else {
-                // 超时或 EAGAIN，继续循环检查 running_ 标志
+            } catch (const zmq::error_t& e) {
+                std::cerr << "[ZMQ] Receiver error: " << e.what() << std::endl;
+            } catch (const std::exception& e) {
+                std::cerr << "[ZMQ] Receiver exception: " << e.what() << std::endl;
             }
         }
     }
@@ -156,10 +162,18 @@ public:
         try {
             zmq::message_t msg(len);
             memcpy(msg.data(), data, len);
-            socket_.send(msg, zmq::send_flags::none);
+            auto result = socket_.send(msg, zmq::send_flags::dontwait);
+            if (!result) {
+                std::cerr << "[ZMQ Sender] Send would block, dropped" << std::endl;
+                return false;
+            }
             return true;
         } catch (const zmq::error_t& e) {
-            std::cerr << "[ZMQ Sender] Send failed: " << e.what() << std::endl;
+            if (e.num() == EAGAIN) {
+                std::cerr << "[ZMQ Sender] Send would block, dropped" << std::endl;
+            } else {
+                std::cerr << "[ZMQ Sender] Send failed: " << e.what() << std::endl;
+            }
             return false;
         }
     }

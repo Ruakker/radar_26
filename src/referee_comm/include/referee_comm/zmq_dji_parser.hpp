@@ -27,7 +27,7 @@ public:
     void parse(int stream_id, const uint8_t* data, size_t len);
 
 private:
-    static constexpr size_t kMaxFrameSize = FRAME_SIZE + Rec_DATA_MAX_SIZE;
+    static constexpr size_t kMaxFrameSize = (FRAME_SIZE + Rec_DATA_MAX_SIZE) * 4;
 
     struct StreamState {
         std::array<uint8_t, kMaxFrameSize * 2> buf{};

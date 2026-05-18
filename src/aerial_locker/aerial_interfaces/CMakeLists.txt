@@ -12,7 +12,6 @@ find_package(std_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(aerial_interfaces
-  "msg/AerialPos.msg"
   "msg/Armor.msg"
   "msg/GimbalCmd.msg"
   "msg/GimbalFb.msg"

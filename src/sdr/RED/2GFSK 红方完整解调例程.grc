@@ -1,0 +1,2222 @@
+options:
+  parameters:
+    author: ''
+    catch_exceptions: 'True'
+    category: '[GRC Hier Blocks]'
+    cmake_opt: ''
+    comment: ''
+    copyright: ''
+    description: ''
+    gen_cmake: 'On'
+    gen_linking: dynamic
+    generate_options: no_gui
+    hier_block_src_path: '.:'
+    id: default
+    max_nouts: '0'
+    output_language: python
+    placement: (0,0)
+    qt_qss_theme: ''
+    realtime_scheduling: ''
+    run: 'True'
+    run_command: '{python} -u {filename}'
+    run_options: prompt
+    sizing_mode: fixed
+    thread_safe_setters: ''
+    title: Not titled yet
+    window_size: (1000,1000)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [8, 8]
+    rotation: 0
+    state: enabled
+
+blocks:
+- name: BT
+  id: variable
+  parameters:
+    comment: ''
+    value: '0.35'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [312, 20.0]
+    rotation: 0
+    state: enabled
+- name: BT_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: '0.35'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1384, 20.0]
+    rotation: 0
+    state: enabled
+- name: BT_one
+  id: variable
+  parameters:
+    comment: ''
+    value: '0.35'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2264, 28.0]
+    rotation: 0
+    state: enabled
+- name: BT_two
+  id: variable
+  parameters:
+    comment: ''
+    value: '0.35'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2280, 180.0]
+    rotation: 0
+    state: enabled
+- name: Bandwidth
+  id: variable
+  parameters:
+    comment: ''
+    value: '540000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [864, 20.0]
+    rotation: 0
+    state: enabled
+- name: Bandwidth_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: '250000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1936, 20.0]
+    rotation: 0
+    state: enabled
+- name: Bandwidth_one
+  id: variable
+  parameters:
+    comment: ''
+    value: '940000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2672, 28.0]
+    rotation: 0
+    state: enabled
+- name: Bandwidth_two
+  id: variable
+  parameters:
+    comment: ''
+    value: '860000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2688, 180.0]
+    rotation: 0
+    state: enabled
+- name: Delay
+  id: variable_qtgui_range
+  parameters:
+    comment: ''
+    gui_hint: ''
+    label: ''
+    min_len: '200'
+    orient: QtCore.Qt.Horizontal
+    rangeType: float
+    start: '0'
+    step: '1'
+    stop: '20000'
+    value: '0'
+    widget: counter_slider
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1248, 16.0]
+    rotation: 0
+    state: disabled
+- name: NOP
+  id: variable
+  parameters:
+    comment: ''
+    value: '8192'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [976, 20.0]
+    rotation: 0
+    state: enabled
+- name: NOP_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: '8192'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2088, 20.0]
+    rotation: 0
+    state: enabled
+- name: NOP_one
+  id: variable
+  parameters:
+    comment: ''
+    value: '8192'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2800, 28.0]
+    rotation: 0
+    state: enabled
+- name: NOP_two
+  id: variable
+  parameters:
+    comment: ''
+    value: '8192'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2808, 180.0]
+    rotation: 0
+    state: enabled
+- name: SPS
+  id: variable
+  parameters:
+    comment: ''
+    value: samp_rate/Symbol_rate
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [520, 20.0]
+    rotation: 0
+    state: enabled
+- name: SPS_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: samp_rate_Three/Symbol_rate_Three
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1688, 20.0]
+    rotation: 0
+    state: enabled
+- name: SPS_low
+  id: variable
+  parameters:
+    comment: ''
+    value: '4'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [712, 124.0]
+    rotation: 0
+    state: enabled
+- name: SPS_low_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: '4'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1800, 20.0]
+    rotation: 0
+    state: enabled
+- name: SPS_low_one
+  id: variable
+  parameters:
+    comment: ''
+    value: '4'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2560, 28.0]
+    rotation: 0
+    state: enabled
+- name: SPS_low_two
+  id: variable
+  parameters:
+    comment: ''
+    value: '4'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2576, 180.0]
+    rotation: 0
+    state: enabled
+- name: SPS_one
+  id: variable
+  parameters:
+    comment: ''
+    value: samp_rate_one/Symbol_rate_one
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2472, 28.0]
+    rotation: 0
+    state: enabled
+- name: SPS_two
+  id: variable
+  parameters:
+    comment: ''
+    value: samp_rate_two/Symbol_rate_two
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2488, 180.0]
+    rotation: 0
+    state: enabled
+- name: Sensitivity
+  id: variable
+  parameters:
+    comment: ''
+    value: 2*math.pi*f_delta/samp_rate
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [408, 20.0]
+    rotation: 0
+    state: enabled
+- name: Sensitivity_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: 2*math.pi*f_delta_Three/samp_rate_Three
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1536, 20.0]
+    rotation: 0
+    state: enabled
+- name: Sensitivity_one
+  id: variable
+  parameters:
+    comment: ''
+    value: 2*math.pi*f_delta_one/samp_rate_one
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2352, 28.0]
+    rotation: 0
+    state: enabled
+- name: Sensitivity_two
+  id: variable
+  parameters:
+    comment: ''
+    value: 2*math.pi*f_delta_two/samp_rate_two
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2368, 180.0]
+    rotation: 0
+    state: enabled
+- name: Symbol_rate
+  id: variable
+  parameters:
+    comment: ''
+    value: 1/0.000052
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1104, 20.0]
+    rotation: 0
+    state: enabled
+- name: Symbol_rate_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: 1/0.000052
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1760, 100.0]
+    rotation: 0
+    state: enabled
+- name: Symbol_rate_one
+  id: variable
+  parameters:
+    comment: ''
+    value: 1/0.000052
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2552, 92.0]
+    rotation: 0
+    state: enabled
+- name: Symbol_rate_two
+  id: variable
+  parameters:
+    comment: ''
+    value: 1/0.000052
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2568, 244.0]
+    rotation: 0
+    state: enabled
+- name: center_frequency
+  id: variable
+  parameters:
+    comment: ''
+    value: '433200000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [600, 20.0]
+    rotation: 0
+    state: enabled
+- name: center_frequency_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: '432800000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1544, 100.0]
+    rotation: 0
+    state: enabled
+- name: center_frequency_one
+  id: variable
+  parameters:
+    comment: ''
+    value: '432200000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2392, 92.0]
+    rotation: 0
+    state: enabled
+- name: center_frequency_two
+  id: variable
+  parameters:
+    comment: ''
+    value: '432500000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2408, 244.0]
+    rotation: 0
+    state: enabled
+- name: f_delta
+  id: variable
+  parameters:
+    comment: ''
+    value: (Bandwidth/2)-(samp_rate/SPS)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [744, 20.0]
+    rotation: 0
+    state: enabled
+- name: f_delta_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: (Bandwidth_Three/2)-(samp_rate_Three/SPS_Three)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2112, 100.0]
+    rotation: 0
+    state: enabled
+- name: f_delta_one
+  id: variable
+  parameters:
+    comment: ''
+    value: (Bandwidth_one/2)-(samp_rate_one/SPS_one)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2840, 92.0]
+    rotation: 0
+    state: enabled
+- name: f_delta_two
+  id: variable
+  parameters:
+    comment: ''
+    value: (Bandwidth_two/2)-(samp_rate_two/SPS_two)
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2848, 244.0]
+    rotation: 0
+    state: enabled
+- name: path_select
+  id: variable
+  parameters:
+    comment: ''
+    value: '3'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [976, 124.0]
+    rotation: 0
+    state: enabled
+- name: samp_rate
+  id: variable
+  parameters:
+    comment: ''
+    value: '1000000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [200, 20.0]
+    rotation: 0
+    state: enabled
+- name: samp_rate_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: '1000000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1384, 100.0]
+    rotation: 0
+    state: enabled
+- name: samp_rate_low
+  id: variable
+  parameters:
+    comment: ''
+    value: 1000000/13
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [832, 124.0]
+    rotation: 0
+    state: enabled
+- name: samp_rate_low_Three
+  id: variable
+  parameters:
+    comment: ''
+    value: 1000000/13
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1928, 100.0]
+    rotation: 0
+    state: enabled
+- name: samp_rate_low_one
+  id: variable
+  parameters:
+    comment: ''
+    value: 1000000/13
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2688, 92.0]
+    rotation: 0
+    state: enabled
+- name: samp_rate_low_two
+  id: variable
+  parameters:
+    comment: ''
+    value: 1000000/13
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2704, 244.0]
+    rotation: 0
+    state: enabled
+- name: samp_rate_one
+  id: variable
+  parameters:
+    comment: ''
+    value: '1000000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2264, 92.0]
+    rotation: 0
+    state: enabled
+- name: samp_rate_two
+  id: variable
+  parameters:
+    comment: ''
+    value: '1000000'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2280, 244.0]
+    rotation: 0
+    state: enabled
+- name: analog_agc_xx_0_0_0
+  id: analog_agc_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    gain: '1.0'
+    max_gain: '65536'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    rate: 1e-2
+    reference: '1'
+    type: complex
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [976, 1284.0]
+    rotation: 0
+    state: enabled
+- name: analog_agc_xx_0_0_1
+  id: analog_agc_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    gain: '1.0'
+    max_gain: '65536'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    rate: 1e-2
+    reference: '1'
+    type: complex
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [984, 476.0]
+    rotation: 0
+    state: enabled
+- name: analog_quadrature_demod_cf_0_0_0_0
+  id: analog_quadrature_demod_cf
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    gain: samp_rate_one/(2*math.pi*f_delta_one)
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1168, 1312.0]
+    rotation: 0
+    state: enabled
+- name: analog_quadrature_demod_cf_0_0_0_1
+  id: analog_quadrature_demod_cf
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    gain: samp_rate/(2*math.pi*f_delta)
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1184, 504.0]
+    rotation: 0
+    state: enabled
+- name: analog_simple_squelch_cc_0_0
+  id: analog_simple_squelch_cc
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha: '0.1'
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    threshold: '-60'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [784, 492.0]
+    rotation: 0
+    state: enabled
+- name: analog_simple_squelch_cc_0_0_0
+  id: analog_simple_squelch_cc
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha: '0.1'
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    threshold: '-60'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [776, 1300.0]
+    rotation: 0
+    state: enabled
+- name: blocks_add_const_vxx_0
+  id: blocks_add_const_vxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    const: '-5'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1232, 752.0]
+    rotation: 0
+    state: enabled
+- name: blocks_add_const_vxx_0_0
+  id: blocks_add_const_vxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    const: '-5'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1232, 968.0]
+    rotation: 0
+    state: enabled
+- name: blocks_add_const_vxx_0_0_0
+  id: blocks_add_const_vxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    const: '-0.45'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1304, 1512.0]
+    rotation: 0
+    state: enabled
+- name: blocks_add_const_vxx_0_0_1
+  id: blocks_add_const_vxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    const: '-0.45'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1368, 1712.0]
+    rotation: 0
+    state: enabled
+- name: blocks_complex_to_mag_squared_0
+  id: blocks_complex_to_mag_squared
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [816, 760.0]
+    rotation: 0
+    state: enabled
+- name: blocks_complex_to_mag_squared_0_0
+  id: blocks_complex_to_mag_squared
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [816, 976.0]
+    rotation: 0
+    state: enabled
+- name: blocks_complex_to_mag_squared_0_0_0
+  id: blocks_complex_to_mag_squared
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [872, 1520.0]
+    rotation: 0
+    state: enabled
+- name: blocks_complex_to_mag_squared_0_0_1
+  id: blocks_complex_to_mag_squared
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [824, 1720.0]
+    rotation: 0
+    state: enabled
+- name: blocks_float_to_uchar_0
+  id: blocks_float_to_uchar
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2072, 692.0]
+    rotation: 0
+    state: enabled
+- name: blocks_float_to_uchar_0_0
+  id: blocks_float_to_uchar
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2104, 908.0]
+    rotation: 0
+    state: enabled
+- name: blocks_float_to_uchar_0_0_0
+  id: blocks_float_to_uchar
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2168, 1452.0]
+    rotation: 0
+    state: enabled
+- name: blocks_float_to_uchar_0_0_1
+  id: blocks_float_to_uchar
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2272, 1652.0]
+    rotation: 0
+    state: enabled
+- name: blocks_moving_average_xx_0
+  id: blocks_moving_average_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    length: '2'
+    max_iter: '4000'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    scale: '30'
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1024, 724.0]
+    rotation: 0
+    state: enabled
+- name: blocks_moving_average_xx_0_0
+  id: blocks_moving_average_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    length: '2'
+    max_iter: '4000'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    scale: '30'
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1024, 940.0]
+    rotation: 0
+    state: enabled
+- name: blocks_moving_average_xx_0_0_0
+  id: blocks_moving_average_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    length: '4'
+    max_iter: '4000'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    scale: 1/4
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1080, 1484.0]
+    rotation: 0
+    state: enabled
+- name: blocks_moving_average_xx_0_0_1
+  id: blocks_moving_average_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    length: '4'
+    max_iter: '4000'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    scale: 1/4
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1112, 1684.0]
+    rotation: 0
+    state: enabled
+- name: blocks_selector_0
+  id: blocks_selector
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    enabled: 'True'
+    input_index: '0'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    num_inputs: '1'
+    num_outputs: '3'
+    output_index: path_select-1
+    showports: 'True'
+    type: complex
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [296, 1456.0]
+    rotation: 0
+    state: enabled
+- name: blocks_selector_0_0
+  id: blocks_selector
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    enabled: 'True'
+    input_index: '0'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    num_inputs: '1'
+    num_outputs: '3'
+    output_index: path_select-1
+    showports: 'True'
+    type: complex
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [304, 696.0]
+    rotation: 0
+    state: enabled
+- name: blocks_selector_1
+  id: blocks_selector
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    enabled: 'True'
+    input_index: path_select-1
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    num_inputs: '3'
+    num_outputs: '1'
+    output_index: '0'
+    showports: 'True'
+    type: byte
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2648, 1424.0]
+    rotation: 0
+    state: enabled
+- name: blocks_selector_1_0
+  id: blocks_selector
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    enabled: 'True'
+    input_index: path_select-1
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    num_inputs: '3'
+    num_outputs: '1'
+    output_index: '0'
+    showports: 'True'
+    type: byte
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2656, 664.0]
+    rotation: 0
+    state: enabled
+- name: blocks_uchar_to_float_0
+  id: blocks_uchar_to_float
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1584, 760.0]
+    rotation: 0
+    state: enabled
+- name: blocks_uchar_to_float_0_0
+  id: blocks_uchar_to_float
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1584, 976.0]
+    rotation: 0
+    state: enabled
+- name: blocks_uchar_to_float_0_0_0
+  id: blocks_uchar_to_float
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1640, 1520.0]
+    rotation: 0
+    state: enabled
+- name: blocks_uchar_to_float_0_0_1
+  id: blocks_uchar_to_float
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1768, 1720.0]
+    rotation: 0
+    state: enabled
+- name: digital_binary_slicer_fb_0
+  id: digital_binary_slicer_fb
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1424, 760.0]
+    rotation: 0
+    state: enabled
+- name: digital_binary_slicer_fb_0_0
+  id: digital_binary_slicer_fb
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1424, 976.0]
+    rotation: 0
+    state: enabled
+- name: digital_binary_slicer_fb_0_0_0
+  id: digital_binary_slicer_fb
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2160, 1272.0]
+    rotation: 0
+    state: enabled
+- name: digital_binary_slicer_fb_0_0_1
+  id: digital_binary_slicer_fb
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2168, 464.0]
+    rotation: 0
+    state: enabled
+- name: digital_binary_slicer_fb_0_0_2
+  id: digital_binary_slicer_fb
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1464, 1520.0]
+    rotation: 0
+    state: enabled
+- name: digital_binary_slicer_fb_0_0_3
+  id: digital_binary_slicer_fb
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1592, 1720.0]
+    rotation: 0
+    state: enabled
+- name: digital_symbol_sync_xx_0
+  id: digital_symbol_sync_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    constellation: digital.constellation_bpsk().base()
+    damping: '1.0'
+    loop_bw: '0.06'
+    max_dev: '1.5'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nfilters: '128'
+    osps: '1'
+    pfb_mf_taps: '[]'
+    resamp_type: digital.IR_MMSE_8TAP
+    sps: int(SPS)
+    ted_gain: '1.0'
+    ted_type: digital.TED_EARLY_LATE
+    type: ff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1752, 684.0]
+    rotation: 0
+    state: enabled
+- name: digital_symbol_sync_xx_0_0
+  id: digital_symbol_sync_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    constellation: digital.constellation_bpsk().base()
+    damping: '1.0'
+    loop_bw: '0.06'
+    max_dev: '1.5'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nfilters: '128'
+    osps: '1'
+    pfb_mf_taps: '[]'
+    resamp_type: digital.IR_MMSE_8TAP
+    sps: int(SPS)
+    ted_gain: '1.0'
+    ted_type: digital.TED_EARLY_LATE
+    type: ff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1752, 900.0]
+    rotation: 0
+    state: enabled
+- name: digital_symbol_sync_xx_0_0_0
+  id: digital_symbol_sync_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    constellation: digital.constellation_bpsk().base()
+    damping: '1.0'
+    loop_bw: '0.04'
+    max_dev: '1.5'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nfilters: '128'
+    osps: '1'
+    pfb_mf_taps: '[]'
+    resamp_type: digital.IR_MMSE_8TAP
+    sps: int(SPS)
+    ted_gain: '1.0'
+    ted_type: digital.TED_EARLY_LATE
+    type: ff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1824, 1444.0]
+    rotation: 0
+    state: enabled
+- name: digital_symbol_sync_xx_0_0_0_0
+  id: digital_symbol_sync_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    constellation: digital.constellation_bpsk().base()
+    damping: '1.0'
+    loop_bw: '0.010'
+    max_dev: '0.005'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nfilters: '128'
+    osps: '1'
+    pfb_mf_taps: '[]'
+    resamp_type: digital.IR_MMSE_8TAP
+    sps: SPS_low_one
+    ted_gain: '1.0'
+    ted_type: digital.TED_ZERO_CROSSING
+    type: ff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1824, 1244.0]
+    rotation: 0
+    state: enabled
+- name: digital_symbol_sync_xx_0_0_0_1
+  id: digital_symbol_sync_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    constellation: digital.constellation_bpsk().base()
+    damping: '1.0'
+    loop_bw: '0.1'
+    max_dev: '0.05'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nfilters: '128'
+    osps: '1'
+    pfb_mf_taps: '[]'
+    resamp_type: digital.IR_MMSE_8TAP
+    sps: SPS_low
+    ted_gain: '1.0'
+    ted_type: digital.TED_ZERO_CROSSING
+    type: ff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1816, 436.0]
+    rotation: 0
+    state: enabled
+- name: digital_symbol_sync_xx_0_0_1
+  id: digital_symbol_sync_xx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    constellation: digital.constellation_bpsk().base()
+    damping: '1.0'
+    loop_bw: '0.04'
+    max_dev: '1.5'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nfilters: '128'
+    osps: '1'
+    pfb_mf_taps: '[]'
+    resamp_type: digital.IR_MMSE_8TAP
+    sps: int(SPS)
+    ted_gain: '1.0'
+    ted_type: digital.TED_EARLY_LATE
+    type: ff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1936, 1644.0]
+    rotation: 0
+    state: enabled
+- name: epy_block_0
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
+      \    def __init__(self):\n        gr.basic_block.__init__(\n            self,\n\
+      \            name='High-Speed OTA Aligner',\n            in_sig=[np.int8],\n\
+      \            out_sig=[np.uint8]\n        )\n        self.access_code_hex = \"\
+      2F6F4C74B914492E\"\n        self.access_code_bytes = np.frombuffer(bytes.fromhex(self.access_code_hex),\
+      \ dtype=np.uint8)\n        self.sync_word = int(self.access_code_hex, 16)\n\
+      \        self.sync_mask = (1 << 64) - 1\n        \n        self.payload_bytes\
+      \ = 15\n        self.total_bits = (4 + self.payload_bytes) * 8\n        self.state\
+      \ = 0 \n        self.shift_reg = 0\n        self.idx = 0\n        self.buffer\
+      \ = np.zeros(self.total_bits, dtype=np.uint8)\n        self.out_queue = bytearray()\
+      \ # \u4F7F\u7528 bytearray \u5B58\u50A8\u79EF\u538B\uFF0C\u6548\u7387\u66F4\u9AD8\
+      \n\n    def general_work(self, input_items, output_items):\n        in_bits\
+      \ = input_items[0]\n        out_bytes = output_items[0]\n        \n        in_idx\
+      \ = 0\n        out_idx = 0\n        \n        # 1. \u5FEB\u901F\u6E05\u7A7A\u79EF\
+      \u538B\u961F\u5217\uFF08\u4F7F\u7528 NumPy \u6279\u91CF\u64CD\u4F5C\uFF09\n\
+      \        if len(self.out_queue) > 0:\n            n = min(len(self.out_queue),\
+      \ len(out_bytes))\n            out_bytes[:n] = np.frombuffer(self.out_queue[:n],\
+      \ dtype=np.uint8)\n            del self.out_queue[:n]\n            out_idx +=\
+      \ n\n\n        # 2. \u4F18\u5316\u5FAA\u73AF\uFF08\u51CF\u5C11 Python \u5185\
+      \u90E8\u5F00\u9500\uFF09\n        # \u8FD9\u91CC\u867D\u7136\u8FD8\u662F while\uFF0C\
+      \u4F46\u901A\u8FC7\u51CF\u5C11\u6253\u5370\u548C\u7B80\u5316\u62FC\u63A5\u6765\
+      \u63D0\u901F\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
+      \            bit = 1 if in_bits[in_idx] > 0 else 0\n            in_idx += 1\n\
+      \            \n            if self.state == 0:\n                self.shift_reg\
+      \ = ((self.shift_reg << 1) | bit) & self.sync_mask\n                # \u5982\
+      \u679C\u4E0D\u9700\u8981\u5B9E\u65F6\u7EA0\u9519\uFF0C\u76F4\u63A5\u7528 ==\
+      \ \u5224\u65AD\u6BD4\u8BA1\u7B97\u6C49\u660E\u8DDD\u79BB\u5FEB\u5F97\u591A\n\
+      \                # \u5982\u679C\u5FC5\u987B\u7EA0\u9519\uFF0C\u5EFA\u8BAE\u4E5F\
+      \u53EA\u5728\u5FC5\u8981\u65F6\u8BA1\u7B97\n                if (self.shift_reg\
+      \ ^ self.sync_word).bit_count() <= 3:\n                    self.state = 1\n\
+      \                    self.idx = 0\n                    self.shift_reg = 0 \n\
+      \                    \n            elif self.state == 1:\n                self.buffer[self.idx]\
+      \ = bit\n                self.idx += 1\n                \n                if\
+      \ self.idx == self.total_bits:\n                    packed = np.packbits(self.buffer)\n\
+      \                    # \u6279\u91CF\u5408\u5E76\uFF1AAccess Code (8B) + Packed\
+      \ (19B) = 27B\n                    full_frame = np.concatenate((self.access_code_bytes,\
+      \ packed))\n                    \n                    # \u5C3D\u53EF\u80FD\u76F4\
+      \u63A5\u586B\u5165\u8F93\u51FA\n                    remaining_out = len(out_bytes)\
+      \ - out_idx\n                    if remaining_out >= 27:\n                 \
+      \       out_bytes[out_idx:out_idx+27] = full_frame\n                       \
+      \ out_idx += 27\n                    else:\n                        # \u53EA\
+      \u6709\u653E\u4E0D\u4E0B\u65F6\u624D\u8FDB\u961F\u5217\n                   \
+      \     out_bytes[out_idx:] = full_frame[:remaining_out]\n                   \
+      \     self.out_queue.extend(full_frame[remaining_out:].tobytes())\n        \
+      \                out_idx = len(out_bytes)\n                    \n          \
+      \          self.state = 0\n\n        self.consume(0, in_idx)\n        return\
+      \ out_idx"
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    _io_cache: ('High-Speed OTA Aligner', 'blk', [], [('0', 'byte', 1)], [('0', 'byte',
+      1)], '', [])
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2256, 712.0]
+    rotation: 0
+    state: enabled
+- name: epy_block_0_0
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
+      \    def __init__(self):\n        gr.basic_block.__init__(\n            self,\n\
+      \            name='High-Speed OTA Aligner',\n            in_sig=[np.int8],\n\
+      \            out_sig=[np.uint8]\n        )\n        self.access_code_hex = \"\
+      2F6F4C74B914492E\"\n        self.access_code_bytes = np.frombuffer(bytes.fromhex(self.access_code_hex),\
+      \ dtype=np.uint8)\n        self.sync_word = int(self.access_code_hex, 16)\n\
+      \        self.sync_mask = (1 << 64) - 1\n        \n        self.payload_bytes\
+      \ = 15\n        self.total_bits = (4 + self.payload_bytes) * 8\n        self.state\
+      \ = 0 \n        self.shift_reg = 0\n        self.idx = 0\n        self.buffer\
+      \ = np.zeros(self.total_bits, dtype=np.uint8)\n        self.out_queue = bytearray()\
+      \ # \u4F7F\u7528 bytearray \u5B58\u50A8\u79EF\u538B\uFF0C\u6548\u7387\u66F4\u9AD8\
+      \n\n    def general_work(self, input_items, output_items):\n        in_bits\
+      \ = input_items[0]\n        out_bytes = output_items[0]\n        \n        in_idx\
+      \ = 0\n        out_idx = 0\n        \n        # 1. \u5FEB\u901F\u6E05\u7A7A\u79EF\
+      \u538B\u961F\u5217\uFF08\u4F7F\u7528 NumPy \u6279\u91CF\u64CD\u4F5C\uFF09\n\
+      \        if len(self.out_queue) > 0:\n            n = min(len(self.out_queue),\
+      \ len(out_bytes))\n            out_bytes[:n] = np.frombuffer(self.out_queue[:n],\
+      \ dtype=np.uint8)\n            del self.out_queue[:n]\n            out_idx +=\
+      \ n\n\n        # 2. \u4F18\u5316\u5FAA\u73AF\uFF08\u51CF\u5C11 Python \u5185\
+      \u90E8\u5F00\u9500\uFF09\n        # \u8FD9\u91CC\u867D\u7136\u8FD8\u662F while\uFF0C\
+      \u4F46\u901A\u8FC7\u51CF\u5C11\u6253\u5370\u548C\u7B80\u5316\u62FC\u63A5\u6765\
+      \u63D0\u901F\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
+      \            bit = 1 if in_bits[in_idx] > 0 else 0\n            in_idx += 1\n\
+      \            \n            if self.state == 0:\n                self.shift_reg\
+      \ = ((self.shift_reg << 1) | bit) & self.sync_mask\n                # \u5982\
+      \u679C\u4E0D\u9700\u8981\u5B9E\u65F6\u7EA0\u9519\uFF0C\u76F4\u63A5\u7528 ==\
+      \ \u5224\u65AD\u6BD4\u8BA1\u7B97\u6C49\u660E\u8DDD\u79BB\u5FEB\u5F97\u591A\n\
+      \                # \u5982\u679C\u5FC5\u987B\u7EA0\u9519\uFF0C\u5EFA\u8BAE\u4E5F\
+      \u53EA\u5728\u5FC5\u8981\u65F6\u8BA1\u7B97\n                if (self.shift_reg\
+      \ ^ self.sync_word).bit_count() <= 3:\n                    self.state = 1\n\
+      \                    self.idx = 0\n                    self.shift_reg = 0 \n\
+      \                    \n            elif self.state == 1:\n                self.buffer[self.idx]\
+      \ = bit\n                self.idx += 1\n                \n                if\
+      \ self.idx == self.total_bits:\n                    packed = np.packbits(self.buffer)\n\
+      \                    # \u6279\u91CF\u5408\u5E76\uFF1AAccess Code (8B) + Packed\
+      \ (19B) = 27B\n                    full_frame = np.concatenate((self.access_code_bytes,\
+      \ packed))\n                    \n                    # \u5C3D\u53EF\u80FD\u76F4\
+      \u63A5\u586B\u5165\u8F93\u51FA\n                    remaining_out = len(out_bytes)\
+      \ - out_idx\n                    if remaining_out >= 27:\n                 \
+      \       out_bytes[out_idx:out_idx+27] = full_frame\n                       \
+      \ out_idx += 27\n                    else:\n                        # \u53EA\
+      \u6709\u653E\u4E0D\u4E0B\u65F6\u624D\u8FDB\u961F\u5217\n                   \
+      \     out_bytes[out_idx:] = full_frame[:remaining_out]\n                   \
+      \     self.out_queue.extend(full_frame[remaining_out:].tobytes())\n        \
+      \                out_idx = len(out_bytes)\n                    \n          \
+      \          self.state = 0\n\n        self.consume(0, in_idx)\n        return\
+      \ out_idx"
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    _io_cache: ('High-Speed OTA Aligner', 'blk', [], [('0', 'byte', 1)], [('0', 'byte',
+      1)], '', [])
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2400, 928.0]
+    rotation: 0
+    state: enabled
+- name: epy_block_0_0_0_0
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
+      \    \"\"\"\n    OTA \u5E27\u5BF9\u9F50\u4E0E\u5B8C\u6574\u5E27\u63D0\u53D6\u6A21\
+      \u5757\n    \u8F93\u51FA: \u5B8C\u6574\u7684 27 \u5B57\u8282\u7A7A\u53E3\u5E27\
+      \ (Access Code + Length + Payload)\n    \"\"\"\n    def __init__(self):\n  \
+      \      gr.basic_block.__init__(\n            self,\n            name='OTA Aligner\
+      \ & Full Frame Extractor',\n            in_sig=[np.int8],\n            out_sig=[np.uint8]\n\
+      \        )\n        \n        self.access_code_hex = \"2F6F4C74B914492E\"\n\
+      \        # \u63D0\u524D\u628A Access Code \u8F6C\u6362\u4E3A\u5B57\u8282\u6570\
+      \u7EC4\uFF0C\u65B9\u4FBF\u540E\u9762\u62FC\u63A5\n        self.access_code_bytes\
+      \ = bytes.fromhex(self.access_code_hex)\n        self.payload_bytes = 15\n \
+      \       \n        # \u4F9D\u7136\u4FDD\u6301 3 \u4E2A\u6BD4\u7279\u7684\u6551\
+      \u547D\u5BB9\u9519\u7387\n        self.threshold = 3 \n        \n        self.sync_word\
+      \ = int(self.access_code_hex, 16)\n        self.sync_mask = (1 << 64) - 1\n\
+      \        \n        # \u5E27\u5934\u540E\u9700\u8981\u6536\u96C6\u7684\u6BD4\u7279\
+      \u6570: (Length\u91CD\u590D\u4E24\u6B21\u8BA14\u5B57\u8282 + Payload 15\u5B57\
+      \u8282) * 8 = 152 bits\n        self.total_bits = (4 + self.payload_bytes) *\
+      \ 8\n        \n        self.state = 0 \n        self.shift_reg = 0\n       \
+      \ self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx\
+      \ = 0\n        self.out_queue = [] \n        self.match_count = 0\n\n    def\
+      \ general_work(self, input_items, output_items):\n        in_bits = input_items[0]\n\
+      \        out_bytes = output_items[0]\n        \n        in_idx = 0\n       \
+      \ out_idx = 0\n        \n        while len(self.out_queue) > 0 and out_idx <\
+      \ len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
+      \            out_idx += 1\n            \n        while in_idx < len(in_bits)\
+      \ and out_idx < len(out_bytes):\n            \n            # \u5B89\u5168\u5224\
+      \u5B9A\uFF1A\u5927\u4E8E0\u5373\u4E3A1\n            bit = 1 if in_bits[in_idx]\
+      \ > 0 else 0\n            in_idx += 1\n            \n            if self.state\
+      \ == 0:\n                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
+      \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
+      \                errors = bin(xor_val).count('1')\n                \n      \
+      \          if errors <= self.threshold:\n                    self.match_count\
+      \ += 1\n                    # \u76D1\u63A7\u63A2\u5934\uFF1A\u4F60\u53EF\u4EE5\
+      \u6839\u636E\u9700\u8981\u6CE8\u91CA\u6389\u8FD9\u884C\u6253\u5370\n       \
+      \             print(f\"[OTA Block] \u6293\u5230\u5E27\u5934! \u7B2C {self.match_count}\
+      \ \u6B21\u5339\u914D, \u8BEF\u7801: {errors} bits\")\n                    \n\
+      \                    self.state = 1\n                    self.idx = 0\n    \
+      \                self.shift_reg = 0 \n                    \n            elif\
+      \ self.state == 1:\n                self.buffer[self.idx] = bit\n          \
+      \      self.idx += 1\n                \n                if self.idx == self.total_bits:\n\
+      \                    # \u6B64\u65F6 packed \u91CC\u9762\u662F 19 \u4E2A\u5B57\
+      \u8282 (4\u5B57\u8282 Length + 15\u5B57\u8282 Payload)\n                   \
+      \ packed = np.packbits(self.buffer)\n                    \n                \
+      \    # =======================================================\n           \
+      \         # \u6838\u5FC3\u4FEE\u6539\uFF1A\u4E0D\u518D\u5207\u7247\uFF01\n \
+      \                   # \u5C06 8 \u5B57\u8282\u7684 Access Code \u4E0E\u540E\u9762\
+      \u7684 19 \u5B57\u8282\u62FC\u6210\u5B8C\u6574\u7684 27 \u5B57\u8282\n     \
+      \               # =======================================================\n\
+      \                    full_frame = list(self.access_code_bytes) + list(packed)\n\
+      \                    \n                    for b in full_frame:\n          \
+      \              if out_idx < len(out_bytes):\n                            out_bytes[out_idx]\
+      \ = b\n                            out_idx += 1\n                        else:\n\
+      \                            self.out_queue.append(b)\n                    \
+      \        \n                    self.state = 0\n\n        self.consume(0, in_idx)\n\
+      \        return out_idx"
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    _io_cache: "('OTA Aligner & Full Frame Extractor', 'blk', [], [('0', 'byte', 1)],\
+      \ [('0', 'byte', 1)], '\\n    OTA \u5E27\u5BF9\u9F50\u4E0E\u5B8C\u6574\u5E27\
+      \u63D0\u53D6\u6A21\u5757\\n    \u8F93\u51FA: \u5B8C\u6574\u7684 27 \u5B57\u8282\
+      \u7A7A\u53E3\u5E27 (Access Code + Length + Payload)\\n    ', [])"
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2344, 464.0]
+    rotation: 0
+    state: enabled
+- name: epy_block_0_0_0_0_0
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
+      \    \"\"\"\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\u7A7A\
+      \u53E3\u5E27\u91CD\u7EC4\u6A21\u5757\n    \u8F93\u51FA: \u5B8C\u6574\u7684 27\
+      \ \u5B57\u8282\u7A7A\u53E3\u5E27 (\u4EC5\u9650\u5E72\u6270\u6CE2)\n    \"\"\"\
+      \n    def __init__(self):\n        gr.basic_block.__init__(\n            self,\n\
+      \            name='Jammer Aligner & Password Extractor',\n            in_sig=[np.int8],\n\
+      \            out_sig=[np.uint8]\n        )\n        \n        # \u4EC5\u9501\
+      \u5B9A\u5E72\u6270\u6CE2\u4E13\u5C5E Access Code\n        self.access_code_hex\
+      \ = \"16E8D377151C712D\"\n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n\
+      \        self.payload_bytes = 15\n        \n        self.threshold = 3 \n  \
+      \      self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
+      \ = (1 << 64) - 1\n        \n        # 152 bits\n        self.total_bits = (4\
+      \ + self.payload_bytes) * 8\n        \n        self.state = 0 \n        self.shift_reg\
+      \ = 0\n        self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n   \
+      \     self.idx = 0\n        self.out_queue = [] \n        self.match_count =\
+      \ 0\n\n    def general_work(self, input_items, output_items):\n        in_bits\
+      \ = input_items[0]\n        out_bytes = output_items[0]\n        \n        in_idx\
+      \ = 0\n        out_idx = 0\n        \n        while len(self.out_queue) > 0\
+      \ and out_idx < len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
+      \            out_idx += 1\n            \n        while in_idx < len(in_bits)\
+      \ and out_idx < len(out_bytes):\n            \n            bit = 1 if in_bits[in_idx]\
+      \ > 0 else 0\n            in_idx += 1\n            \n            if self.state\
+      \ == 0:\n                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
+      \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
+      \                errors = bin(xor_val).count('1')\n                \n      \
+      \          if errors <= self.threshold:\n                    self.match_count\
+      \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
+      \                    self.shift_reg = 0 \n                    \n           \
+      \ elif self.state == 1:\n                self.buffer[self.idx] = bit\n     \
+      \           self.idx += 1\n                \n                if self.idx ==\
+      \ self.total_bits:\n                    packed = np.packbits(self.buffer)\n\
+      \                    \n                    # \u52A8\u4F5C\u4E00\uFF1A\u6253\u5370\
+      \u5BC6\u7801\n                    password_bytes = packed[11:17]\n         \
+      \           try:\n                        pwd_str = bytes(password_bytes).decode('ascii')\n\
+      \                        print(f\"[EW RX] \u622A\u83B7\u5E72\u6270\u5F39! \u7B2C\
+      \ {self.match_count} \u6B21\u5339\u914D, \u5BC6\u7801: {pwd_str}\")\n      \
+      \              except:\n                        pass\n                    \n\
+      \                    # \u52A8\u4F5C\u4E8C\uFF1A\u7EC4\u88C5\u5B8C\u6574 27 \u5B57\
+      \u8282\u5E76\u63A8\u9001\n                    full_frame = list(self.access_code_bytes)\
+      \ + list(packed)\n                    \n                    for b in full_frame:\n\
+      \                        if out_idx < len(out_bytes):\n                    \
+      \        out_bytes[out_idx] = b\n                            out_idx += 1\n\
+      \                        else:\n                            self.out_queue.append(b)\n\
+      \                            \n                    self.state = 0\n\n      \
+      \  self.consume(0, in_idx)\n        return out_idx"
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    _io_cache: "('Jammer Aligner & Password Extractor', 'blk', [], [('0', 'byte',\
+      \ 1)], [('0', 'byte', 1)], '\\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\
+      \u542C\u4E0E\u7A7A\u53E3\u5E27\u91CD\u7EC4\u6A21\u5757\\n    \u8F93\u51FA: \u5B8C\
+      \u6574\u7684 27 \u5B57\u8282\u7A7A\u53E3\u5E27 (\u4EC5\u9650\u5E72\u6270\u6CE2\
+      )\\n    ', [])"
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2312, 1272.0]
+    rotation: 0
+    state: enabled
+- name: epy_block_1
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
+      \    \"\"\"\n    \u4E8C\u7EA7\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\u7A7A\u53E3\
+      \u5E27\u91CD\u7EC4\u6A21\u5757\n    \u529F\u80FD\uFF1A\u9501\u5B9A Access Code\uFF0C\
+      \u8BC6\u522B HERO66 \u5BC6\u7801\uFF0C\u5B8C\u6574\u91CD\u7EC4 27 \u5B57\u8282\
+      \u7A7A\u53E3\u5E27\n    \"\"\"\n    def __init__(self):  # \u79FB\u9664\u4E86\
+      \u53C2\u6570\u4F20\u9012\uFF0C\u9632\u6B62 GRC \u751F\u6210\u7A7A\u53C2\u6570\
+      \u62A5\u9519\n        gr.basic_block.__init__(\n            self,\n        \
+      \    name='Jammer Level 2 Aligner',\n            in_sig=[np.int8],\n       \
+      \     out_sig=[np.uint8]\n        )\n        \n        # \u4E8C\u7EA7\u5E72\u6270\
+      \u6CE2\u4E13\u5C5E Access Code (\u786C\u7F16\u7801\uFF0C\u9632\u6B62\u53C2\u6570\
+      \u4E3A\u7A7A\u62A5\u9519)\n        self.access_code_hex = \"16E8D377151C712D\"\
+      \n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n   \
+      \     self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
+      \ = (1 << 64) - 1\n        \n        self.payload_bytes = 15\n        self.threshold\
+      \ = 3 \n        \n        # \u603B\u6BD4\u7279\u6570: (4\u5B57\u8282Header +\
+      \ 15\u5B57\u8282Payload) * 8 = 152 bits\n        self.total_bits = (4 + self.payload_bytes)\
+      \ * 8\n        \n        self.state = 0 \n        self.shift_reg = 0\n     \
+      \   self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx\
+      \ = 0\n        self.out_queue = [] \n        self.match_count = 0\n\n    def\
+      \ general_work(self, input_items, output_items):\n        in_bits = input_items[0]\n\
+      \        out_bytes = output_items[0]\n        \n        in_idx = 0\n       \
+      \ out_idx = 0\n        \n        # 1. \u5904\u7406\u79EF\u538B\u7684\u8F93\u51FA\
+      \u961F\u5217\n        while len(self.out_queue) > 0 and out_idx < len(out_bytes):\n\
+      \            out_bytes[out_idx] = self.out_queue.pop(0)\n            out_idx\
+      \ += 1\n            \n        # 2. \u5904\u7406\u8F93\u5165\u7684\u6BD4\u7279\
+      \u6D41\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
+      \            # \u83B7\u53D6\u5F53\u524D\u6BD4\u7279\n            bit = 0 if\
+      \ in_bits[in_idx] > 0 else 1\n            in_idx += 1\n            \n      \
+      \      # \u72B6\u6001 0: \u5BFB\u627E Access Code (\u540C\u6B65\u5B57)\n   \
+      \         if self.state == 0:\n                self.shift_reg = ((self.shift_reg\
+      \ << 1) | bit) & self.sync_mask\n                \n                # \u8BA1\u7B97\
+      \u6C49\u660E\u8DDD\u79BB\uFF08\u5141\u8BB8 threshold \u4E2A\u6BD4\u7279\u8BEF\
+      \u7801\uFF09\n                xor_val = self.shift_reg ^ self.sync_word\n  \
+      \              errors = bin(xor_val).count('1')\n                \n        \
+      \        if errors <= self.threshold:\n                    self.match_count\
+      \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
+      \                    self.shift_reg = 0 # \u6E05\u7A7A\u5BC4\u5B58\u5668\u51C6\
+      \u5907\u4E0B\u4E00\u5E27\n                    \n            # \u72B6\u6001 1:\
+      \ \u63D0\u53D6\u540E\u7EED\u6570\u636E\n            elif self.state == 1:\n\
+      \                self.buffer[self.idx] = bit\n                self.idx += 1\n\
+      \                \n                if self.idx == self.total_bits:\n       \
+      \             # \u6BD4\u7279\u8F6C\u5B57\u8282\n                    packed =\
+      \ np.packbits(self.buffer)\n                    \n                    # \u63D0\
+      \u53D6 HERO66 \u5BC6\u7801 (\u901A\u5E38\u5728\u7B2C 11-17 \u5B57\u8282\u4F4D\
+      \u7F6E)\n                    password_bytes = packed[11:17]\n              \
+      \      try:\n                        pwd_str = bytes(password_bytes).decode('ascii')\n\
+      \                        print(f\"[EW RX-LV2] \u53D1\u73B0\u4E8C\u7EA7\u5E72\
+      \u6270! \u6B21\u6570: {self.match_count}, \u5BC6\u7801: {pwd_str}\")\n     \
+      \               except:\n                        pass\n                    \n\
+      \                    # \u7EC4\u88C5\u5B8C\u6574 27 \u5B57\u8282\u5E27\u5E76\u5165\
+      \u961F\n                    full_frame = list(self.access_code_bytes) + list(packed)\n\
+      \                    for b in full_frame:\n                        if out_idx\
+      \ < len(out_bytes):\n                            out_bytes[out_idx] = b\n  \
+      \                          out_idx += 1\n                        else:\n   \
+      \                         self.out_queue.append(b)\n                       \
+      \     \n                    self.state = 0 # \u56DE\u5230\u72B6\u6001 0 \u5BFB\
+      \u627E\u4E0B\u4E00\u5E27\n\n        self.consume(0, in_idx)\n        return\
+      \ out_idx"
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    _io_cache: "('Jammer Level 2 Aligner', 'blk', [], [('0', 'byte', 1)], [('0', 'byte',\
+      \ 1)], '\\n    \u4E8C\u7EA7\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\u7A7A\u53E3\u5E27\
+      \u91CD\u7EC4\u6A21\u5757\\n    \u529F\u80FD\uFF1A\u9501\u5B9A Access Code\uFF0C\
+      \u8BC6\u522B HERO66 \u5BC6\u7801\uFF0C\u5B8C\u6574\u91CD\u7EC4 27 \u5B57\u8282\
+      \u7A7A\u53E3\u5E27\\n    ', [])"
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2336, 1472.0]
+    rotation: 0
+    state: enabled
+- name: epy_block_1_0
+  id: epy_block
+  parameters:
+    _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
+      \    \"\"\"\n    \u7EA2\u65B9\u4E09\u7EA7\u5E72\u6270\u6CE2\u4FA6\u542C\u6A21\
+      \u5757\n    \u529F\u80FD\uFF1A\u9501\u5B9A Access Code (2F6F4C74B914492E)\uFF0C\
+      \u8BC6\u522B 66HERO \u5BC6\u7801\uFF0C\u91CD\u7EC4 27 \u5B57\u8282\u5E27\n \
+      \   \"\"\"\n    def __init__(self):\n        gr.basic_block.__init__(\n    \
+      \        self,\n            name='Jammer Level 3 Aligner',\n            in_sig=[np.int8],\n\
+      \            out_sig=[np.uint8]\n        )\n        \n        # \u4E09\u7EA7\
+      \u5E72\u6270\u6CE2 Access Code\n        self.access_code_hex = \"2F6F4C74B914492E\"\
+      \n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n   \
+      \     self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
+      \ = (1 << 64) - 1\n        \n        self.payload_bytes = 15\n        self.threshold\
+      \ = 3  # \u5BB9\u9519\u95E8\u9650\n        \n        # \u603B\u6BD4\u7279\u6570\
+      : (4\u5B57\u8282Header + 15\u5B57\u8282Payload) * 8 = 152 bits\n        self.total_bits\
+      \ = (4 + self.payload_bytes) * 8\n        \n        self.state = 0 \n      \
+      \  self.shift_reg = 0\n        self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n\
+      \        self.idx = 0\n        self.out_queue = [] \n        self.match_count\
+      \ = 0\n\n    def general_work(self, input_items, output_items):\n        in_bits\
+      \ = input_items[0]\n        out_bytes = output_items[0]\n        \n        in_idx\
+      \ = 0\n        out_idx = 0\n        \n        # 1. \u4F18\u5148\u6E05\u7A7A\u79EF\
+      \u538B\u7684\u8F93\u51FA\u961F\u5217\n        while len(self.out_queue) > 0\
+      \ and out_idx < len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
+      \            out_idx += 1\n            \n        # 2. \u5904\u7406\u6D41\u5F0F\
+      \u6BD4\u7279\u6570\u636E\n        while in_idx < len(in_bits) and out_idx <\
+      \ len(out_bytes):\n            # \u83B7\u53D6\u6BD4\u7279\u903B\u8F91 (\u4E09\
+      \u7EA7\u5E72\u6270\u901A\u5E38\u7EF4\u6301 0 if > 0 else 1)\n            bit\
+      \ = 0 if in_bits[in_idx] > 0 else 1\n            in_idx += 1\n            \n\
+      \            # \u72B6\u6001 0: \u5BFB\u627E\u540C\u6B65\u5B57\n            if\
+      \ self.state == 0:\n                self.shift_reg = ((self.shift_reg << 1)\
+      \ | bit) & self.sync_mask\n                \n                # \u8BA1\u7B97\u6C49\
+      \u660E\u8DDD\u79BB\n                xor_val = self.shift_reg ^ self.sync_word\n\
+      \                errors = bin(xor_val).count('1')\n                \n      \
+      \          if errors <= self.threshold:\n                    self.match_count\
+      \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
+      \                    self.shift_reg = 0 \n                    \n           \
+      \ # \u72B6\u6001 1: \u586B\u5145 152 bits \u7684\u540E\u7EED\u8F7D\u8377\n \
+      \           elif self.state == 1:\n                self.buffer[self.idx] = bit\n\
+      \                self.idx += 1\n                \n                if self.idx\
+      \ == self.total_bits:\n                    # \u5C06\u6BD4\u7279\u6D41\u6253\u5305\
+      \u4E3A\u5B57\u8282\u6570\u7EC4 (Length=19)\n                    packed = np.packbits(self.buffer)\n\
+      \                    \n                    # --- \u6838\u5FC3\u4FEE\u590D\uFF1A\
+      \u6839\u636E HxD \u622A\u56FE\u5BF9\u9F50\u504F\u79FB\u91CF ---\n          \
+      \          # Access Code \u4E4B\u540E (\u5373 packed \u6570\u7EC4\u5185):\n\
+      \                    # 4\u5B57\u8282 Header + 1\u5B57\u8282 SOF + 2\u5B57\u8282\
+      \ Len + 1\u5B57\u8282 Seq + 1\u5B57\u8282 CRC8 + 2\u5B57\u8282 CmdID = 11\u5B57\
+      \u8282\n                    # \u56E0\u6B64\u5BC6\u7801\u8D77\u59CB\u4E8E index\
+      \ 11\n                    password_bytes = packed[11:17] \n                \
+      \    \n                    try:\n                        pwd_str = bytes(password_bytes).decode('ascii').strip('\\\
+      x00')\n                        # \u4EC5\u5728\u83B7\u53D6\u5230\u6709\u6548\u5B57\
+      \u7B26\u65F6\u6253\u5370\uFF0C\u907F\u514D\u5E72\u6270\u63A7\u5236\u53F0\n \
+      \                       if pwd_str:\n                            print(f\"[EW\
+      \ RX-LV3] \u622A\u83B7\u6210\u529F! \u7B2C {self.match_count} \u6B21, \u5BC6\
+      \u7801: {pwd_str}\")\n                    except:\n                        pass\n\
+      \                    \n                    # \u91CD\u7EC4\u6210 27 \u5B57\u8282\
+      \u7684\u5B8C\u6574\u7A7A\u53E3\u5E27\n                    full_frame = list(self.access_code_bytes)\
+      \ + list(packed)\n                    for b in full_frame:\n               \
+      \         if out_idx < len(out_bytes):\n                            out_bytes[out_idx]\
+      \ = b\n                            out_idx += 1\n                        else:\n\
+      \                            self.out_queue.append(b)\n                    \
+      \        \n                    self.state = 0 # \u5BFB\u627E\u4E0B\u4E00\u5E27\
+      \n\n        self.consume(0, in_idx)\n        return out_idx"
+    affinity: ''
+    alias: ''
+    comment: ''
+    maxoutbuf: '0'
+    minoutbuf: '0'
+  states:
+    _io_cache: "('Jammer Level 3 Aligner', 'blk', [], [('0', 'byte', 1)], [('0', 'byte',\
+      \ 1)], '\\n    \u7EA2\u65B9\u4E09\u7EA7\u5E72\u6270\u6CE2\u4FA6\u542C\u6A21\u5757\
+      \\n    \u529F\u80FD\uFF1A\u9501\u5B9A Access Code (2F6F4C74B914492E)\uFF0C\u8BC6\
+      \u522B 66HERO \u5BC6\u7801\uFF0C\u91CD\u7EC4 27 \u5B57\u8282\u5E27\\n    ',\
+      \ [])"
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2432, 1672.0]
+    rotation: 0
+    state: enabled
+- name: fir_filter_xxx_0_0_1
+  id: fir_filter_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    decim: '1'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_delay: '0'
+    taps: firdes.low_pass(1, samp_rate_low, 15000, 5000)
+    type: fff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1584, 492.0]
+    rotation: 0
+    state: enabled
+- name: fir_filter_xxx_0_0_1_0
+  id: fir_filter_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    decim: '1'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_delay: '0'
+    taps: firdes.low_pass(1, samp_rate_low, 15000, 5000)
+    type: fff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1584, 1300.0]
+    rotation: 0
+    state: enabled
+- name: freq_xlating_fir_filter_xxx_0
+  id: freq_xlating_fir_filter_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: '250769'
+    comment: ''
+    decim: '4'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_rate: samp_rate*4
+    taps: firdes.low_pass(1, 4000000, 125000, 25000)
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [544, 724.0]
+    rotation: 0
+    state: enabled
+- name: freq_xlating_fir_filter_xxx_0_0
+  id: freq_xlating_fir_filter_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: '250769'
+    comment: ''
+    decim: '4'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_rate: samp_rate*4
+    taps: firdes.low_pass(1, 4000000, 125000, 25000)
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [544, 940.0]
+    rotation: 0
+    state: enabled
+- name: freq_xlating_fir_filter_xxx_0_0_0
+  id: freq_xlating_fir_filter_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: '-1000000'
+    comment: ''
+    decim: '4'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_rate: samp_rate_one*4
+    taps: firdes.low_pass(1,samp_rate_one*3,470000,50000)
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [520, 1284.0]
+    rotation: 0
+    state: enabled
+- name: freq_xlating_fir_filter_xxx_0_0_0_0
+  id: freq_xlating_fir_filter_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: '-505769'
+    comment: ''
+    decim: '4'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_rate: samp_rate*4
+    taps: firdes.low_pass(1, 4000000, 125000, 25000)
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [528, 1684.0]
+    rotation: 0
+    state: enabled
+- name: freq_xlating_fir_filter_xxx_0_0_1
+  id: freq_xlating_fir_filter_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: '0'
+    comment: ''
+    decim: '4'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_rate: samp_rate*4
+    taps: firdes.low_pass(1,samp_rate*3,270000,50000)
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [528, 476.0]
+    rotation: 0
+    state: enabled
+- name: freq_xlating_fir_filter_xxx_0_0_2
+  id: freq_xlating_fir_filter_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    center_freq: '-1110769'
+    comment: ''
+    decim: '4'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samp_rate: samp_rate*4
+    taps: firdes.low_pass(1, 4000000, 400000, 100000)
+    type: ccc
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [528, 1484.0]
+    rotation: 0
+    state: enabled
+- name: iio_pluto_source_0
+  id: iio_pluto_source
+  parameters:
+    affinity: ''
+    alias: ''
+    bandwidth: '4000000'
+    bbdc: 'True'
+    buffer_size: '32768'
+    comment: ''
+    filter: ''
+    filter_source: '''Auto'''
+    fpass: '0'
+    frequency: center_frequency
+    fstop: '0'
+    gain1: '''manual'''
+    len_tag_key: packet_len
+    manual_gain1: '42'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    quadrature: 'True'
+    rfdc: 'True'
+    samplerate: samp_rate*4
+    type: fc32
+    uri: ip:192.168.3.1
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [48, 1024.0]
+    rotation: 0
+    state: enabled
+- name: import_0
+  id: import
+  parameters:
+    alias: ''
+    comment: ''
+    imports: import math
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [560, 112.0]
+    rotation: 0
+    state: enabled
+- name: import_0_0
+  id: import
+  parameters:
+    alias: ''
+    comment: ''
+    imports: import math
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2912, 24.0]
+    rotation: 0
+    state: enabled
+- name: rational_resampler_xxx_0_0_0
+  id: rational_resampler_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    decim: '13'
+    fbw: '0'
+    interp: '1'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    taps: '[]'
+    type: fff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1376, 1284.0]
+    rotation: 0
+    state: enabled
+- name: rational_resampler_xxx_0_0_1
+  id: rational_resampler_xxx
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    decim: '13'
+    fbw: '0'
+    interp: '1'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    taps: '[]'
+    type: fff
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1384, 476.0]
+    rotation: 0
+    state: enabled
+- name: snippet_0
+  id: snippet
+  parameters:
+    alias: ''
+    code: "import threading\nimport zmq\nimport struct\n\ndef zmq_control_thread(tb):\n\
+      \    \"\"\"\n    \u8FD9\u662F\u4E00\u4E2A\u72EC\u7ACB\u7684\u5B88\u62A4\u7EBF\
+      \u7A0B\uFF0C\u4E13\u95E8\u8D1F\u8D23\u76D1\u542C ZMQ \u7AEF\u53E3\u5E76\u63A7\
+      \u5236\u6D41\u56FE\u3002\n    tb \u4EE3\u8868 top_block\uFF0C\u4E5F\u5C31\u662F\
+      \u5F53\u524D\u8FD0\u884C\u7684\u6574\u4E2A\u6D41\u56FE\u5B9E\u4F8B\u3002\n \
+      \   \"\"\"\n    # 1. \u521D\u59CB\u5316 ZMQ SUB (\u8BA2\u9605\u8005) \u8282\u70B9\
+      \n    context = zmq.Context()\n    socket = context.socket(zmq.PULL)\n    socket.bind(\"\
+      tcp://127.0.0.1:5555\")  # \u7ED1\u5B9A\u672C\u5730 5555 \u7AEF\u53E3\n    \n\
+      \    print(\"[ZMQ \u76D1\u542C\u5DF2\u542F\u52A8] \u7B49\u5F85\u63A7\u5236\u6307\
+      \u4EE4 (1, 2, 3)...\")\n    \n    # 2. \u5F00\u542F\u6B7B\u5FAA\u73AF\uFF0C\u6301\
+      \u7EED\u76D1\u542C\u7F51\u7EDC\u7AEF\u53E3\n    while True:\n        try:\n\
+      \            # \u963B\u585E\u7B49\u5F85\uFF0C\u76F4\u5230\u6536\u5230\u5B57\u7B26\
+      \u4E32\u6D88\u606F\n            msg = socket.recv()\n            if len(msg)\
+      \ != 1:\n                print(f\"[\u8B66\u544A] \u6536\u5230\u975E\u6CD5\u957F\
+      \u5EA6: {len(msg)}\uFF0C\u5FFD\u7565\")\n                continue\n\n      \
+      \      external_cmd = msg[0]\n            print(external_cmd)\n            \n\
+      \            # 3. \u6307\u4EE4\u6821\u9A8C\u4E0E\u6620\u5C04\u903B\u8F91\n \
+      \           if external_cmd in [1, 2, 3]:\n                # \u6838\u5FC3\u52A8\
+      \u4F5C\uFF1A\u8C03\u7528 GRC \u81EA\u52A8\u751F\u6210\u7684\u53D8\u91CF\u4FEE\
+      \u6539\u51FD\u6570\n                # \u6CE8\u610F\uFF1A\u5982\u679C\u4F60\u7684\
+      \u53D8\u91CF\u540D\u4E0D\u53EB path_select\uFF0C\u8FD9\u91CC\u9700\u8981\u5BF9\
+      \u5E94\u4FEE\u6539\n                tb.set_path_select(external_cmd) \n    \
+      \            \n                print(f\"[\u6210\u529F] \u6536\u5230\u5916\u90E8\
+      \u6307\u4EE4: {external_cmd}\uFF0C\u5E95\u5C42 Selector \u5DF2\u5207\u6362\u81F3\
+      \u7AEF\u53E3: out{external_cmd - 1}\")\n            else:\n                print(f\"\
+      [\u8B66\u544A] \u6536\u5230\u672A\u77E5\u6307\u4EE4: {external_cmd}\uFF0C\u4FDD\
+      \u6301\u5F53\u524D\u7EBF\u8DEF\u4E0D\u53D8\u3002\")\n                \n    \
+      \    except Exception as e:\n            # \u9632\u6B62\u975E\u6570\u5B57\u5B57\
+      \u7B26\u4E32\u5BFC\u81F4\u7A0B\u5E8F\u5D29\u6E83\n            print(f\"[\u7EBF\
+      \u7A0B\u5F02\u5E38] {type(e).__name__}: {e}\")\n            pass\n\n# ==========================================\n\
+      # \u4E0B\u9762\u662F\u542F\u52A8\u7EBF\u7A0B\u7684\u6267\u884C\u4EE3\u7801 (\u53EA\
+      \u5728\u521D\u59CB\u5316\u65F6\u8FD0\u884C\u4E00\u6B21)\n# ==========================================\n\
+      # \u521B\u5EFA\u4E00\u4E2A\u7EBF\u7A0B\u6765\u8FD0\u884C\u4E0A\u9762\u7684\u76D1\
+      \u542C\u51FD\u6570\uFF0C\u5E76\u5C06 self (\u5373\u6D41\u56FE\u672C\u8EAB) \u4F5C\
+      \u4E3A\u53C2\u6570\u4F20\u7ED9 tb\nt = threading.Thread(target=zmq_control_thread,\
+      \ args=(self,))\n# \u8BBE\u7F6E\u4E3A\u5B88\u62A4\u7EBF\u7A0B\uFF1A\u5F53 GNU\
+      \ Radio \u6D41\u56FE\u88AB\u5173\u95ED\u65F6\uFF0C\u8FD9\u4E2A\u76D1\u542C\u7EBF\
+      \u7A0B\u4E5F\u4F1A\u7ACB\u523B\u81EA\u52A8\u9000\u51FA\nt.daemon = True\n# \u542F\
+      \u52A8\u7EBF\u7A0B\nt.start()"
+    comment: ''
+    priority: '0'
+    section: main_after_init
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1336, 220.0]
+    rotation: 0
+    state: enabled
+- name: zeromq_push_sink_0_0_0_0_0
+  id: zeromq_push_sink
+  parameters:
+    address: tcp://127.0.0.1:5557
+    affinity: ''
+    alias: ''
+    comment: ''
+    hwm: '-1'
+    pass_tags: 'False'
+    timeout: '100'
+    type: byte
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2880, 1436.0]
+    rotation: 0
+    state: enabled
+- name: zeromq_push_sink_0_0_0_0_0_0
+  id: zeromq_push_sink
+  parameters:
+    address: tcp://127.0.0.1:5556
+    affinity: ''
+    alias: ''
+    comment: ''
+    hwm: '-1'
+    pass_tags: 'False'
+    timeout: '100'
+    type: byte
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [2880, 676.0]
+    rotation: 0
+    state: enabled
+
+connections:
+- [analog_agc_xx_0_0_0, '0', analog_quadrature_demod_cf_0_0_0_0, '0']
+- [analog_agc_xx_0_0_1, '0', analog_quadrature_demod_cf_0_0_0_1, '0']
+- [analog_quadrature_demod_cf_0_0_0_0, '0', rational_resampler_xxx_0_0_0, '0']
+- [analog_quadrature_demod_cf_0_0_0_1, '0', rational_resampler_xxx_0_0_1, '0']
+- [analog_simple_squelch_cc_0_0, '0', analog_agc_xx_0_0_1, '0']
+- [analog_simple_squelch_cc_0_0_0, '0', analog_agc_xx_0_0_0, '0']
+- [blocks_add_const_vxx_0, '0', digital_binary_slicer_fb_0, '0']
+- [blocks_add_const_vxx_0_0, '0', digital_binary_slicer_fb_0_0, '0']
+- [blocks_add_const_vxx_0_0_0, '0', digital_binary_slicer_fb_0_0_2, '0']
+- [blocks_add_const_vxx_0_0_1, '0', digital_binary_slicer_fb_0_0_3, '0']
+- [blocks_complex_to_mag_squared_0, '0', blocks_moving_average_xx_0, '0']
+- [blocks_complex_to_mag_squared_0_0, '0', blocks_moving_average_xx_0_0, '0']
+- [blocks_complex_to_mag_squared_0_0_0, '0', blocks_moving_average_xx_0_0_0, '0']
+- [blocks_complex_to_mag_squared_0_0_1, '0', blocks_moving_average_xx_0_0_1, '0']
+- [blocks_float_to_uchar_0, '0', epy_block_0, '0']
+- [blocks_float_to_uchar_0_0, '0', epy_block_0_0, '0']
+- [blocks_float_to_uchar_0_0_0, '0', epy_block_1, '0']
+- [blocks_float_to_uchar_0_0_1, '0', epy_block_1_0, '0']
+- [blocks_moving_average_xx_0, '0', blocks_add_const_vxx_0, '0']
+- [blocks_moving_average_xx_0_0, '0', blocks_add_const_vxx_0_0, '0']
+- [blocks_moving_average_xx_0_0_0, '0', blocks_add_const_vxx_0_0_0, '0']
+- [blocks_moving_average_xx_0_0_1, '0', blocks_add_const_vxx_0_0_1, '0']
+- [blocks_selector_0, '0', freq_xlating_fir_filter_xxx_0_0_0, '0']
+- [blocks_selector_0, '1', freq_xlating_fir_filter_xxx_0_0_2, '0']
+- [blocks_selector_0, '2', freq_xlating_fir_filter_xxx_0_0_0_0, '0']
+- [blocks_selector_0_0, '0', freq_xlating_fir_filter_xxx_0_0_1, '0']
+- [blocks_selector_0_0, '1', freq_xlating_fir_filter_xxx_0, '0']
+- [blocks_selector_0_0, '2', freq_xlating_fir_filter_xxx_0_0, '0']
+- [blocks_selector_1, '0', zeromq_push_sink_0_0_0_0_0, '0']
+- [blocks_selector_1_0, '0', zeromq_push_sink_0_0_0_0_0_0, '0']
+- [blocks_uchar_to_float_0, '0', digital_symbol_sync_xx_0, '0']
+- [blocks_uchar_to_float_0_0, '0', digital_symbol_sync_xx_0_0, '0']
+- [blocks_uchar_to_float_0_0_0, '0', digital_symbol_sync_xx_0_0_0, '0']
+- [blocks_uchar_to_float_0_0_1, '0', digital_symbol_sync_xx_0_0_1, '0']
+- [digital_binary_slicer_fb_0, '0', blocks_uchar_to_float_0, '0']
+- [digital_binary_slicer_fb_0_0, '0', blocks_uchar_to_float_0_0, '0']
+- [digital_binary_slicer_fb_0_0_0, '0', epy_block_0_0_0_0_0, '0']
+- [digital_binary_slicer_fb_0_0_1, '0', epy_block_0_0_0_0, '0']
+- [digital_binary_slicer_fb_0_0_2, '0', blocks_uchar_to_float_0_0_0, '0']
+- [digital_binary_slicer_fb_0_0_3, '0', blocks_uchar_to_float_0_0_1, '0']
+- [digital_symbol_sync_xx_0, '0', blocks_float_to_uchar_0, '0']
+- [digital_symbol_sync_xx_0_0, '0', blocks_float_to_uchar_0_0, '0']
+- [digital_symbol_sync_xx_0_0_0, '0', blocks_float_to_uchar_0_0_0, '0']
+- [digital_symbol_sync_xx_0_0_0_0, '0', digital_binary_slicer_fb_0_0_0, '0']
+- [digital_symbol_sync_xx_0_0_0_1, '0', digital_binary_slicer_fb_0_0_1, '0']
+- [digital_symbol_sync_xx_0_0_1, '0', blocks_float_to_uchar_0_0_1, '0']
+- [epy_block_0, '0', blocks_selector_1_0, '1']
+- [epy_block_0_0, '0', blocks_selector_1_0, '2']
+- [epy_block_0_0_0_0, '0', blocks_selector_1_0, '0']
+- [epy_block_0_0_0_0_0, '0', blocks_selector_1, '0']
+- [epy_block_1, '0', blocks_selector_1, '1']
+- [epy_block_1_0, '0', blocks_selector_1, '2']
+- [fir_filter_xxx_0_0_1, '0', digital_symbol_sync_xx_0_0_0_1, '0']
+- [fir_filter_xxx_0_0_1_0, '0', digital_symbol_sync_xx_0_0_0_0, '0']
+- [freq_xlating_fir_filter_xxx_0, '0', blocks_complex_to_mag_squared_0, '0']
+- [freq_xlating_fir_filter_xxx_0_0, '0', blocks_complex_to_mag_squared_0_0, '0']
+- [freq_xlating_fir_filter_xxx_0_0_0, '0', analog_simple_squelch_cc_0_0_0, '0']
+- [freq_xlating_fir_filter_xxx_0_0_0_0, '0', blocks_complex_to_mag_squared_0_0_1,
+  '0']
+- [freq_xlating_fir_filter_xxx_0_0_1, '0', analog_simple_squelch_cc_0_0, '0']
+- [freq_xlating_fir_filter_xxx_0_0_2, '0', blocks_complex_to_mag_squared_0_0_0, '0']
+- [iio_pluto_source_0, '0', blocks_selector_0, '0']
+- [iio_pluto_source_0, '0', blocks_selector_0_0, '0']
+- [rational_resampler_xxx_0_0_0, '0', fir_filter_xxx_0_0_1_0, '0']
+- [rational_resampler_xxx_0_0_1, '0', fir_filter_xxx_0_0_1, '0']
+
+metadata:
+  file_format: 1
