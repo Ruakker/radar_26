@@ -1,18 +1,31 @@
 std_msgs/Header header
 
-radar_interfaces/TargetPos[12] multi_target_pos
+# opponent (blue) positions
+uint16 opponent_hero_position_x
+uint16 opponent_hero_position_y
+uint16 opponent_engineer_position_x
+uint16 opponent_engineer_position_y
+uint16 opponent_infantry_3_position_x
+uint16 opponent_infantry_3_position_y
+uint16 opponent_infantry_4_position_x
+uint16 opponent_infantry_4_position_y
+uint16 opponent_aerial_position_x
+uint16 opponent_aerial_position_y
+uint16 opponent_sentry_position_x
+uint16 opponent_sentry_position_y
+
+# ally (red) positions
+uint16 ally_hero_position_x
+uint16 ally_hero_position_y
+uint16 ally_engineer_position_x
+uint16 ally_engineer_position_y
+uint16 ally_infantry_3_position_x
+uint16 ally_infantry_3_position_y
+uint16 ally_infantry_4_position_x
+uint16 ally_infantry_4_position_y
+uint16 ally_aerial_position_x
+uint16 ally_aerial_position_y
+uint16 ally_sentry_position_x
+uint16 ally_sentry_position_y
+
 uint8 dart_warning  # 0 ~ 2
-
-#  0 : BLUE_HERO_1
-#  1 : BLUE_ENGINEER_2
-#  2 : BLUE_INFANTRY_3
-#  3 : BLUE_INFANTRY_4
-#  4 : BLUE_AERIAL_6
-#  5 : BLUE_SENTRY_7
-
-#  6 : RED_HERO_1
-#  7 : RED_ENGINEER_2
-#  8 : RED_INFANTRY_3
-#  9 : RED_INFANTRY_4
-# 10 : RED_AERIAL_6
-# 11 : RED_SENTRY_7

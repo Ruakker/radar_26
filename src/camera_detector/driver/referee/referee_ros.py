@@ -12,12 +12,11 @@ from radar_interfaces.msg import (
     EnemyAerialDartStatus,
     GameStatus,
     GameRobotHP,
-    TargetPos,
     DartInfo,
     RadarInfo,
-    RadarMarkData,
+    RadarMarkProgress,
     RobotStatus,
-    RadarClientCmd,
+    RadarMapData,
     RadarCustomCmd,
 )
 
@@ -35,37 +34,36 @@ class RadarCustomCmdMessage:
 
     def __init__(self, **kwargs):
         self.time_stamp = kwargs.get("time_stamp", 0.0)
-
-        self.b1_hero_x = kwargs.get("b1_hero_x", 0)
-        self.b1_hero_y = kwargs.get("b1_hero_y", 0)
-        self.b2_engineer_x = kwargs.get("b2_engineer_x", 0)
-        self.b2_engineer_y = kwargs.get("b2_engineer_y", 0)
-        self.b3_infantry_x = kwargs.get("b3_infantry_x", 0)
-        self.b3_infantry_y = kwargs.get("b3_infantry_y", 0)
-        self.b4_infantry_x = kwargs.get("b4_infantry_x", 0)
-        self.b4_infantry_y = kwargs.get("b4_infantry_y", 0)
-        self.b6_aerial_x = kwargs.get("b6_aerial_x", 0)
-        self.b6_aerial_y = kwargs.get("b6_aerial_y", 0)
-        self.b7_sentry_x = kwargs.get("b7_sentry_x", 0)
-        self.b7_sentry_y = kwargs.get("b7_sentry_y", 0)
-
-        self.r1_hero_x = kwargs.get("r1_hero_x", 0)
-        self.r1_hero_y = kwargs.get("r1_hero_y", 0)
-        self.r2_engineer_x = kwargs.get("r2_engineer_x", 0)
-        self.r2_engineer_y = kwargs.get("r2_engineer_y", 0)
-        self.r3_infantry_x = kwargs.get("r3_infantry_x", 0)
-        self.r3_infantry_y = kwargs.get("r3_infantry_y", 0)
-        self.r4_infantry_x = kwargs.get("r4_infantry_x", 0)
-        self.r4_infantry_y = kwargs.get("r4_infantry_y", 0)
-        self.r6_aerial_x = kwargs.get("r6_aerial_x", 0)
-        self.r6_aerial_y = kwargs.get("r6_aerial_y", 0)
-        self.r7_sentry_x = kwargs.get("r7_sentry_x", 0)
-        self.r7_sentry_y = kwargs.get("r7_sentry_y", 0)
-
         self.dart_warning = kwargs.get("dart_warning", 0)
 
+        self.opponent_hero_position_x = kwargs.get("opponent_hero_position_x", 0)
+        self.opponent_hero_position_y = kwargs.get("opponent_hero_position_y", 0)
+        self.opponent_engineer_position_x = kwargs.get("opponent_engineer_position_x", 0)
+        self.opponent_engineer_position_y = kwargs.get("opponent_engineer_position_y", 0)
+        self.opponent_infantry_3_position_x = kwargs.get("opponent_infantry_3_position_x", 0)
+        self.opponent_infantry_3_position_y = kwargs.get("opponent_infantry_3_position_y", 0)
+        self.opponent_infantry_4_position_x = kwargs.get("opponent_infantry_4_position_x", 0)
+        self.opponent_infantry_4_position_y = kwargs.get("opponent_infantry_4_position_y", 0)
+        self.opponent_aerial_position_x = kwargs.get("opponent_aerial_position_x", 0)
+        self.opponent_aerial_position_y = kwargs.get("opponent_aerial_position_y", 0)
+        self.opponent_sentry_position_x = kwargs.get("opponent_sentry_position_x", 0)
+        self.opponent_sentry_position_y = kwargs.get("opponent_sentry_position_y", 0)
 
-class RadarClientCmdMessage:
+        self.ally_hero_position_x = kwargs.get("ally_hero_position_x", 0)
+        self.ally_hero_position_y = kwargs.get("ally_hero_position_y", 0)
+        self.ally_engineer_position_x = kwargs.get("ally_engineer_position_x", 0)
+        self.ally_engineer_position_y = kwargs.get("ally_engineer_position_y", 0)
+        self.ally_infantry_3_position_x = kwargs.get("ally_infantry_3_position_x", 0)
+        self.ally_infantry_3_position_y = kwargs.get("ally_infantry_3_position_y", 0)
+        self.ally_infantry_4_position_x = kwargs.get("ally_infantry_4_position_x", 0)
+        self.ally_infantry_4_position_y = kwargs.get("ally_infantry_4_position_y", 0)
+        self.ally_aerial_position_x = kwargs.get("ally_aerial_position_x", 0)
+        self.ally_aerial_position_y = kwargs.get("ally_aerial_position_y", 0)
+        self.ally_sentry_position_x = kwargs.get("ally_sentry_position_x", 0)
+        self.ally_sentry_position_y = kwargs.get("ally_sentry_position_y", 0)
+
+
+class RadarMapDataMessage:
     """
     向裁判系统发送的双方机器人定位信息
     """
@@ -73,31 +71,31 @@ class RadarClientCmdMessage:
     def __init__(self, **kwargs):
         self.time_stamp = kwargs.get("time_stamp", 0.0)
 
-        self.b1_hero_x = kwargs.get("b1_hero_x", 0)
-        self.b1_hero_y = kwargs.get("b1_hero_y", 0)
-        self.b2_engineer_x = kwargs.get("b2_engineer_x", 0)
-        self.b2_engineer_y = kwargs.get("b2_engineer_y", 0)
-        self.b3_infantry_x = kwargs.get("b3_infantry_x", 0)
-        self.b3_infantry_y = kwargs.get("b3_infantry_y", 0)
-        self.b4_infantry_x = kwargs.get("b4_infantry_x", 0)
-        self.b4_infantry_y = kwargs.get("b4_infantry_y", 0)
-        self.b6_aerial_x = kwargs.get("b6_aerial_x", 0)
-        self.b6_aerial_y = kwargs.get("b6_aerial_y", 0)
-        self.b7_sentry_x = kwargs.get("b7_sentry_x", 0)
-        self.b7_sentry_y = kwargs.get("b7_sentry_y", 0)
+        self.opponent_hero_position_x = kwargs.get("opponent_hero_position_x", 0)
+        self.opponent_hero_position_y = kwargs.get("opponent_hero_position_y", 0)
+        self.opponent_engineer_position_x = kwargs.get("opponent_engineer_position_x", 0)
+        self.opponent_engineer_position_y = kwargs.get("opponent_engineer_position_y", 0)
+        self.opponent_infantry_3_position_x = kwargs.get("opponent_infantry_3_position_x", 0)
+        self.opponent_infantry_3_position_y = kwargs.get("opponent_infantry_3_position_y", 0)
+        self.opponent_infantry_4_position_x = kwargs.get("opponent_infantry_4_position_x", 0)
+        self.opponent_infantry_4_position_y = kwargs.get("opponent_infantry_4_position_y", 0)
+        self.opponent_aerial_position_x = kwargs.get("opponent_aerial_position_x", 0)
+        self.opponent_aerial_position_y = kwargs.get("opponent_aerial_position_y", 0)
+        self.opponent_sentry_position_x = kwargs.get("opponent_sentry_position_x", 0)
+        self.opponent_sentry_position_y = kwargs.get("opponent_sentry_position_y", 0)
 
-        self.r1_hero_x = kwargs.get("r1_hero_x", 0)
-        self.r1_hero_y = kwargs.get("r1_hero_y", 0)
-        self.r2_engineer_x = kwargs.get("r2_engineer_x", 0)
-        self.r2_engineer_y = kwargs.get("r2_engineer_y", 0)
-        self.r3_infantry_x = kwargs.get("r3_infantry_x", 0)
-        self.r3_infantry_y = kwargs.get("r3_infantry_y", 0)
-        self.r4_infantry_x = kwargs.get("r4_infantry_x", 0)
-        self.r4_infantry_y = kwargs.get("r4_infantry_y", 0)
-        self.r6_aerial_x = kwargs.get("r6_aerial_x", 0)
-        self.r6_aerial_y = kwargs.get("r6_aerial_y", 0)
-        self.r7_sentry_x = kwargs.get("r7_sentry_x", 0)
-        self.r7_sentry_y = kwargs.get("r7_sentry_y", 0)
+        self.ally_hero_position_x = kwargs.get("ally_hero_position_x", 0)
+        self.ally_hero_position_y = kwargs.get("ally_hero_position_y", 0)
+        self.ally_engineer_position_x = kwargs.get("ally_engineer_position_x", 0)
+        self.ally_engineer_position_y = kwargs.get("ally_engineer_position_y", 0)
+        self.ally_infantry_3_position_x = kwargs.get("ally_infantry_3_position_x", 0)
+        self.ally_infantry_3_position_y = kwargs.get("ally_infantry_3_position_y", 0)
+        self.ally_infantry_4_position_x = kwargs.get("ally_infantry_4_position_x", 0)
+        self.ally_infantry_4_position_y = kwargs.get("ally_infantry_4_position_y", 0)
+        self.ally_aerial_position_x = kwargs.get("ally_aerial_position_x", 0)
+        self.ally_aerial_position_y = kwargs.get("ally_aerial_position_y", 0)
+        self.ally_sentry_position_x = kwargs.get("ally_sentry_position_x", 0)
+        self.ally_sentry_position_y = kwargs.get("ally_sentry_position_y", 0)
 
 
 class DartInfoMessage:
@@ -130,7 +128,7 @@ class EnemyAerialDartStatusMessage:
         self.dart_gate_cloud_size: int = kwargs.get("dart_gate_cloud_size", 0)
 
 
-class RadarMarkDataMessage:
+class RadarMarkProgressMessage:
     """
     雷达标记进度信息
     """
@@ -184,7 +182,7 @@ class RefereeRosClient(Node):
         self.declare_parameter("referee.topic_game_robot_hp", "/referee/game_robot_hp")
         self.declare_parameter("referee.topic_dart_status", "/referee/dart_info")
         self.declare_parameter(
-            "referee.topic_radar_mark", "/referee/radar_mark_data"
+            "referee.topic_radar_mark", "/referee/radar_mark_progress"
         )
         self.declare_parameter(
             "referee.topic_radar_decision", "/referee/radar_info"
@@ -196,7 +194,7 @@ class RefereeRosClient(Node):
         self.declare_parameter("perception.enemy_aerial_dart_timeout_sec", 1.2)
 
         self.declare_parameter(
-            "referee.topic_radar_client_cmd", "/referee/radar_client_cmd"
+            "referee.topic_radar_map_data", "/referee/radar_map_data"
         )
         self.declare_parameter(
             "referee.topic_radar_custom_cmd", "/referee/radar_custom_cmd"
@@ -210,10 +208,10 @@ class RefereeRosClient(Node):
 
         # Data containers
         self.radar_custom_cmd_msg = RadarCustomCmdMessage()
-        self.radar_client_cmd_msg = RadarClientCmdMessage()
+        self.radar_map_data_msg = RadarMapDataMessage()
         self.dart_info = DartInfoMessage()
         self.enemy_aerial_dart_info = EnemyAerialDartStatusMessage()
-        self.radar_mark_data_msg = RadarMarkDataMessage()
+        self.radar_mark_progress_msg = RadarMarkProgressMessage()
         self.radar_info_msg = RadarInfoMessage()
 
         # Subscribers
@@ -253,11 +251,11 @@ class RefereeRosClient(Node):
                     callback=self.dart_status_cb,
                     qos_profile=qos_profile_sensor_data,
                 )
-        if RadarMarkData:
+        if RadarMarkProgress:
             topic_name = self.get_parameter("referee.topic_radar_mark").value
             if topic_name:
                 self.create_subscription(
-                    msg_type=RadarMarkData,
+                    msg_type=RadarMarkProgress,
                     topic=topic_name,
                     callback=self.radar_mark_progress_cb,
                     qos_profile=qos_profile_sensor_data,
@@ -286,11 +284,11 @@ class RefereeRosClient(Node):
         self.pub_client_cmd = None
         self.pub_custom_cmd = None
 
-        if RadarClientCmd:
-            topic_name = self.get_parameter("referee.topic_radar_client_cmd").value
+        if RadarMapData:
+            topic_name = self.get_parameter("referee.topic_radar_map_data").value
             if topic_name:
                 self.pub_client_cmd = self.create_publisher(
-                    msg_type=RadarClientCmd,
+                    msg_type=RadarMapData,
                     topic=topic_name,
                     qos_profile=qos_profile_sensor_data,
                 )
@@ -366,22 +364,22 @@ class RefereeRosClient(Node):
         self.dart_info.dart_remaining_time = msg.dart_remaining_time
         self.dart_info.accumulated_hit_count = msg.accumulated_hit_count
 
-    def radar_mark_progress_cb(self, msg: RadarMarkData):
+    def radar_mark_progress_cb(self, msg: RadarMarkProgress):
         self.referee_connected_flag = True
         self.last_referee_msg_time = time.time()
 
-        self.radar_mark_data_msg.e1_hero = msg.mark_progress[0]
-        self.radar_mark_data_msg.e2_engineer = msg.mark_progress[1]
-        self.radar_mark_data_msg.e3_infantry = msg.mark_progress[2]
-        self.radar_mark_data_msg.e4_infantry = msg.mark_progress[3]
-        self.radar_mark_data_msg.e6_aerial = msg.mark_progress[4]
-        self.radar_mark_data_msg.e7_sentry = msg.mark_progress[5]
-        self.radar_mark_data_msg.f1_hero = msg.mark_progress[6]
-        self.radar_mark_data_msg.f2_engineer = msg.mark_progress[7]
-        self.radar_mark_data_msg.f3_infantry = msg.mark_progress[8]
-        self.radar_mark_data_msg.f4_infantry = msg.mark_progress[9]
-        self.radar_mark_data_msg.f6_aerial = msg.mark_progress[10]
-        self.radar_mark_data_msg.f7_sentry = msg.mark_progress[11]
+        self.radar_mark_progress_msg.e1_hero = msg.mark_progress[0]
+        self.radar_mark_progress_msg.e2_engineer = msg.mark_progress[1]
+        self.radar_mark_progress_msg.e3_infantry = msg.mark_progress[2]
+        self.radar_mark_progress_msg.e4_infantry = msg.mark_progress[3]
+        self.radar_mark_progress_msg.e6_aerial = msg.mark_progress[4]
+        self.radar_mark_progress_msg.e7_sentry = msg.mark_progress[5]
+        self.radar_mark_progress_msg.f1_hero = msg.mark_progress[6]
+        self.radar_mark_progress_msg.f2_engineer = msg.mark_progress[7]
+        self.radar_mark_progress_msg.f3_infantry = msg.mark_progress[8]
+        self.radar_mark_progress_msg.f4_infantry = msg.mark_progress[9]
+        self.radar_mark_progress_msg.f6_aerial = msg.mark_progress[10]
+        self.radar_mark_progress_msg.f7_sentry = msg.mark_progress[11]
 
     def radar_decision_cb(self, msg: RadarInfo):
         self.referee_connected_flag = True
@@ -416,30 +414,33 @@ class RefereeRosClient(Node):
         timeout_sec = self.get_parameter("perception.enemy_aerial_dart_timeout_sec").value
         return (time.time() - self.last_enemy_aerial_dart_msg_time) <= timeout_sec
 
-    def _pack_multi_target_pos(self, source_msg):
-        """Helper to pack target positions from a message object."""
-        all_units_coords = [
-            (source_msg.b1_hero_x, source_msg.b1_hero_y),
-            (source_msg.b2_engineer_x, source_msg.b2_engineer_y),
-            (source_msg.b3_infantry_x, source_msg.b3_infantry_y),
-            (source_msg.b4_infantry_x, source_msg.b4_infantry_y),
-            (source_msg.b6_aerial_x, source_msg.b6_aerial_y),
-            (source_msg.b7_sentry_x, source_msg.b7_sentry_y),
-            (source_msg.r1_hero_x, source_msg.r1_hero_y),
-            (source_msg.r2_engineer_x, source_msg.r2_engineer_y),
-            (source_msg.r3_infantry_x, source_msg.r3_infantry_y),
-            (source_msg.r4_infantry_x, source_msg.r4_infantry_y),
-            (source_msg.r6_aerial_x, source_msg.r6_aerial_y),
-            (source_msg.r7_sentry_x, source_msg.r7_sentry_y),
-        ]
-
-        multi_target_pos_list = []
-        for x, y in all_units_coords:
-            target = TargetPos()
-            target.x = x
-            target.y = y
-            multi_target_pos_list.append(target)
-        return multi_target_pos_list
+    @staticmethod
+    def _assign_positions(msg, source):
+        """Copy 24 position fields from source to msg."""
+        msg.opponent_hero_position_x = source.opponent_hero_position_x
+        msg.opponent_hero_position_y = source.opponent_hero_position_y
+        msg.opponent_engineer_position_x = source.opponent_engineer_position_x
+        msg.opponent_engineer_position_y = source.opponent_engineer_position_y
+        msg.opponent_infantry_3_position_x = source.opponent_infantry_3_position_x
+        msg.opponent_infantry_3_position_y = source.opponent_infantry_3_position_y
+        msg.opponent_infantry_4_position_x = source.opponent_infantry_4_position_x
+        msg.opponent_infantry_4_position_y = source.opponent_infantry_4_position_y
+        msg.opponent_aerial_position_x = source.opponent_aerial_position_x
+        msg.opponent_aerial_position_y = source.opponent_aerial_position_y
+        msg.opponent_sentry_position_x = source.opponent_sentry_position_x
+        msg.opponent_sentry_position_y = source.opponent_sentry_position_y
+        msg.ally_hero_position_x = source.ally_hero_position_x
+        msg.ally_hero_position_y = source.ally_hero_position_y
+        msg.ally_engineer_position_x = source.ally_engineer_position_x
+        msg.ally_engineer_position_y = source.ally_engineer_position_y
+        msg.ally_infantry_3_position_x = source.ally_infantry_3_position_x
+        msg.ally_infantry_3_position_y = source.ally_infantry_3_position_y
+        msg.ally_infantry_4_position_x = source.ally_infantry_4_position_x
+        msg.ally_infantry_4_position_y = source.ally_infantry_4_position_y
+        msg.ally_aerial_position_x = source.ally_aerial_position_x
+        msg.ally_aerial_position_y = source.ally_aerial_position_y
+        msg.ally_sentry_position_x = source.ally_sentry_position_x
+        msg.ally_sentry_position_y = source.ally_sentry_position_y
 
     def _pack_ros_time_stamp(self, time_stamp_float: float) -> Time:
         ros_time_stamp = Time()
@@ -460,22 +461,22 @@ class RefereeRosClient(Node):
         )
         msg.header.frame_id = "camera_detector"
         msg.dart_warning = self.radar_custom_cmd_msg.dart_warning
-        msg.multi_target_pos = self._pack_multi_target_pos(self.radar_custom_cmd_msg)
+        self._assign_positions(msg, self.radar_custom_cmd_msg)
         self.pub_custom_cmd.publish(msg)
 
-    def publish_radar_client_cmd(self):
-        if RadarClientCmd is None or self.pub_client_cmd is None:
+    def publish_radar_map_data(self):
+        if RadarMapData is None or self.pub_client_cmd is None:
             self.get_logger().warning(
-                "[RefereeRos] RadarClientCmd or publisher not available."
+                "[RefereeRos] RadarMapData or publisher not available."
             )
             return
-        msg = RadarClientCmd()
+        msg = RadarMapData()
         msg.header = Header()
         msg.header.stamp = self._pack_ros_time_stamp(
-            self.radar_client_cmd_msg.time_stamp
+            self.radar_map_data_msg.time_stamp
         )
         msg.header.frame_id = "camera_detector"
-        msg.multi_target_pos = self._pack_multi_target_pos(self.radar_client_cmd_msg)
+        self._assign_positions(msg, self.radar_map_data_msg)
         self.pub_client_cmd.publish(msg)
 
     # Check connections

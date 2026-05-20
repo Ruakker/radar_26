@@ -16,14 +16,12 @@ rosidl_generate_interfaces(radar_interfaces
   "msg/DartInfo.msg"
   "msg/GameStatus.msg"
   "msg/GameRobotHP.msg"
-  "msg/RadarClientCmd.msg"
+  "msg/RadarMapData.msg"
   "msg/RadarCustomCmd.msg"
   "msg/RadarInfo.msg"
   "msg/RadarDecisionCmd.msg"
-  "msg/RadarMarkData.msg"
+  "msg/RadarMarkProgress.msg"
   "msg/RobotStatus.msg"
-
-  "msg/TargetPos.msg"
 
   DEPENDENCIES
     std_msgs

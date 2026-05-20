@@ -27,7 +27,7 @@ virtual_referee_comm_node:
       is_double_vulnerability_active: 1
       interference_difficulty_level: 1
       can_modify_password: 0
-    radar_mark_data:
+    radar_mark_progress:
       frequency: 1.0
       # 0:ENEMY_HERO_1, 1:ENEMY_ENGINEER_2, 2:ENEMY_INFANTRY_3, 3:ENEMY_INFANTRY_4
       # 4:ENEMY_AERIAL_6, 5:ENEMY_SENTRY_7

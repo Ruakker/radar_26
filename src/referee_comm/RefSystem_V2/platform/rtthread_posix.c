@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <termios.h>
 #include <errno.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <signal.h>
 
@@ -218,6 +219,7 @@ typedef struct {
 } serial_dev_t;
 
 static serial_dev_t g_serial = { .fd = -1 };
+static pthread_mutex_t g_write_lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* User config — set before RefSystem_Init() */
 static char g_dev_name[128] = "/dev/ttyUSB0";
@@ -359,23 +361,46 @@ rt_size_t rt_device_write(rt_device_t dev, rt_uint32_t pos,
     serial_dev_t *sdev = (serial_dev_t *)dev;
     if (!sdev || sdev->fd < 0) return 0;
 
-    /* DEBUG: dump raw bytes before writing */
-    // {
-    //     const uint8_t *p = (const uint8_t *)buffer;
-    //     fprintf(stderr, "[SERIAL TX %u bytes]", (unsigned)size);
-    //     for (size_t i = 0; i < size; i++) fprintf(stderr, " %02X", p[i]);
-    //     fprintf(stderr, "\n");
-    // }
+    pthread_mutex_lock(&g_write_lock);
 
-    ssize_t written = write(sdev->fd, buffer, size);
-    if (written < 0) written = 0;
+    const uint8_t *buf = (const uint8_t *)buffer;
+    size_t remaining = size;
 
-    /* Trigger TX complete callback (for rate-limiting timer) */
-    if (sdev->tx_complete && written > 0) {
+    while (remaining > 0) {
+        ssize_t n = write(sdev->fd, buf, remaining);
+        if (n > 0) {
+            buf       += n;
+            remaining -= n;
+        } else if (n == 0) {
+            /* tty 写缓冲区满（非阻塞fd），短暂等待后重试一次 */
+            usleep(1000);
+            n = write(sdev->fd, buf, remaining);
+            if (n > 0) {
+                buf       += n;
+                remaining -= n;
+            } else {
+                break;
+            }
+        } else { /* n < 0 */
+            if (errno == EINTR)  continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                usleep(1000);
+                continue;
+            }
+            break; /* 真实错误 */
+        }
+    }
+
+    rt_size_t written = (rt_size_t)(size - remaining);
+
+    pthread_mutex_unlock(&g_write_lock);
+
+    /* 始终触发回调，保证 RefSendTimer 重启 → send_sem 释放，防止死锁 */
+    if (sdev->tx_complete) {
         sdev->tx_complete(dev, (void *)buffer);
     }
 
-    return (rt_size_t)written;
+    return written;
 }
 
 rt_err_t rt_device_set_tx_complete(rt_device_t dev,

@@ -555,7 +555,7 @@ class RadarStationMainWindow(QMainWindow):
         if hasattr(self, 'referee') and self.referee is not None:
             try:
                 # 获取雷达标记进度消息
-                mark_progress = self.referee.radar_mark_data_msg
+                mark_progress = self.referee.radar_mark_progress_msg
                 
                 # 根据机器人ID映射到对应的标记状态字段
                 robot_mark_mapping = {

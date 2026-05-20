@@ -17,7 +17,7 @@ RefereeCommNode::RefereeCommNode()
     game_robot_hp_pub_ = this->create_publisher<radar_interfaces::msg::GameRobotHP>("referee/game_robot_hp", qos);
     game_status_pub_ = this->create_publisher<radar_interfaces::msg::GameStatus>("referee/game_status", qos);
     radar_info_pub_ = this->create_publisher<radar_interfaces::msg::RadarInfo>("referee/radar_info", qos);
-    radar_mark_data_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkData>("referee/radar_mark_data", qos);
+    radar_mark_progress_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkProgress>("referee/radar_mark_progress", qos);
     robot_status_pub_ = this->create_publisher<radar_interfaces::msg::RobotStatus>("referee/robot_status", qos);
     fire_cmd_pub_ = this->create_publisher<std_msgs::msg::Bool>("referee/fire_cmd", qos);
     static RefereeCommNode* instance = this;
@@ -30,7 +30,7 @@ RefereeCommNode::RefereeCommNode()
         if (instance) dart_info_cb(instance, data);
     });
     Attach_Ref_rec_callback(Index_radar_mark_data_t, [](void* data) {
-        if (instance) radar_mark_data_cb(instance, data);
+        if (instance) radar_mark_progress_cb(instance, data);
     });
     Attach_Ref_rec_callback(Index_game_state, [](void* data) {
         if (instance) game_status_cb(instance, data);
@@ -153,35 +153,34 @@ RefereeCommNode::RefereeCommNode()
     gnuradio_interference_receiver_->start();
 
     // 雷达坐标订阅
-    radar_client_cmd_sub_ = this->create_subscription<radar_interfaces::msg::RadarClientCmd>(
-        "referee/radar_client_cmd", qos,
-        [this](const radar_interfaces::msg::RadarClientCmd::SharedPtr msg) {
+    radar_map_data_sub_ = this->create_subscription<radar_interfaces::msg::RadarMapData>(
+        "referee/radar_map_data", qos,
+        [this](const radar_interfaces::msg::RadarMapData::SharedPtr msg) {
             std::lock_guard<std::mutex> lock(radar_map_mutex_);
-            // multi_target_pos[0-5] = blue(opponent), [6-11] = red(ally)
-            radar_map_data_.opponent_hero_position_x      = msg->multi_target_pos[0].x;
-            radar_map_data_.opponent_hero_position_y      = msg->multi_target_pos[0].y;
-            radar_map_data_.opponent_engineer_position_x  = msg->multi_target_pos[1].x;
-            radar_map_data_.opponent_engineer_position_y  = msg->multi_target_pos[1].y;
-            radar_map_data_.opponent_infantry_3_position_x = msg->multi_target_pos[2].x;
-            radar_map_data_.opponent_infantry_3_position_y = msg->multi_target_pos[2].y;
-            radar_map_data_.opponent_infantry_4_position_x = msg->multi_target_pos[3].x;
-            radar_map_data_.opponent_infantry_4_position_y = msg->multi_target_pos[3].y;
-            radar_map_data_.opponent_aerial_position_x    = msg->multi_target_pos[4].x;
-            radar_map_data_.opponent_aerial_position_y    = msg->multi_target_pos[4].y;
-            radar_map_data_.opponent_sentry_position_x    = msg->multi_target_pos[5].x;
-            radar_map_data_.opponent_sentry_position_y    = msg->multi_target_pos[5].y;
-            radar_map_data_.ally_hero_position_x          = msg->multi_target_pos[6].x;
-            radar_map_data_.ally_hero_position_y          = msg->multi_target_pos[6].y;
-            radar_map_data_.ally_engineer_position_x      = msg->multi_target_pos[7].x;
-            radar_map_data_.ally_engineer_position_y      = msg->multi_target_pos[7].y;
-            radar_map_data_.ally_infantry_3_position_x    = msg->multi_target_pos[8].x;
-            radar_map_data_.ally_infantry_3_position_y    = msg->multi_target_pos[8].y;
-            radar_map_data_.ally_infantry_4_position_x    = msg->multi_target_pos[9].x;
-            radar_map_data_.ally_infantry_4_position_y    = msg->multi_target_pos[9].y;
-            radar_map_data_.ally_aerial_position_x        = msg->multi_target_pos[10].x;
-            radar_map_data_.ally_aerial_position_y        = msg->multi_target_pos[10].y;
-            radar_map_data_.ally_sentry_position_x        = msg->multi_target_pos[11].x;
-            radar_map_data_.ally_sentry_position_y        = msg->multi_target_pos[11].y;
+            radar_map_data_.opponent_hero_position_x      = msg->opponent_hero_position_x;
+            radar_map_data_.opponent_hero_position_y      = msg->opponent_hero_position_y;
+            radar_map_data_.opponent_engineer_position_x  = msg->opponent_engineer_position_x;
+            radar_map_data_.opponent_engineer_position_y  = msg->opponent_engineer_position_y;
+            radar_map_data_.opponent_infantry_3_position_x = msg->opponent_infantry_3_position_x;
+            radar_map_data_.opponent_infantry_3_position_y = msg->opponent_infantry_3_position_y;
+            radar_map_data_.opponent_infantry_4_position_x = msg->opponent_infantry_4_position_x;
+            radar_map_data_.opponent_infantry_4_position_y = msg->opponent_infantry_4_position_y;
+            radar_map_data_.opponent_aerial_position_x    = msg->opponent_aerial_position_x;
+            radar_map_data_.opponent_aerial_position_y    = msg->opponent_aerial_position_y;
+            radar_map_data_.opponent_sentry_position_x    = msg->opponent_sentry_position_x;
+            radar_map_data_.opponent_sentry_position_y    = msg->opponent_sentry_position_y;
+            radar_map_data_.ally_hero_position_x          = msg->ally_hero_position_x;
+            radar_map_data_.ally_hero_position_y          = msg->ally_hero_position_y;
+            radar_map_data_.ally_engineer_position_x      = msg->ally_engineer_position_x;
+            radar_map_data_.ally_engineer_position_y      = msg->ally_engineer_position_y;
+            radar_map_data_.ally_infantry_3_position_x    = msg->ally_infantry_3_position_x;
+            radar_map_data_.ally_infantry_3_position_y    = msg->ally_infantry_3_position_y;
+            radar_map_data_.ally_infantry_4_position_x    = msg->ally_infantry_4_position_x;
+            radar_map_data_.ally_infantry_4_position_y    = msg->ally_infantry_4_position_y;
+            radar_map_data_.ally_aerial_position_x        = msg->ally_aerial_position_x;
+            radar_map_data_.ally_aerial_position_y        = msg->ally_aerial_position_y;
+            radar_map_data_.ally_sentry_position_x        = msg->ally_sentry_position_x;
+            radar_map_data_.ally_sentry_position_y        = msg->ally_sentry_position_y;
         });
 
     // 心跳定时器

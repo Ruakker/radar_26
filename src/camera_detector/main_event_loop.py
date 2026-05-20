@@ -37,18 +37,18 @@ class MainEventLoop:
         9: 11,  # R7
     }
     DIVISION_PREFIXES = [
-        "b1_hero",
-        "b2_engineer",
-        "b3_infantry",
-        "b4_infantry",
-        "b6_aerial",
-        "b7_sentry",
-        "r1_hero",
-        "r2_engineer",
-        "r3_infantry",
-        "r4_infantry",
-        "r6_aerial",
-        "r7_sentry",
+        "opponent_hero_position",
+        "opponent_engineer_position",
+        "opponent_infantry_3_position",
+        "opponent_infantry_4_position",
+        "opponent_aerial_position",
+        "opponent_sentry_position",
+        "ally_hero_position",
+        "ally_engineer_position",
+        "ally_infantry_3_position",
+        "ally_infantry_4_position",
+        "ally_aerial_position",
+        "ally_sentry_position",
     ]
 
     def __init__(self, camera, referee: RefereeRosClient):
@@ -136,12 +136,12 @@ class MainEventLoop:
         )
         return RadarCustomCmdMessage(**data, dart_warning=dart_warning)
 
-    def _pack_radar_client_cmd_msg(self, time_stamp) -> RadarClientCmdMessage:
+    def _pack_radar_map_data_msg(self, time_stamp) -> RadarMapDataMessage:
         """
         打包雷达发给裁判系统的消息
         """
         data = self._get_radar_msg_data(time_stamp)
-        return RadarClientCmdMessage(**data)
+        return RadarMapDataMessage(**data)
 
     def _enemy_aerial_division_idx(self):
         # Enemy is RED when we are BLUE; otherwise enemy is BLUE.
@@ -234,12 +234,12 @@ class MainEventLoop:
                 self.referee.radar_custom_cmd_msg = self._pack_radar_custom_cmd_msg(
                     time_stamp=time_stamp
                 )
-                self.referee.radar_client_cmd_msg = self._pack_radar_client_cmd_msg(
+                self.referee.radar_map_data_msg = self._pack_radar_map_data_msg(
                     time_stamp=time_stamp
                 )
 
                 self.referee.publish_radar_custom_cmd()
-                self.referee.publish_radar_client_cmd()
+                self.referee.publish_radar_map_data()
 
             except Exception as e:
                 import traceback

@@ -471,7 +471,18 @@ bool Detector::isArmor(const Light &light_1, const Light &light_2) noexcept {
     float horizontal_offset = std::abs(diff.dot(avg_axis)) / avg_light_length;
     bool offset_ok = horizontal_offset < armor_params.max_horizontal_offset;
 
-    return light_ratio_ok && center_distance_ok && angle_ok && offset_ok;
+    // 同一面的上下灯条，水平轴应近似平行。
+    float axis_dot = std::abs(light_1.axis.dot(light_2.axis));
+    axis_dot = std::min(1.0F, std::max(0.0F, axis_dot));
+    float parallel_angle = std::acos(axis_dot) / CV_PI * 180.F;
+    bool parallel_ok = parallel_angle < static_cast<float>(armor_params.max_parallel_angle_diff);
+
+    // 同一面的灯条物理宽度相同，投影宽度也应接近。
+    float min_w = std::min(light_1.width, light_2.width);
+    float max_w = std::max(light_1.width, light_2.width);
+    bool width_ok = (max_w > 1e-3F) && (min_w / max_w >= static_cast<float>(armor_params.min_width_ratio));
+
+    return light_ratio_ok && center_distance_ok && angle_ok && offset_ok && parallel_ok && width_ok;
 }
 
 double Detector::pairCost(const Light &light_1, const Light &light_2) const noexcept {
@@ -504,13 +515,27 @@ double Detector::pairCost(const Light &light_1, const Light &light_2) const noex
         horizontal_offset = std::abs(diff.dot(avg_axis)) / avg_length;
     }
 
+    // 平行度代价
+    float axis_dot = std::abs(light_1.axis.dot(light_2.axis));
+    axis_dot = std::min(1.0F, std::max(0.0F, axis_dot));
+    double parallel_angle = std::acos(axis_dot) / CV_PI * 180.0;
+
+    // 宽度比代价
+    double min_w = std::min(light_1.width, light_2.width);
+    double max_w = std::max(light_1.width, light_2.width);
+    double width_ratio = (max_w > 1e-6) ? (min_w / max_w) : 0.0;
+
     // 代价越小越优：
     // 1) 尺寸越接近越好；
     // 2) 中心连线越接近两灯水平长轴法向越好；
-    // 3) 沿两灯平均水平长轴方向的归一化偏移越小越好。
-        return (1.0 - size_ratio) +
-            0.2 * (angle_to_axis_normal / std::max(armor_params.max_angle, 1.0)) +
-           0.2 * (horizontal_offset / std::max(armor_params.max_horizontal_offset, 1e-3));
+    // 3) 沿两灯平均水平长轴方向的归一化偏移越小越好；
+    // 4) 两灯水平轴越平行越好；
+    // 5) 两灯宽度越接近越好。
+    return (1.0 - size_ratio) +
+           0.2 * (angle_to_axis_normal / std::max(armor_params.max_angle, 1.0)) +
+           0.2 * (horizontal_offset / std::max(armor_params.max_horizontal_offset, 1e-3)) +
+           0.2 * (parallel_angle / std::max(armor_params.max_parallel_angle_diff, 1.0)) +
+           0.2 * (1.0 - width_ratio);
 }
 
 void Detector::drawResults(cv::Mat &img) const noexcept {

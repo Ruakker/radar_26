@@ -1,0 +1,29 @@
+std_msgs/Header header
+
+# opponent (blue) positions
+uint16 opponent_hero_position_x
+uint16 opponent_hero_position_y
+uint16 opponent_engineer_position_x
+uint16 opponent_engineer_position_y
+uint16 opponent_infantry_3_position_x
+uint16 opponent_infantry_3_position_y
+uint16 opponent_infantry_4_position_x
+uint16 opponent_infantry_4_position_y
+uint16 opponent_aerial_position_x
+uint16 opponent_aerial_position_y
+uint16 opponent_sentry_position_x
+uint16 opponent_sentry_position_y
+
+# ally (red) positions
+uint16 ally_hero_position_x
+uint16 ally_hero_position_y
+uint16 ally_engineer_position_x
+uint16 ally_engineer_position_y
+uint16 ally_infantry_3_position_x
+uint16 ally_infantry_3_position_y
+uint16 ally_infantry_4_position_x
+uint16 ally_infantry_4_position_y
+uint16 ally_aerial_position_x
+uint16 ally_aerial_position_y
+uint16 ally_sentry_position_x
+uint16 ally_sentry_position_y

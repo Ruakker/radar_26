@@ -9,10 +9,8 @@
 #include "radar_interfaces/msg/game_robot_hp.hpp"
 #include "radar_interfaces/msg/game_status.hpp"
 #include "radar_interfaces/msg/radar_info.hpp"
-#include "radar_interfaces/msg/radar_mark_data.hpp"
+#include "radar_interfaces/msg/radar_mark_progress.hpp"
 #include "radar_interfaces/msg/robot_status.hpp"
-// TargetPos is not a topic, but used in others
-#include "radar_interfaces/msg/target_pos.hpp"
 
 using namespace std::chrono_literals;
 
@@ -28,7 +26,7 @@ public:
     game_robot_hp_pub_ = this->create_publisher<radar_interfaces::msg::GameRobotHP>("referee/game_robot_hp", qos);
     game_status_pub_ = this->create_publisher<radar_interfaces::msg::GameStatus>("referee/game_status", qos);
     radar_info_pub_ = this->create_publisher<radar_interfaces::msg::RadarInfo>("referee/radar_info", qos);
-    radar_mark_data_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkData>("referee/radar_mark_data", qos);
+    radar_mark_progress_pub_ = this->create_publisher<radar_interfaces::msg::RadarMarkProgress>("referee/radar_mark_progress", qos);
     robot_status_pub_ = this->create_publisher<radar_interfaces::msg::RobotStatus>("referee/robot_status", qos);
     // Initialize messages with parameters
     init_messages();
@@ -92,11 +90,11 @@ private:
     radar_info_msg_.interference_difficulty_level = this->get_parameter("radar_info.interference_difficulty_level").as_int();
     radar_info_msg_.can_modify_password = this->get_parameter("radar_info.can_modify_password").as_int();
 
-    // RadarMarkData
+    // RadarMarkProgress
     for (int i = 0; i < 12; ++i) {
-      std::string param_name = "radar_mark_data.mark_progress_" + std::to_string(i);
+      std::string param_name = "radar_mark_progress.mark_progress_" + std::to_string(i);
       this->declare_parameter(param_name, 1);
-      radar_mark_data_msg_.mark_progress[i] = this->get_parameter(param_name).as_int();
+      radar_mark_progress_msg_.mark_progress[i] = this->get_parameter(param_name).as_int();
     }
 
     // RobotStatus
@@ -170,13 +168,13 @@ private:
         radar_info_pub_->publish(radar_info_msg_);
       });
 
-    // RadarMarkData
-    radar_mark_data_timer_ = this->create_wall_timer(
-      std::chrono::duration<double>(1.0 / get_freq("radar_mark_data.frequency")),
+    // RadarMarkProgress
+    radar_mark_progress_timer_ = this->create_wall_timer(
+      std::chrono::duration<double>(1.0 / get_freq("radar_mark_progress.frequency")),
       [this]() {
-        radar_mark_data_msg_.header.stamp = this->now();
-        radar_mark_data_msg_.header.frame_id = "referee";
-        radar_mark_data_pub_->publish(radar_mark_data_msg_);
+        radar_mark_progress_msg_.header.stamp = this->now();
+        radar_mark_progress_msg_.header.frame_id = "referee";
+        radar_mark_progress_pub_->publish(radar_mark_progress_msg_);
       });
 
     // RobotStatus
@@ -194,19 +192,19 @@ private:
   rclcpp::TimerBase::SharedPtr game_robot_hp_timer_;
   rclcpp::TimerBase::SharedPtr game_status_timer_;
   rclcpp::TimerBase::SharedPtr radar_info_timer_;
-  rclcpp::TimerBase::SharedPtr radar_mark_data_timer_;
+  rclcpp::TimerBase::SharedPtr radar_mark_progress_timer_;
   rclcpp::TimerBase::SharedPtr robot_status_timer_;
   rclcpp::Publisher<radar_interfaces::msg::DartInfo>::SharedPtr dart_info_pub_;
   rclcpp::Publisher<radar_interfaces::msg::GameRobotHP>::SharedPtr game_robot_hp_pub_;
   rclcpp::Publisher<radar_interfaces::msg::GameStatus>::SharedPtr game_status_pub_;
   rclcpp::Publisher<radar_interfaces::msg::RadarInfo>::SharedPtr radar_info_pub_;
-  rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr radar_mark_data_pub_;
+  rclcpp::Publisher<radar_interfaces::msg::RadarMarkProgress>::SharedPtr radar_mark_progress_pub_;
   rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr robot_status_pub_;
   radar_interfaces::msg::DartInfo dart_info_msg_;
   radar_interfaces::msg::GameRobotHP game_robot_hp_msg_;
   radar_interfaces::msg::GameStatus game_status_msg_;
   radar_interfaces::msg::RadarInfo radar_info_msg_;
-  radar_interfaces::msg::RadarMarkData radar_mark_data_msg_;
+  radar_interfaces::msg::RadarMarkProgress radar_mark_progress_msg_;
   radar_interfaces::msg::RobotStatus robot_status_msg_;
 };
 

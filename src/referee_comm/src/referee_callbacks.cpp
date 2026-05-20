@@ -41,10 +41,10 @@ void dart_info_cb(RefereeCommNode* node, void* data) {
     node->on_dart_info_update(dart_info->dart_info.selected_target, dart_info->dart_remaining_time);
 }
 
-void radar_mark_data_cb(RefereeCommNode* node, void* data) {
+void radar_mark_progress_cb(RefereeCommNode* node, void* data) {
     RCLCPP_INFO(node->get_logger(), "Received radar mark data");
     auto* radar_mark_data = static_cast<ext_radar_mark_data_t*>(data);
-    auto& msg = node->radar_mark_data_msg();
+    auto& msg = node->radar_mark_progress_msg();
     msg.header.stamp = node->get_clock()->now();
     msg.header.frame_id = "referee";
 
@@ -60,7 +60,7 @@ void radar_mark_data_cb(RefereeCommNode* node, void* data) {
     msg.mark_progress[9] = radar_mark_data->ally_infantry4_mark;
     msg.mark_progress[10] = radar_mark_data->ally_aerial_mark;
     msg.mark_progress[11] = radar_mark_data->ally_sentry_mark;
-    node->radar_mark_data_pub()->publish(msg);
+    node->radar_mark_progress_pub()->publish(msg);
 }
 
 void game_status_cb(RefereeCommNode* node, void* data) {

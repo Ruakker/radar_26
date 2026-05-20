@@ -82,15 +82,14 @@ private:
     double scan_pitch_min_deg_{5.0};
     double scan_pitch_max_deg_{50.0};
 
-    double scan_step_yaw_deg_{3.0};
-    double scan_step_pitch_deg_{3.0};
-    double scan_step_interval_s_{0.5};
+    double scan_yaw_speed_{2.0};   // deg/s
+    double scan_pitch_speed_{6.0}; // deg/s
 
     double scan_yaw_deg_{0.0};
     double scan_pitch_deg_{0.0};
     int scan_yaw_dir_{1};
     int scan_pitch_dir_{1};
-    rclcpp::Time last_scan_step_time_;
+    rclcpp::Time last_scan_time_;
 
     bool manual_control_enable_{false};
     double manual_yaw_init_deg_{0.0};

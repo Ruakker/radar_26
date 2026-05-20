@@ -37,6 +37,8 @@
       max_center_distance: 8.0
       max_angle: 35.0 # 上下连线相对竖直方向夹角上限（度）
       max_horizontal_offset: 1.5 # 归一化横向偏移上限
+      max_parallel_angle_diff: 30.0 # 上下灯条水平轴夹角上限（度）
+      min_width_ratio: 0.3 # 上下灯条宽度比下限
 
     trt:
       engine_path: "package://armor_detector/model/armor.engine"

@@ -71,6 +71,10 @@ class Detector {
         double max_angle;
         // normalized horizontal offset limit
         double max_horizontal_offset;
+        // max angle between the two lights' horizontal axes (deg)
+        double max_parallel_angle_diff;
+        // min width ratio between the two lights (shorter/longer)
+        double min_width_ratio;
     };
 
     Detector(const int &bin_thres, const LightParams &l, const ArmorParams &a);

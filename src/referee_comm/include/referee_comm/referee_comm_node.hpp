@@ -9,11 +9,10 @@
 #include "radar_interfaces/msg/dart_info.hpp"
 #include "radar_interfaces/msg/game_robot_hp.hpp"
 #include "radar_interfaces/msg/game_status.hpp"
-#include "radar_interfaces/msg/radar_client_cmd.hpp"
+#include "radar_interfaces/msg/radar_map_data.hpp"
 #include "radar_interfaces/msg/radar_info.hpp"
-#include "radar_interfaces/msg/radar_mark_data.hpp"
+#include "radar_interfaces/msg/radar_mark_progress.hpp"
 #include "radar_interfaces/msg/robot_status.hpp"
-#include "radar_interfaces/msg/target_pos.hpp"
 #include "std_msgs/msg/bool.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -34,7 +33,7 @@ public:
     const rclcpp::Publisher<radar_interfaces::msg::GameRobotHP>::SharedPtr& game_robot_hp_pub() const { return game_robot_hp_pub_; }
     const rclcpp::Publisher<radar_interfaces::msg::GameStatus>::SharedPtr& game_status_pub() const { return game_status_pub_; }
     const rclcpp::Publisher<radar_interfaces::msg::RadarInfo>::SharedPtr& radar_info_pub() const { return radar_info_pub_; }
-    const rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr& radar_mark_data_pub() const { return radar_mark_data_pub_; }
+    const rclcpp::Publisher<radar_interfaces::msg::RadarMarkProgress>::SharedPtr& radar_mark_progress_pub() const { return radar_mark_progress_pub_; }
     const rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr& robot_status_pub() const { return robot_status_pub_; }
     void notify_difficulty_change(uint8_t difficulty);
     void update_fire_flag();
@@ -50,7 +49,7 @@ public:
     radar_interfaces::msg::GameRobotHP& game_robot_hp_msg() { return game_robot_hp_msg_; }
     radar_interfaces::msg::GameStatus& game_status_msg() { return game_status_msg_; }
     radar_interfaces::msg::RadarInfo& radar_info_msg() { return radar_info_msg_; }
-    radar_interfaces::msg::RadarMarkData& radar_mark_data_msg() { return radar_mark_data_msg_; }
+    radar_interfaces::msg::RadarMarkProgress& radar_mark_progress_msg() { return radar_mark_progress_msg_; }
     radar_interfaces::msg::RobotStatus& robot_status_msg() { return robot_status_msg_; }
 
     // 雷达决策数据访问（供 Decision_Set_Operation 回调使用）
@@ -69,7 +68,7 @@ private:
     rclcpp::Publisher<radar_interfaces::msg::GameRobotHP>::SharedPtr game_robot_hp_pub_;
     rclcpp::Publisher<radar_interfaces::msg::GameStatus>::SharedPtr game_status_pub_;
     rclcpp::Publisher<radar_interfaces::msg::RadarInfo>::SharedPtr radar_info_pub_;
-    rclcpp::Publisher<radar_interfaces::msg::RadarMarkData>::SharedPtr radar_mark_data_pub_;
+    rclcpp::Publisher<radar_interfaces::msg::RadarMarkProgress>::SharedPtr radar_mark_progress_pub_;
     rclcpp::Publisher<radar_interfaces::msg::RobotStatus>::SharedPtr robot_status_pub_;
     rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr fire_cmd_pub_;
     bool fire_state_{false};
@@ -77,7 +76,7 @@ private:
     radar_interfaces::msg::GameRobotHP game_robot_hp_msg_;
     radar_interfaces::msg::GameStatus game_status_msg_;
     radar_interfaces::msg::RadarInfo radar_info_msg_;
-    radar_interfaces::msg::RadarMarkData radar_mark_data_msg_;
+    radar_interfaces::msg::RadarMarkProgress radar_mark_progress_msg_;
     radar_interfaces::msg::RobotStatus robot_status_msg_;
     std::unique_ptr<ZmqReceiver> zmq_receiver_;
 
@@ -90,7 +89,7 @@ private:
     rclcpp::TimerBase::SharedPtr heartbeat_timer_;
 
     // 雷达决策
-    rclcpp::Subscription<radar_interfaces::msg::RadarClientCmd>::SharedPtr radar_client_cmd_sub_;
+    rclcpp::Subscription<radar_interfaces::msg::RadarMapData>::SharedPtr radar_map_data_sub_;
 
     // ZMQ DJI 协议解析器（独立于串口路径）
     ZmqDjiParser zmq_parser_;

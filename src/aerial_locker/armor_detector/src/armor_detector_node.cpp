@@ -333,7 +333,9 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
         .min_center_distance = declare_parameter("armor.min_center_distance", 0.8),
         .max_center_distance = declare_parameter("armor.max_center_distance", 3.2),
         .max_angle = declare_parameter("armor.max_angle", 35.0),
-        .max_horizontal_offset = declare_parameter("armor.max_horizontal_offset", 1.2)};
+        .max_horizontal_offset = declare_parameter("armor.max_horizontal_offset", 1.2),
+        .max_parallel_angle_diff = declare_parameter("armor.max_parallel_angle_diff", 15.0),
+        .min_width_ratio = declare_parameter("armor.min_width_ratio", 0.5)};
 
     auto detector = std::make_unique<Detector>(binary_thres, l_params, a_params);
 
@@ -458,6 +460,10 @@ rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(
             detector_->armor_params.max_angle = param.as_double();
         } else if (param.get_name() == "armor.max_horizontal_offset") {
             detector_->armor_params.max_horizontal_offset = param.as_double();
+        } else if (param.get_name() == "armor.max_parallel_angle_diff") {
+            detector_->armor_params.max_parallel_angle_diff = param.as_double();
+        } else if (param.get_name() == "armor.min_width_ratio") {
+            detector_->armor_params.min_width_ratio = param.as_double();
         }
     }
     return result;

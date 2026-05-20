@@ -52,9 +52,8 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
     scan_yaw_max_deg_ = this->declare_parameter<double>("scan_yaw_max_deg", 120.0);
     scan_pitch_min_deg_ = this->declare_parameter<double>("scan_pitch_min_deg", 3.0);
     scan_pitch_max_deg_ = this->declare_parameter<double>("scan_pitch_max_deg", 59.0);
-    scan_step_yaw_deg_ = this->declare_parameter<double>("scan_step_yaw_deg", 3.0);
-    scan_step_pitch_deg_ = this->declare_parameter<double>("scan_step_pitch_deg", 3.0);
-    scan_step_interval_s_ = this->declare_parameter<double>("scan_step_interval_s", 0.5);
+    scan_yaw_speed_ = this->declare_parameter<double>("scan_yaw_speed", 2.0);
+    scan_pitch_speed_ = this->declare_parameter<double>("scan_pitch_speed", 6.0);
     if (scan_yaw_min_deg_ > scan_yaw_max_deg_) {
         RCLCPP_WARN(this->get_logger(),
                     "scan_yaw_min_deg is greater than scan_yaw_max_deg; swapping values");
@@ -73,7 +72,7 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
     manual_pitch_step_deg_ = this->declare_parameter<double>("manual_pitch_step_deg", 3.0);
 
     last_gimbal_cmd_time_ = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
-    last_scan_step_time_ = this->now();
+    last_scan_time_ = this->now();
     scan_yaw_deg_ = scan_yaw_min_deg_;
     scan_pitch_deg_ = scan_pitch_min_deg_;
 
@@ -259,30 +258,33 @@ void SerialNode::applyScan() {
     const auto now = this->now();
 
     if (gimbal_cmd_tentative_) {
+        last_scan_time_ = now;
         return;
     }
 
-    double elapsed = (now - last_scan_step_time_).seconds();
-    if (elapsed >= scan_step_interval_s_) {
-        last_scan_step_time_ = now;
-        scan_yaw_deg_ += scan_yaw_dir_ * scan_step_yaw_deg_;
-        scan_pitch_deg_ += scan_pitch_dir_ * scan_step_pitch_deg_;
+    double dt = (now - last_scan_time_).seconds();
+    last_scan_time_ = now;
+    if (dt <= 0.0 || dt > 1.0) {
+        dt = 0.001;
+    }
 
-        if (scan_yaw_deg_ >= scan_yaw_max_deg_) {
-            scan_yaw_deg_ = scan_yaw_max_deg_;
-            scan_yaw_dir_ = -1;
-        } else if (scan_yaw_deg_ <= scan_yaw_min_deg_) {
-            scan_yaw_deg_ = scan_yaw_min_deg_;
-            scan_yaw_dir_ = 1;
-        }
+    scan_yaw_deg_ += scan_yaw_dir_ * scan_yaw_speed_ * dt;
+    scan_pitch_deg_ += scan_pitch_dir_ * scan_pitch_speed_ * dt;
 
-        if (scan_pitch_deg_ >= scan_pitch_max_deg_) {
-            scan_pitch_deg_ = scan_pitch_max_deg_;
-            scan_pitch_dir_ = -1;
-        } else if (scan_pitch_deg_ <= scan_pitch_min_deg_) {
-            scan_pitch_deg_ = scan_pitch_min_deg_;
-            scan_pitch_dir_ = 1;
-        }
+    if (scan_yaw_deg_ >= scan_yaw_max_deg_) {
+        scan_yaw_deg_ = scan_yaw_max_deg_;
+        scan_yaw_dir_ = -1;
+    } else if (scan_yaw_deg_ <= scan_yaw_min_deg_) {
+        scan_yaw_deg_ = scan_yaw_min_deg_;
+        scan_yaw_dir_ = 1;
+    }
+
+    if (scan_pitch_deg_ >= scan_pitch_max_deg_) {
+        scan_pitch_deg_ = scan_pitch_max_deg_;
+        scan_pitch_dir_ = -1;
+    } else if (scan_pitch_deg_ <= scan_pitch_min_deg_) {
+        scan_pitch_deg_ = scan_pitch_min_deg_;
+        scan_pitch_dir_ = 1;
     }
 
     ctrl_info_.ctrl_yaw_angle = static_cast<float>(scan_yaw_deg_);

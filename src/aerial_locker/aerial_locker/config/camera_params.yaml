@@ -12,6 +12,6 @@
     FrameSkipInterval: 5
     FPS: 20
 
-    ExposureTime: 1000.0
+    ExposureTime: 2000.0
     # ExposureTime: 50000.0
     Gain: 12.02
