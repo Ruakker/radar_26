@@ -35,10 +35,13 @@
       # 42 / 8 = 5.25
       min_center_distance: 3.0
       max_center_distance: 8.0
-      max_angle: 35.0 # 上下连线相对竖直方向夹角上限（度）
-      max_horizontal_offset: 1.5 # 归一化横向偏移上限
-      max_parallel_angle_diff: 30.0 # 上下灯条水平轴夹角上限（度）
-      min_width_ratio: 0.3 # 上下灯条宽度比下限
+      max_angle: 25.0 # 上下连线相对竖直方向夹角上限（度）
+      max_horizontal_offset: 0.5 # 归一化横向偏移上限
+      max_parallel_angle_diff: 20.0 # 上下灯条水平轴夹角上限（度）
+      min_width_ratio: 0.6 # 上下灯条宽度比下限
+      max_collinear_dev: 1.0 # 共线性偏差上限 (×avg_light_width)
+      max_spacing_ratio_diff: 0.3 # 上下灯条间距比偏离中位数的相对比例上限
+      max_adjacent_ratio_diff: 0.3 # 相邻armor中心距比偏离中位数的相对比例上限
 
     trt:
       engine_path: "package://armor_detector/model/armor.engine"

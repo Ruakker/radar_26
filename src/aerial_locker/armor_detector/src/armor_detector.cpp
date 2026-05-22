@@ -53,6 +53,8 @@ std::vector<Armor> Detector::detect(const cv::Mat &input) noexcept {
     lights_ = findLights(input, binary_img);
     // 3. Match lights to armors
     armors_ = matchLights(lights_);
+    // 4. Filter inter-armor geometric inconsistency
+    armors_ = filterInconsistentArmors(std::move(armors_));
 
     if (!armors_.empty() && subpix_corrector != nullptr) {
         // Parallel processing
@@ -536,6 +538,239 @@ double Detector::pairCost(const Light &light_1, const Light &light_2) const noex
            0.2 * (horizontal_offset / std::max(armor_params.max_horizontal_offset, 1e-3)) +
            0.2 * (parallel_angle / std::max(armor_params.max_parallel_angle_diff, 1.0)) +
            0.2 * (1.0 - width_ratio);
+}
+
+std::vector<Armor> Detector::filterInconsistentArmors(std::vector<Armor> armors) const noexcept {
+    if (armors.size() < 2) {
+        return armors;
+    }
+
+    auto avgLightWidth = [](const Armor &a) {
+        return (a.top_light.width + a.bottom_light.width) * 0.5;
+    };
+
+    // Helper: fit a line through points using Total Least Squares (PCA).
+    // Returns (centroid, direction). Direction is normalized.
+    auto fitLineTLS = [](const std::vector<cv::Point2f> &pts)
+        -> std::pair<cv::Point2f, cv::Point2f> {
+        cv::Point2f centroid(0.F, 0.F);
+        for (const auto &p : pts) {
+            centroid += p;
+               }
+        centroid *= 1.0F / static_cast<float>(pts.size());
+
+        float cov_xx = 0.F, cov_xy = 0.F, cov_yy = 0.F;
+        for (const auto &p : pts) {
+            float dx = p.x - centroid.x;
+            float dy = p.y - centroid.y;
+            cov_xx += dx * dx;
+            cov_xy += dx * dy;
+            cov_yy += dy * dy;
+        }
+
+        // Eigenvalue of 2x2 covariance for the principal direction
+        float trace = cov_xx + cov_yy;
+        float det = cov_xx * cov_yy - cov_xy * cov_xy;
+        float disc = std::sqrt(std::max(0.F, trace * trace * 0.25F - det));
+        float lambda = trace * 0.5F + disc;  // largest eigenvalue
+
+        cv::Point2f dir(lambda - cov_yy, cov_xy);
+        float dir_norm = cv::norm(dir);
+        if (dir_norm > 1e-6F) {
+            dir /= dir_norm;
+        } else {
+            dir = cv::Point2f(1.F, 0.F);
+        }
+        return {centroid, dir};
+    };
+
+    // Helper: perpendicular distance from point to line
+    auto perpDist = [](const cv::Point2f &point, const cv::Point2f &line_centroid,
+                       const cv::Point2f &line_dir) -> float {
+        cv::Point2f d = point - line_centroid;
+        return std::abs(d.x * (-line_dir.y) + d.y * line_dir.x);
+    };
+
+    // Helper: median of a vector of floats
+    auto median = [](std::vector<float> v) -> float {
+        if (v.empty()) return 0.F;
+        std::sort(v.begin(), v.end());
+        size_t n = v.size();
+        return (n % 2 == 0) ? (v[n / 2 - 1] + v[n / 2]) * 0.5F : v[n / 2];
+    };
+
+    // Iterative collinearity filtering
+    auto filterCollinearity = [&](std::vector<Armor> &ars) {
+        constexpr int MAX_ITERS = 5;
+        for (int iter = 0; iter < MAX_ITERS && ars.size() >= 3; ++iter) {
+            std::vector<cv::Point2f> top_pts, bot_pts;
+            top_pts.reserve(ars.size());
+            bot_pts.reserve(ars.size());
+            float avg_w = 0.F;
+            for (const auto &a : ars) {
+                top_pts.push_back(a.top_light.center);
+                bot_pts.push_back(a.bottom_light.center);
+                avg_w += static_cast<float>(avgLightWidth(a));
+            }
+            avg_w /= static_cast<float>(ars.size());
+            float threshold = static_cast<float>(armor_params.max_collinear_dev) * avg_w;
+
+            auto [top_centroid, top_dir] = fitLineTLS(top_pts);
+            auto [bot_centroid, bot_dir] = fitLineTLS(bot_pts);
+
+            // Find worst outlier
+            int worst_idx = -1;
+            float worst_dist = 0.F;
+            for (size_t i = 0; i < ars.size(); ++i) {
+                float d_top = perpDist(top_pts[i], top_centroid, top_dir);
+                float d_bot = perpDist(bot_pts[i], bot_centroid, bot_dir);
+                float d_max = std::max(d_top, d_bot);
+                if (d_max > worst_dist) {
+                    worst_dist = d_max;
+                    worst_idx = static_cast<int>(i);
+                }
+            }
+
+            if (worst_idx >= 0 && worst_dist > threshold) {
+                ars.erase(ars.begin() + worst_idx);
+            } else {
+                break;
+            }
+        }
+    };
+
+    filterCollinearity(armors);
+    if (armors.size() < 2) {
+        return armors;
+    }
+
+    // Parallelism check
+    {
+        std::vector<cv::Point2f> top_pts, bot_pts;
+        for (const auto &a : armors) {
+            top_pts.push_back(a.top_light.center);
+            bot_pts.push_back(a.bottom_light.center);
+        }
+        auto [_, top_dir] = fitLineTLS(top_pts);
+        auto [__, bot_dir] = fitLineTLS(bot_pts);
+        float dot = std::abs(top_dir.x * bot_dir.x + top_dir.y * bot_dir.y);
+        dot = std::min(1.F, std::max(0.F, dot));
+        float angle = std::acos(dot) / CV_PI * 180.F;
+        if (angle > 15.F && armors.size() >= 3) {
+            // Remove the armor with largest collinearity deviation
+            auto [top_centroid, top_dir2] = fitLineTLS(top_pts);
+            auto [bot_centroid, bot_dir2] = fitLineTLS(bot_pts);
+            int worst_idx = -1;
+            float worst_dist = 0.F;
+            for (size_t i = 0; i < armors.size(); ++i) {
+                float d = std::max(perpDist(top_pts[i], top_centroid, top_dir2),
+                                   perpDist(bot_pts[i], bot_centroid, bot_dir2));
+                if (d > worst_dist) {
+                    worst_dist = d;
+                    worst_idx = static_cast<int>(i);
+                }
+            }
+            if (worst_idx >= 0) {
+                armors.erase(armors.begin() + worst_idx);
+            }
+        }
+    }
+
+    // Vertical spacing consistency: v_ratio = center_distance / avg_light_width
+    {
+        std::vector<float> v_ratios;
+        v_ratios.reserve(armors.size());
+        for (const auto &a : armors) {
+            float w = static_cast<float>(avgLightWidth(a));
+            float dist = cv::norm(a.top_light.center - a.bottom_light.center);
+            v_ratios.push_back(w > 1e-3F ? dist / w : 0.F);
+        }
+        float med = median(v_ratios);
+        float thresh = static_cast<float>(armor_params.max_spacing_ratio_diff);
+        for (size_t i = armors.size(); i > 0; --i) {
+            if (std::abs(v_ratios[i - 1] - med) / std::max(med, 1e-3F) > thresh) {
+                armors.erase(armors.begin() + static_cast<long>(i - 1));
+                v_ratios.erase(v_ratios.begin() + static_cast<long>(i - 1));
+            }
+        }
+    }
+
+    if (armors.size() < 2) {
+        return armors;
+    }
+
+    // Horizontal spacing consistency: adjacent armor center distance
+    // Sort by x
+    std::sort(armors.begin(), armors.end(),
+              [](const Armor &a, const Armor &b) { return a.center.x < b.center.x; });
+
+    bool changed = true;
+    constexpr int MAX_SPACING_ITERS = 5;
+    for (int iter = 0; iter < MAX_SPACING_ITERS && changed && armors.size() >= 3; ++iter) {
+        changed = false;
+
+        // Compute normalized adjacent distances
+        std::vector<float> h_ratios(armors.size() - 1);
+        for (size_t i = 0; i + 1 < armors.size(); ++i) {
+            float avg_w = static_cast<float>((avgLightWidth(armors[i]) + avgLightWidth(armors[i + 1])) * 0.5);
+            float dist = cv::norm(armors[i].center - armors[i + 1].center);
+            h_ratios[i] = avg_w > 1e-3F ? dist / avg_w : 0.F;
+        }
+        float med = median(h_ratios);
+        float thresh = static_cast<float>(armor_params.max_adjacent_ratio_diff);
+
+        // Find worst pair
+        int worst_pair = -1;
+        float worst_dev = 0.F;
+        for (size_t i = 0; i < h_ratios.size(); ++i) {
+            float dev = std::abs(h_ratios[i] - med) / std::max(med, 1e-3F);
+            if (dev > worst_dev) {
+                worst_dev = dev;
+                worst_pair = static_cast<int>(i);
+            }
+        }
+
+        if (worst_pair >= 0 && worst_dev > thresh) {
+            // Decide which armor in the pair to remove
+            int idx_a = worst_pair;
+            int idx_b = worst_pair + 1;
+
+            // Score: collinearity deviation + v_ratio deviation + inverse area
+            std::vector<cv::Point2f> top_pts, bot_pts;
+            for (const auto &a : armors) {
+                top_pts.push_back(a.top_light.center);
+                bot_pts.push_back(a.bottom_light.center);
+            }
+            auto [top_centroid, top_dir] = fitLineTLS(top_pts);
+            auto [bot_centroid, bot_dir] = fitLineTLS(bot_pts);
+
+            std::vector<float> v_ratios;
+            for (const auto &a : armors) {
+                float w = static_cast<float>(avgLightWidth(a));
+                float dist = cv::norm(a.top_light.center - a.bottom_light.center);
+                v_ratios.push_back(w > 1e-3F ? dist / w : 0.F);
+            }
+            float v_med = median(v_ratios);
+
+            auto score = [&](int idx) -> float {
+                float d_col = std::max(perpDist(top_pts[idx], top_centroid, top_dir),
+                                       perpDist(bot_pts[idx], bot_centroid, bot_dir));
+                float d_v = std::abs(v_ratios[idx] - v_med) / std::max(v_med, 1e-3F);
+                float inv_area = 1.F / static_cast<float>(std::max(armors[idx].lights_area, 1.0));
+                return d_col + d_v * 50.F + inv_area * 100.F;
+            };
+
+            int remove_idx = score(idx_a) >= score(idx_b) ? idx_a : idx_b;
+            armors.erase(armors.begin() + remove_idx);
+            changed = true;
+        }
+    }
+
+    // Final sort by x
+    std::sort(armors.begin(), armors.end(),
+              [](const Armor &a, const Armor &b) { return a.center.x < b.center.x; });
+
+    return armors;
 }
 
 void Detector::drawResults(cv::Mat &img) const noexcept {

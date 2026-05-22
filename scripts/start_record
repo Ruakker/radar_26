@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -e
+
+# ============================================================
+# ROS2 bag 录制脚本
+# 录制 referee/* 和 /livox/lidar 话题
+# 用法: scripts/start_record [bag文件名后缀]
+#   默认文件名: YYYYMMDD_HHMMSS
+#   自定义: scripts/start_record test1  -> record/test1/test1_0.mcap
+# ============================================================
+
+RECORD_DIR="/home/hero/projects/record/ros2_bags"
+TIMESTAMP="$(date '+%Y%m%d_%H%M%S')"
+SUFFIX="${1:-$TIMESTAMP}"
+BAG_PATH="$RECORD_DIR/$SUFFIX"
+
+mkdir -p "$RECORD_DIR"
+
+TOPICS=(
+    "/referee/dart_info"
+    "/referee/game_robot_hp"
+    "/referee/game_status"
+    "/referee/radar_info"
+    "/referee/radar_mark_progress"
+    "/referee/robot_status"
+    "/referee/fire_cmd"
+    "/referee/radar_map_data"
+    "/referee/radar_custom_cmd"
+    "/livox/lidar"
+)
+
+echo "=========================================="
+echo " 开始录制"
+echo " 路径: $BAG_PATH"
+echo " 话题: ${TOPICS[*]}"
+echo "=========================================="
+
+source /opt/ros/humble/setup.bash
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/install/setup.bash"
+
+exec ros2 bag record -o "$BAG_PATH" -s mcap "${TOPICS[@]}"

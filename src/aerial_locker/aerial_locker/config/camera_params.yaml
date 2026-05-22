@@ -7,7 +7,7 @@
 
     # Recording parameters
     Record: true
-    Path: /home/hero/projects/record/
+    Path: /home/hero/projects/record/aerial_locker
     MaxFrames: 2500
     FrameSkipInterval: 5
     FPS: 20

@@ -10,13 +10,17 @@ SESSION="aerial_locker"
 
 # --- 会话清理逻辑 ---
 if tmux has-session -t "$SESSION" 2>/dev/null; then
-    echo "Killing existing tmux session: $SESSION"
-    tmux kill-session -t "$SESSION"
-    sleep 1
+    echo "检测到已有会话，先优雅停止..."
+    "$PROJECT_ROOT/scripts/kill_aerial_locker"
 fi
 
 tmux new-session -d -s "$SESSION" -n "debug_tf" \
     "$SOURCE_CMD && ./scripts/debug_tf.py; exec bash"
+
+# tmux 会话配置
+tmux set-option -t "$SESSION" mouse on
+tmux set-option -t "$SESSION" default-terminal "screen-256color"
+tmux set-option -t "$SESSION" -g history-limit 50000
 tmux new-window -t "$SESSION" -n "serial" \
     "$SOURCE_CMD && ros2 launch serial_ec serial_ec.launch.py manual_control_enable:=true; exec bash"
 

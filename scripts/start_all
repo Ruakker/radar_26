@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+set -e
+
+# ============================================================
+# HERO Radar 统一启动脚本
+# 使用 tmux 管理所有进程，支持崩溃自动重启
+#
+# 用法:
+#   scripts/start_all              # 启动全部 (SDR 默认 BLUE)
+#   SDR_SIDE=RED scripts/start_all # SDR 使用红方
+# ============================================================
+
+# ---------- 配置区 ----------
+# SDR 方向: RED 或 BLUE
+SDR_SIDE="${SDR_SIDE:-BLUE}"
+
+# 是否启动各模块 (1=启动, 0=不启动)
+ENABLE_AERIAL_LOCKER=1
+ENABLE_CAMERA_DETECTOR=1
+ENABLE_REFEREE_COMM=1
+ENABLE_SDR=1
+ENABLE_RECORD=1
+
+# 崩溃重启等待时间 (秒)
+export RESTART_DELAY=3
+
+# tmux 会话名
+SESSION="hero_radar"
+
+# ---------- 路径计算 ----------
+# 解析软链接，获取脚本真实路径
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+while [ -L "$SCRIPT_PATH" ]; do
+    SCRIPT_PATH="$(readlink "$SCRIPT_PATH")"
+    [[ "$SCRIPT_PATH" != /* ]] && SCRIPT_PATH="$(dirname "${BASH_SOURCE[0]}")/$SCRIPT_PATH"
+done
+PROJECT_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+WRAPPER="$PROJECT_ROOT/scripts/_restart_wrapper.sh"
+PYTHON_EXEC="$PROJECT_ROOT/.venv/bin/python"
+
+# 用于 tmux 窗口内 source ROS 环境的命令
+setup_env() {
+    echo "source $PROJECT_ROOT/install/setup.bash"
+}
+
+# ---------- 先停止已有会话 ----------
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+    echo "检测到已有会话，先停止..."
+    "$PROJECT_ROOT/scripts/stop_all"
+fi
+
+echo "=========================================="
+echo " HERO Radar 启动"
+echo " SDR 方向: $SDR_SIDE"
+echo "=========================================="
+
+# ---------- 辅助: 启动 tmux 窗口 ----------
+# add_window <name> <command...>
+add_window() {
+    local name="$1"
+    shift
+    tmux new-window -t "$SESSION" -n "$name" \
+        "source $PROJECT_ROOT/install/setup.bash && $WRAPPER $*; exec bash"
+}
+
+# ---------- 创建 tmux 会话 ----------
+# 第一个窗口 (new-session 而非 new-window)
+tmux new-session -d -s "$SESSION" -n "camera_armor" \
+    "source $PROJECT_ROOT/install/setup.bash && $WRAPPER ros2 launch aerial_locker camera_armor_container.launch.py; exec bash"
+
+# ---------- tmux 会话配置 ----------
+tmux set-option -t "$SESSION" mouse on            # 鼠标滚动查看历史日志
+tmux set-option -t "$SESSION" default-terminal "screen-256color"  # 256色支持
+tmux set-option -t "$SESSION" -g history-limit 50000      # 增大日志缓冲区
+
+# --- aerial_locker 子模块 ---
+if [ "$ENABLE_AERIAL_LOCKER" = "1" ]; then
+    add_window "robot_desc"    ros2 launch robot_description robot_description.launch.py
+    add_window "serial_ec"     ros2 launch serial_ec serial_ec.launch.py
+    add_window "livox_driver"  ros2 launch livox_ros2_driver livox_lidar_launch.py
+    add_window "lidar"         ros2 launch dynamic_cloud lidar.launch.py
+    add_window "solver"        ros2 launch armor_solver armor_solver.launch.py
+fi
+
+# --- camera_detector (独立 Python 进程) ---
+if [ "$ENABLE_CAMERA_DETECTOR" = "1" ]; then
+    tmux new-window -t "$SESSION" -n "camera_det" \
+        "source $PROJECT_ROOT/install/setup.bash && \
+         export PYTHONPATH=\$PYTHONPATH:$PROJECT_ROOT/src && \
+         export QT_QPA_PLATFORM_PLUGIN_PATH=$PROJECT_ROOT/.venv/lib/python3.10/site-packages/PyQt5/Qt5/plugins && \
+         cd $PROJECT_ROOT/src/camera_detector && \
+         $WRAPPER $PYTHON_EXEC main.py --config config/params.yaml --device_config config/device.yaml; exec bash"
+fi
+
+# --- referee_comm ---
+if [ "$ENABLE_REFEREE_COMM" = "1" ]; then
+    add_window "referee" ros2 launch referee_comm referee_comm.launch.py
+fi
+
+# --- sdr (GNU Radio 需要系统 Python，venv 里没有) ---
+if [ "$ENABLE_SDR" = "1" ]; then
+    tmux new-window -t "$SESSION" -n "sdr" \
+        "cd $PROJECT_ROOT/src/sdr/$SDR_SIDE && $WRAPPER /usr/bin/python3 default.py; exec bash"
+fi
+
+# --- 录包 ---
+if [ "$ENABLE_RECORD" = "1" ]; then
+    tmux new-window -t "$SESSION" -n "record" \
+        "$WRAPPER $PROJECT_ROOT/scripts/start_record; exec bash"
+fi
+
+sleep 0.5
+echo ""
+echo "所有进程已启动。tmux 会话: $SESSION"
+echo "  tmux attach -t $SESSION    # 查看所有窗口"
+echo "  tmux list-windows -t $SESSION  # 列出窗口"
+echo "  scripts/stop_all           # 停止全部"
+echo ""
+
+# 默认 attach 到会话
+tmux attach -t "$SESSION"

@@ -75,6 +75,12 @@ class Detector {
         double max_parallel_angle_diff;
         // min width ratio between the two lights (shorter/longer)
         double min_width_ratio;
+        // collinearity deviation limit (× avg light width)
+        double max_collinear_dev;
+        // vertical spacing ratio deviation from median (relative)
+        double max_spacing_ratio_diff;
+        // adjacent armor center distance ratio deviation from median (relative)
+        double max_adjacent_ratio_diff;
     };
 
     Detector(const int &bin_thres, const LightParams &l, const ArmorParams &a);
@@ -107,6 +113,7 @@ class Detector {
     bool isLight(const Light &possible_light) noexcept;
     bool isArmor(const Light &light_1, const Light &light_2) noexcept;
     double pairCost(const Light &light_1, const Light &light_2) const noexcept;
+    std::vector<Armor> filterInconsistentArmors(std::vector<Armor> armors) const noexcept;
 
     cv::Mat gray_img_;
 

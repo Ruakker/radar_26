@@ -3,11 +3,22 @@ set -e
 
 SESSION="aerial_locker"
 
-if tmux has-session -t "$SESSION" 2>/dev/null; then
-    echo "Killing existing tmux session: $SESSION"
-    tmux kill-session -t "$SESSION"
-    sleep 1  # 等待会话完全终止
-    echo "Session $SESSION has been killed."
-else
-    echo "Session $SESSION does not exist."
+if ! tmux has-session -t "$SESSION" 2>/dev/null; then
+    echo "tmux 会话 '$SESSION' 不存在，无需停止。"
+    exit 0
 fi
+
+echo "正在优雅停止会话: $SESSION ..."
+
+# 向所有窗口发送 Ctrl+C，让进程优雅退出
+for win in $(tmux list-windows -t "$SESSION" -F "#{window_index}"); do
+    tmux send-keys -t "$SESSION:$win" C-c
+done
+
+# 等待进程退出
+sleep 2
+
+# 销毁会话
+tmux kill-session -t "$SESSION" 2>/dev/null || true
+
+echo "会话 $SESSION 已停止。"

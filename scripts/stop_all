@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -e
+
+# ============================================================
+# HERO Radar 统一停止脚本
+# 向所有 tmux 窗口发送 Ctrl+C (SIGINT)，等待优雅退出后销毁会话
+# ============================================================
+
+SESSION="hero_radar"
+
+if ! tmux has-session -t "$SESSION" 2>/dev/null; then
+    echo "tmux 会话 '$SESSION' 不存在，无需停止。"
+    exit 0
+fi
+
+echo "正在停止 HERO Radar 所有进程..."
+
+# 向所有窗口发送 Ctrl+C，让 restart_wrapper 优雅退出
+for win in $(tmux list-windows -t "$SESSION" -F "#{window_index}"); do
+    tmux send-keys -t "$SESSION:$win" C-c
+done
+
+# 等待进程退出
+sleep 2
+
+# 销毁会话 (会终止其中所有进程)
+tmux kill-session -t "$SESSION" 2>/dev/null || true
+
+echo "所有进程已停止。"

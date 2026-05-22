@@ -17,6 +17,8 @@
 
     scan_yaw_min_deg: 50.0
     scan_yaw_max_deg: 65.0
+    # scan_yaw_min_deg: 100.0
+    # scan_yaw_max_deg: 115.0
     scan_pitch_min_deg: 20.0
     scan_pitch_max_deg: 35.0
     scan_yaw_speed: 2.0    # deg/s
