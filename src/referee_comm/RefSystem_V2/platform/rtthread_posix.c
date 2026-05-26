@@ -20,6 +20,10 @@
 #include <stdio.h>
 #include <signal.h>
 
+/* Forward declarations for referee logger (defined in referee_logger.cpp) */
+extern void ref_log_serial_rx(const uint8_t *data, size_t len);
+extern void ref_log_serial_tx(const uint8_t *data, size_t len);
+
 /* ======================== Tick ======================== */
 
 rt_tick_t rt_tick_get(void)
@@ -258,6 +262,7 @@ static void *serial_rx_thread(void *arg)
     while (dev->rx_running) {
         ssize_t n = read(dev->fd, buf, sizeof(buf));
         if (n > 0) {
+            ref_log_serial_rx(buf, (size_t)n);
             /* Feed to DJI protocol parser */
             extern void DJI_ProtocolParse(uint8_t *SrcData, uint16_t srcSize);
             DJI_ProtocolParse(buf, (uint16_t)n);
@@ -362,6 +367,8 @@ rt_size_t rt_device_write(rt_device_t dev, rt_uint32_t pos,
     if (!sdev || sdev->fd < 0) return 0;
 
     pthread_mutex_lock(&g_write_lock);
+
+    ref_log_serial_tx((const uint8_t *)buffer, size);
 
     const uint8_t *buf = (const uint8_t *)buffer;
     size_t remaining = size;

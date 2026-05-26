@@ -27,6 +27,8 @@ TOPICS=(
     "/referee/radar_map_data"
     "/referee/radar_custom_cmd"
     "/livox/lidar"
+    "/tf"
+    "/tf_static"
 )
 
 echo "=========================================="

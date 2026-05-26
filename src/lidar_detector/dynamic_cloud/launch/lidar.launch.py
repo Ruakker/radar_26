@@ -33,6 +33,12 @@ def generate_launch_description():
             parameters=[
                 {
                     "map_pcd_path": LaunchConfiguration("map_pcd_path"),
+                    "init_x":      LaunchConfiguration("init_x"),
+                    "init_y":      LaunchConfiguration("init_y"),
+                    "init_z":      LaunchConfiguration("init_z"),
+                    "init_roll":   LaunchConfiguration("init_roll"),
+                    "init_pitch":  LaunchConfiguration("init_pitch"),
+                    "init_yaw":    LaunchConfiguration("init_yaw"),
                 }
             ],
             extra_arguments=[{'use_intra_process_comms': True},
@@ -70,10 +76,12 @@ def generate_launch_description():
                                    )
     
     return LaunchDescription([
-            DeclareLaunchArgument(
-                "map_pcd_path",
-                default_value=default_map,
-                description="Absolute path to localization map PCD"
-            ),
+            DeclareLaunchArgument("map_pcd_path", default_value=default_map, description="Absolute path to localization map PCD"),
+            DeclareLaunchArgument("init_x",      default_value="5.30"),
+            DeclareLaunchArgument("init_y",      default_value="-0.40"),
+            DeclareLaunchArgument("init_z",      default_value="3.70"),
+            DeclareLaunchArgument("init_roll",   default_value="0.0"),
+            DeclareLaunchArgument("init_pitch",  default_value="0.0"),
+            DeclareLaunchArgument("init_yaw",    default_value="0.0"),
             lidar_detector
             ])

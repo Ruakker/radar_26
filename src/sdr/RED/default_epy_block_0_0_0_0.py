@@ -3,23 +3,22 @@ from gnuradio import gr
 
 class blk(gr.basic_block):
     """
-    OTA 帧对齐与完整帧提取模块
-    输出: 完整的 27 字节空口帧 (Access Code + Length + Payload)
+    信息波侦听与 Payload 提取模块
+    功能：锁定信息波 Access Code，剥离空口头，纯净输出 15 字节 Payload 连续流
     """
     def __init__(self):
         gr.basic_block.__init__(
             self,
-            name='OTA Aligner & Full Frame Extractor',
+            name='Info Wave Payload Extractor',
             in_sig=[np.int8],
             out_sig=[np.uint8]
         )
         
+        # 信息波专属 Access Code
         self.access_code_hex = "2F6F4C74B914492E"
-        # 提前把 Access Code 转换为字节数组，方便后面拼接
         self.access_code_bytes = bytes.fromhex(self.access_code_hex)
-        self.payload_bytes = 15
         
-        # 依然保持 3 个比特的救命容错率
+        self.payload_bytes = 15
         self.threshold = 3 
         
         self.sync_word = int(self.access_code_hex, 16)
@@ -42,10 +41,12 @@ class blk(gr.basic_block):
         in_idx = 0
         out_idx = 0
         
+        # 1. 优先清空积压的输出队列
         while len(self.out_queue) > 0 and out_idx < len(out_bytes):
             out_bytes[out_idx] = self.out_queue.pop(0)
             out_idx += 1
             
+        # 2. 处理输入的比特流
         while in_idx < len(in_bits) and out_idx < len(out_bytes):
             
             # 安全判定：大于0即为1
@@ -60,9 +61,6 @@ class blk(gr.basic_block):
                 
                 if errors <= self.threshold:
                     self.match_count += 1
-                    # 监控探头：你可以根据需要注释掉这行打印
-                    print(f"[OTA Block] 抓到帧头! 第 {self.match_count} 次匹配, 误码: {errors} bits")
-                    
                     self.state = 1
                     self.idx = 0
                     self.shift_reg = 0 
@@ -75,13 +73,13 @@ class blk(gr.basic_block):
                     # 此时 packed 里面是 19 个字节 (4字节 Length + 15字节 Payload)
                     packed = np.packbits(self.buffer)
                     
-                    # =======================================================
-                    # 核心修改：不再切片！
-                    # 将 8 字节的 Access Code 与后面的 19 字节拼成完整的 27 字节
-                    # =======================================================
-                    full_frame = list(self.access_code_bytes) + list(packed)
+                    # ==========================================================
+                    # 核心切片区：直接丢弃 4 字节 Length，仅保留 15B Payload
+                    # 不再拼接前面的 Access Code
+                    # ==========================================================
+                    payload = packed[4:19]
                     
-                    for b in full_frame:
+                    for b in payload:
                         if out_idx < len(out_bytes):
                             out_bytes[out_idx] = b
                             out_idx += 1

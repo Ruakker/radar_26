@@ -73,6 +73,7 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
 
     last_gimbal_cmd_time_ = rclcpp::Time(0, 0, this->get_clock()->get_clock_type());
     last_scan_time_ = this->now();
+    last_feedback_time_ = this->now();
     scan_yaw_deg_ = scan_yaw_min_deg_;
     scan_pitch_deg_ = scan_pitch_min_deg_;
 
@@ -110,6 +111,8 @@ SerialNode::SerialNode() : Node("serial_ec"), tf_buffer_(this->get_clock()) {
             "/manual_gimbal_cmd", qos,
             std::bind(&SerialNode::handleManualGimbalCmd, this, std::placeholders::_1));
     }
+    feedback_timeout_s_ = this->declare_parameter<double>("feedback_timeout_s", 0.1);
+
     always_fire_ = this->declare_parameter<bool>("always_fire", true);
     fire_cmd_sub_ = this->create_subscription<std_msgs::msg::Bool>(
         "referee/fire_cmd", qos,
@@ -262,6 +265,11 @@ void SerialNode::applyScan() {
         return;
     }
 
+    if ((now - last_feedback_time_).seconds() > feedback_timeout_s_) {
+        last_scan_time_ = now;
+        return;
+    }
+
     double dt = (now - last_scan_time_).seconds();
     last_scan_time_ = now;
     if (dt <= 0.0 || dt > 1.0) {
@@ -359,6 +367,7 @@ void SerialNode::receiveLoop() {
     auto parsed = Receive_Handle(const_cast<unsigned char*>(data.data()),
                                  static_cast<unsigned short>(data.size()));
     if (parsed > 0) {
+        last_feedback_time_ = this->now();
         RCLCPP_INFO(this->get_logger(), "RECV: %f %f", -feedback_info_.feedback_yaw_angle,
                     -feedback_info_.feedback_pitch_angle);
         aerial_interfaces::msg::GimbalFb fb_msg;

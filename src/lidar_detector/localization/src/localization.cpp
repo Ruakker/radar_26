@@ -16,6 +16,7 @@
 #include <pcl/registration/icp.h>
 #include <pcl/registration/registration.h>
 #include <boost/shared_ptr.hpp>
+#include <cmath>
 
 namespace tdt_radar {
     struct Grid {
@@ -51,6 +52,28 @@ public:
 
         // 初始化TF广播
         tf_broadcaster_ = std::make_shared<tf2_ros::TransformBroadcaster>(this);
+
+        // 初始位姿猜测
+        double init_x = this->declare_parameter<double>("init_x", 0.0);
+        double init_y = this->declare_parameter<double>("init_y", 0.0);
+        double init_z = this->declare_parameter<double>("init_z", 0.0);
+        double init_roll  = this->declare_parameter<double>("init_roll", 0.0);   // rad
+        double init_pitch = this->declare_parameter<double>("init_pitch", 0.0);  // rad
+        double init_yaw   = this->declare_parameter<double>("init_yaw", 0.0);    // rad
+
+        // 构建初始变换矩阵
+        Eigen::AngleAxisf roll_angle(init_roll,  Eigen::Vector3f::UnitX());
+        Eigen::AngleAxisf pitch_angle(init_pitch, Eigen::Vector3f::UnitY());
+        Eigen::AngleAxisf yaw_angle(init_yaw,   Eigen::Vector3f::UnitZ());
+        Eigen::Matrix3f R = (yaw_angle * pitch_angle * roll_angle).toRotationMatrix();
+        initial_guess_ = Eigen::Matrix4f::Identity();
+        initial_guess_.block<3, 3>(0, 0) = R;
+        initial_guess_(0, 3) = static_cast<float>(init_x);
+        initial_guess_(1, 3) = static_cast<float>(init_y);
+        initial_guess_(2, 3) = static_cast<float>(init_z);
+
+        RCLCPP_INFO(this->get_logger(), "Initial pose: xyz=(%.2f, %.2f, %.2f) rpy=(%.2f, %.2f, %.2f)",
+                    init_x, init_y, init_z, init_roll, init_pitch, init_yaw);
     }
 
 private:
@@ -136,7 +159,7 @@ private:
         registration->setInputSource(source_cloud);
         pcl::PointCloud<pcl::PointXYZ>::Ptr aligned(new pcl::PointCloud<pcl::PointXYZ>());
         auto t1 = std::chrono::system_clock::now();
-        registration->align(*aligned);
+        registration->align(*aligned, initial_guess_);
         auto t2 = std::chrono::system_clock::now();
         // std::cout << "calib time   : " << std::chrono::duration_cast<std::chrono::milliseconds>(t2 - t1).count() << "[msec]" << std::endl;
         RCLCPP_WARN(this->get_logger(), "calib result : %f", registration->getFitnessScore());
@@ -168,6 +191,7 @@ private:
     
     bool has_aligned_ = false;
     Eigen::Matrix4f transform;
+    Eigen::Matrix4f initial_guess_;
     std::string target_pcd_file_;
     pcl::PointCloud<pcl::PointXYZ>::Ptr target_cloud_;
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr subscription_;

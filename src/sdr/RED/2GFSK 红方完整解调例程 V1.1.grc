@@ -373,7 +373,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '433920000'
+    value: '433200000'
   states:
     bus_sink: false
     bus_source: false
@@ -385,7 +385,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '434320000'
+    value: '432800000'
   states:
     bus_sink: false
     bus_source: false
@@ -397,7 +397,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '434920000'
+    value: '432200000'
   states:
     bus_sink: false
     bus_source: false
@@ -409,7 +409,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '434620000'
+    value: '432500000'
   states:
     bus_sink: false
     bus_source: false
@@ -469,7 +469,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: '1'
+    value: '3'
   states:
     bus_sink: false
     bus_source: false
@@ -654,14 +654,14 @@ blocks:
     comment: ''
     maxoutbuf: '0'
     minoutbuf: '0'
-    threshold: '-62'
+    threshold: '-60'
   states:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [792, 612.0]
+    coordinate: [784, 492.0]
     rotation: 0
-    state: disabled
+    state: enabled
 - name: analog_simple_squelch_cc_0_0_0
   id: analog_simple_squelch_cc
   parameters:
@@ -813,6 +813,24 @@ blocks:
     bus_source: false
     bus_structure: null
     coordinate: [824, 1720.0]
+    rotation: 0
+    state: enabled
+- name: blocks_file_sink_0
+  id: blocks_file_sink
+  parameters:
+    affinity: ''
+    alias: ''
+    append: 'True'
+    comment: ''
+    file: /home/hero/projects/record/sdr/red.bin
+    type: complex
+    unbuffered: 'False'
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [432, 1108.0]
     rotation: 0
     state: enabled
 - name: blocks_float_to_uchar_0
@@ -1313,7 +1331,7 @@ blocks:
     comment: ''
     constellation: digital.constellation_bpsk().base()
     damping: '1.0'
-    loop_bw: '0.05'
+    loop_bw: '0.1'
     max_dev: '0.05'
     maxoutbuf: '0'
     minoutbuf: '0'
@@ -1323,7 +1341,7 @@ blocks:
     resamp_type: digital.IR_MMSE_8TAP
     sps: SPS_low
     ted_gain: '1.0'
-    ted_type: digital.TED_EARLY_LATE
+    ted_type: digital.TED_ZERO_CROSSING
     type: ff
   states:
     bus_sink: false
@@ -1363,60 +1381,65 @@ blocks:
   id: epy_block
   parameters:
     _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
-      \    def __init__(self):\n        gr.basic_block.__init__(\n            self,\n\
-      \            name='High-Speed OTA Aligner',\n            in_sig=[np.int8],\n\
-      \            out_sig=[np.uint8]\n        )\n        self.access_code_hex = \"\
-      2F6F4C74B914492E\"\n        self.access_code_bytes = np.frombuffer(bytes.fromhex(self.access_code_hex),\
-      \ dtype=np.uint8)\n        self.sync_word = int(self.access_code_hex, 16)\n\
-      \        self.sync_mask = (1 << 64) - 1\n        \n        self.payload_bytes\
-      \ = 15\n        self.total_bits = (4 + self.payload_bytes) * 8\n        self.state\
-      \ = 0 \n        self.shift_reg = 0\n        self.idx = 0\n        self.buffer\
-      \ = np.zeros(self.total_bits, dtype=np.uint8)\n        self.out_queue = bytearray()\
-      \ # \u4F7F\u7528 bytearray \u5B58\u50A8\u79EF\u538B\uFF0C\u6548\u7387\u66F4\u9AD8\
-      \n\n    def general_work(self, input_items, output_items):\n        in_bits\
-      \ = input_items[0]\n        out_bytes = output_items[0]\n        \n        in_idx\
-      \ = 0\n        out_idx = 0\n        \n        # 1. \u5FEB\u901F\u6E05\u7A7A\u79EF\
-      \u538B\u961F\u5217\uFF08\u4F7F\u7528 NumPy \u6279\u91CF\u64CD\u4F5C\uFF09\n\
-      \        if len(self.out_queue) > 0:\n            n = min(len(self.out_queue),\
-      \ len(out_bytes))\n            out_bytes[:n] = np.frombuffer(self.out_queue[:n],\
-      \ dtype=np.uint8)\n            del self.out_queue[:n]\n            out_idx +=\
-      \ n\n\n        # 2. \u4F18\u5316\u5FAA\u73AF\uFF08\u51CF\u5C11 Python \u5185\
-      \u90E8\u5F00\u9500\uFF09\n        # \u8FD9\u91CC\u867D\u7136\u8FD8\u662F while\uFF0C\
-      \u4F46\u901A\u8FC7\u51CF\u5C11\u6253\u5370\u548C\u7B80\u5316\u62FC\u63A5\u6765\
-      \u63D0\u901F\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
-      \            bit = 0 if in_bits[in_idx] > 0 else 1\n            in_idx += 1\n\
-      \            \n            if self.state == 0:\n                self.shift_reg\
-      \ = ((self.shift_reg << 1) | bit) & self.sync_mask\n                # \u5982\
-      \u679C\u4E0D\u9700\u8981\u5B9E\u65F6\u7EA0\u9519\uFF0C\u76F4\u63A5\u7528 ==\
-      \ \u5224\u65AD\u6BD4\u8BA1\u7B97\u6C49\u660E\u8DDD\u79BB\u5FEB\u5F97\u591A\n\
-      \                # \u5982\u679C\u5FC5\u987B\u7EA0\u9519\uFF0C\u5EFA\u8BAE\u4E5F\
-      \u53EA\u5728\u5FC5\u8981\u65F6\u8BA1\u7B97\n                if (self.shift_reg\
-      \ ^ self.sync_word).bit_count() <= 3:\n                    self.state = 1\n\
-      \                    self.idx = 0\n                    self.shift_reg = 0 \n\
-      \                    \n            elif self.state == 1:\n                self.buffer[self.idx]\
-      \ = bit\n                self.idx += 1\n                \n                if\
-      \ self.idx == self.total_bits:\n                    packed = np.packbits(self.buffer)\n\
-      \                    # \u6279\u91CF\u5408\u5E76\uFF1AAccess Code (8B) + Packed\
-      \ (19B) = 27B\n                    full_frame = np.concatenate((self.access_code_bytes,\
-      \ packed))\n                    \n                    # \u5C3D\u53EF\u80FD\u76F4\
-      \u63A5\u586B\u5165\u8F93\u51FA\n                    remaining_out = len(out_bytes)\
-      \ - out_idx\n                    if remaining_out >= 27:\n                 \
-      \       out_bytes[out_idx:out_idx+27] = full_frame\n                       \
-      \ out_idx += 27\n                    else:\n                        # \u53EA\
-      \u6709\u653E\u4E0D\u4E0B\u65F6\u624D\u8FDB\u961F\u5217\n                   \
-      \     out_bytes[out_idx:] = full_frame[:remaining_out]\n                   \
-      \     self.out_queue.extend(full_frame[remaining_out:].tobytes())\n        \
-      \                out_idx = len(out_bytes)\n                    \n          \
-      \          self.state = 0\n\n        self.consume(0, in_idx)\n        return\
-      \ out_idx"
+      \    \"\"\"\n    \u4FE1\u606F\u6CE2\u4FA6\u542C\u4E0E Payload \u63D0\u53D6\u6A21\
+      \u5757\n    \u529F\u80FD\uFF1A\u9501\u5B9A\u4FE1\u606F\u6CE2 Access Code\uFF0C\
+      \u5265\u79BB\u7A7A\u53E3\u5934\uFF0C\u7EAF\u51C0\u8F93\u51FA 15 \u5B57\u8282\
+      \ Payload \u8FDE\u7EED\u6D41\n    \"\"\"\n    def __init__(self):\n        gr.basic_block.__init__(\n\
+      \            self,\n            name='Info Wave Payload Extractor',\n      \
+      \      in_sig=[np.int8],\n            out_sig=[np.uint8]\n        )\n      \
+      \  \n        # \u4FE1\u606F\u6CE2\u4E13\u5C5E Access Code\n        self.access_code_hex\
+      \ = \"2F6F4C74B914492E\"\n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n\
+      \        \n        self.payload_bytes = 15\n        self.threshold = 3 \n  \
+      \      \n        self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
+      \ = (1 << 64) - 1\n        \n        # \u5E27\u5934\u540E\u9700\u8981\u6536\u96C6\
+      \u7684\u6BD4\u7279\u6570: (Length\u91CD\u590D\u4E24\u6B21\u8BA14\u5B57\u8282\
+      \ + Payload 15\u5B57\u8282) * 8 = 152 bits\n        self.total_bits = (4 + self.payload_bytes)\
+      \ * 8\n        \n        self.state = 0 \n        self.shift_reg = 0\n     \
+      \   self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx\
+      \ = 0\n        self.out_queue = [] \n        self.match_count = 0\n\n    def\
+      \ general_work(self, input_items, output_items):\n        in_bits = input_items[0]\n\
+      \        out_bytes = output_items[0]\n        \n        in_idx = 0\n       \
+      \ out_idx = 0\n        \n        # 1. \u4F18\u5148\u6E05\u7A7A\u79EF\u538B\u7684\
+      \u8F93\u51FA\u961F\u5217\n        while len(self.out_queue) > 0 and out_idx\
+      \ < len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
+      \            out_idx += 1\n            \n        # 2. \u5904\u7406\u8F93\u5165\
+      \u7684\u6BD4\u7279\u6D41\n        while in_idx < len(in_bits) and out_idx <\
+      \ len(out_bytes):\n            \n            # \u5B89\u5168\u5224\u5B9A\uFF1A\
+      \u5927\u4E8E0\u5373\u4E3A1\n            bit = 1 if in_bits[in_idx] > 0 else\
+      \ 0\n            in_idx += 1\n            \n            if self.state == 0:\n\
+      \                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
+      \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
+      \                errors = bin(xor_val).count('1')\n                \n      \
+      \          if errors <= self.threshold:\n                    self.match_count\
+      \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
+      \                    self.shift_reg = 0 \n                    \n           \
+      \ elif self.state == 1:\n                self.buffer[self.idx] = bit\n     \
+      \           self.idx += 1\n                \n                if self.idx ==\
+      \ self.total_bits:\n                    # \u6B64\u65F6 packed \u91CC\u9762\u662F\
+      \ 19 \u4E2A\u5B57\u8282 (4\u5B57\u8282 Length + 15\u5B57\u8282 Payload)\n  \
+      \                  packed = np.packbits(self.buffer)\n                    \n\
+      \                    # ==========================================================\n\
+      \                    # \u6838\u5FC3\u5207\u7247\u533A\uFF1A\u76F4\u63A5\u4E22\
+      \u5F03 4 \u5B57\u8282 Length\uFF0C\u4EC5\u4FDD\u7559 15B Payload\n         \
+      \           # \u4E0D\u518D\u62FC\u63A5\u524D\u9762\u7684 Access Code\n     \
+      \               # ==========================================================\n\
+      \                    payload = packed[4:19]\n                    \n        \
+      \            for b in payload:\n                        if out_idx < len(out_bytes):\n\
+      \                            out_bytes[out_idx] = b\n                      \
+      \      out_idx += 1\n                        else:\n                       \
+      \     self.out_queue.append(b)\n                            \n             \
+      \       self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
     affinity: ''
     alias: ''
     comment: ''
     maxoutbuf: '0'
     minoutbuf: '0'
   states:
-    _io_cache: ('High-Speed OTA Aligner', 'blk', [], [('0', 'byte', 1)], [('0', 'byte',
-      1)], '', [])
+    _io_cache: "('Info Wave Payload Extractor', 'blk', [], [('0', 'byte', 1)], [('0',\
+      \ 'byte', 1)], '\\n    \u4FE1\u606F\u6CE2\u4FA6\u542C\u4E0E Payload \u63D0\u53D6\
+      \u6A21\u5757\\n    \u529F\u80FD\uFF1A\u9501\u5B9A\u4FE1\u606F\u6CE2 Access Code\uFF0C\
+      \u5265\u79BB\u7A7A\u53E3\u5934\uFF0C\u7EAF\u51C0\u8F93\u51FA 15 \u5B57\u8282\
+      \ Payload \u8FDE\u7EED\u6D41\\n    ', [])"
     bus_sink: false
     bus_source: false
     bus_structure: null
@@ -1427,60 +1450,65 @@ blocks:
   id: epy_block
   parameters:
     _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
-      \    def __init__(self):\n        gr.basic_block.__init__(\n            self,\n\
-      \            name='High-Speed OTA Aligner',\n            in_sig=[np.int8],\n\
-      \            out_sig=[np.uint8]\n        )\n        self.access_code_hex = \"\
-      2F6F4C74B914492E\"\n        self.access_code_bytes = np.frombuffer(bytes.fromhex(self.access_code_hex),\
-      \ dtype=np.uint8)\n        self.sync_word = int(self.access_code_hex, 16)\n\
-      \        self.sync_mask = (1 << 64) - 1\n        \n        self.payload_bytes\
-      \ = 15\n        self.total_bits = (4 + self.payload_bytes) * 8\n        self.state\
-      \ = 0 \n        self.shift_reg = 0\n        self.idx = 0\n        self.buffer\
-      \ = np.zeros(self.total_bits, dtype=np.uint8)\n        self.out_queue = bytearray()\
-      \ # \u4F7F\u7528 bytearray \u5B58\u50A8\u79EF\u538B\uFF0C\u6548\u7387\u66F4\u9AD8\
-      \n\n    def general_work(self, input_items, output_items):\n        in_bits\
-      \ = input_items[0]\n        out_bytes = output_items[0]\n        \n        in_idx\
-      \ = 0\n        out_idx = 0\n        \n        # 1. \u5FEB\u901F\u6E05\u7A7A\u79EF\
-      \u538B\u961F\u5217\uFF08\u4F7F\u7528 NumPy \u6279\u91CF\u64CD\u4F5C\uFF09\n\
-      \        if len(self.out_queue) > 0:\n            n = min(len(self.out_queue),\
-      \ len(out_bytes))\n            out_bytes[:n] = np.frombuffer(self.out_queue[:n],\
-      \ dtype=np.uint8)\n            del self.out_queue[:n]\n            out_idx +=\
-      \ n\n\n        # 2. \u4F18\u5316\u5FAA\u73AF\uFF08\u51CF\u5C11 Python \u5185\
-      \u90E8\u5F00\u9500\uFF09\n        # \u8FD9\u91CC\u867D\u7136\u8FD8\u662F while\uFF0C\
-      \u4F46\u901A\u8FC7\u51CF\u5C11\u6253\u5370\u548C\u7B80\u5316\u62FC\u63A5\u6765\
-      \u63D0\u901F\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
-      \            bit = 0 if in_bits[in_idx] > 0 else 1\n            in_idx += 1\n\
-      \            \n            if self.state == 0:\n                self.shift_reg\
-      \ = ((self.shift_reg << 1) | bit) & self.sync_mask\n                # \u5982\
-      \u679C\u4E0D\u9700\u8981\u5B9E\u65F6\u7EA0\u9519\uFF0C\u76F4\u63A5\u7528 ==\
-      \ \u5224\u65AD\u6BD4\u8BA1\u7B97\u6C49\u660E\u8DDD\u79BB\u5FEB\u5F97\u591A\n\
-      \                # \u5982\u679C\u5FC5\u987B\u7EA0\u9519\uFF0C\u5EFA\u8BAE\u4E5F\
-      \u53EA\u5728\u5FC5\u8981\u65F6\u8BA1\u7B97\n                if (self.shift_reg\
-      \ ^ self.sync_word).bit_count() <= 3:\n                    self.state = 1\n\
-      \                    self.idx = 0\n                    self.shift_reg = 0 \n\
-      \                    \n            elif self.state == 1:\n                self.buffer[self.idx]\
-      \ = bit\n                self.idx += 1\n                \n                if\
-      \ self.idx == self.total_bits:\n                    packed = np.packbits(self.buffer)\n\
-      \                    # \u6279\u91CF\u5408\u5E76\uFF1AAccess Code (8B) + Packed\
-      \ (19B) = 27B\n                    full_frame = np.concatenate((self.access_code_bytes,\
-      \ packed))\n                    \n                    # \u5C3D\u53EF\u80FD\u76F4\
-      \u63A5\u586B\u5165\u8F93\u51FA\n                    remaining_out = len(out_bytes)\
-      \ - out_idx\n                    if remaining_out >= 27:\n                 \
-      \       out_bytes[out_idx:out_idx+27] = full_frame\n                       \
-      \ out_idx += 27\n                    else:\n                        # \u53EA\
-      \u6709\u653E\u4E0D\u4E0B\u65F6\u624D\u8FDB\u961F\u5217\n                   \
-      \     out_bytes[out_idx:] = full_frame[:remaining_out]\n                   \
-      \     self.out_queue.extend(full_frame[remaining_out:].tobytes())\n        \
-      \                out_idx = len(out_bytes)\n                    \n          \
-      \          self.state = 0\n\n        self.consume(0, in_idx)\n        return\
-      \ out_idx"
+      \    \"\"\"\n    \u4FE1\u606F\u6CE2\u4FA6\u542C\u4E0E Payload \u63D0\u53D6\u6A21\
+      \u5757\n    \u529F\u80FD\uFF1A\u9501\u5B9A\u4FE1\u606F\u6CE2 Access Code\uFF0C\
+      \u5265\u79BB\u7A7A\u53E3\u5934\uFF0C\u7EAF\u51C0\u8F93\u51FA 15 \u5B57\u8282\
+      \ Payload \u8FDE\u7EED\u6D41\n    \"\"\"\n    def __init__(self):\n        gr.basic_block.__init__(\n\
+      \            self,\n            name='Info Wave Payload Extractor',\n      \
+      \      in_sig=[np.int8],\n            out_sig=[np.uint8]\n        )\n      \
+      \  \n        # \u4FE1\u606F\u6CE2\u4E13\u5C5E Access Code\n        self.access_code_hex\
+      \ = \"2F6F4C74B914492E\"\n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n\
+      \        \n        self.payload_bytes = 15\n        self.threshold = 3 \n  \
+      \      \n        self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
+      \ = (1 << 64) - 1\n        \n        # \u5E27\u5934\u540E\u9700\u8981\u6536\u96C6\
+      \u7684\u6BD4\u7279\u6570: (Length\u91CD\u590D\u4E24\u6B21\u8BA14\u5B57\u8282\
+      \ + Payload 15\u5B57\u8282) * 8 = 152 bits\n        self.total_bits = (4 + self.payload_bytes)\
+      \ * 8\n        \n        self.state = 0 \n        self.shift_reg = 0\n     \
+      \   self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx\
+      \ = 0\n        self.out_queue = [] \n        self.match_count = 0\n\n    def\
+      \ general_work(self, input_items, output_items):\n        in_bits = input_items[0]\n\
+      \        out_bytes = output_items[0]\n        \n        in_idx = 0\n       \
+      \ out_idx = 0\n        \n        # 1. \u4F18\u5148\u6E05\u7A7A\u79EF\u538B\u7684\
+      \u8F93\u51FA\u961F\u5217\n        while len(self.out_queue) > 0 and out_idx\
+      \ < len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
+      \            out_idx += 1\n            \n        # 2. \u5904\u7406\u8F93\u5165\
+      \u7684\u6BD4\u7279\u6D41\n        while in_idx < len(in_bits) and out_idx <\
+      \ len(out_bytes):\n            \n            # \u5B89\u5168\u5224\u5B9A\uFF1A\
+      \u5927\u4E8E0\u5373\u4E3A1\n            bit = 1 if in_bits[in_idx] > 0 else\
+      \ 0\n            in_idx += 1\n            \n            if self.state == 0:\n\
+      \                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
+      \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
+      \                errors = bin(xor_val).count('1')\n                \n      \
+      \          if errors <= self.threshold:\n                    self.match_count\
+      \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
+      \                    self.shift_reg = 0 \n                    \n           \
+      \ elif self.state == 1:\n                self.buffer[self.idx] = bit\n     \
+      \           self.idx += 1\n                \n                if self.idx ==\
+      \ self.total_bits:\n                    # \u6B64\u65F6 packed \u91CC\u9762\u662F\
+      \ 19 \u4E2A\u5B57\u8282 (4\u5B57\u8282 Length + 15\u5B57\u8282 Payload)\n  \
+      \                  packed = np.packbits(self.buffer)\n                    \n\
+      \                    # ==========================================================\n\
+      \                    # \u6838\u5FC3\u5207\u7247\u533A\uFF1A\u76F4\u63A5\u4E22\
+      \u5F03 4 \u5B57\u8282 Length\uFF0C\u4EC5\u4FDD\u7559 15B Payload\n         \
+      \           # \u4E0D\u518D\u62FC\u63A5\u524D\u9762\u7684 Access Code\n     \
+      \               # ==========================================================\n\
+      \                    payload = packed[4:19]\n                    \n        \
+      \            for b in payload:\n                        if out_idx < len(out_bytes):\n\
+      \                            out_bytes[out_idx] = b\n                      \
+      \      out_idx += 1\n                        else:\n                       \
+      \     self.out_queue.append(b)\n                            \n             \
+      \       self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
     affinity: ''
     alias: ''
     comment: ''
     maxoutbuf: '0'
     minoutbuf: '0'
   states:
-    _io_cache: ('High-Speed OTA Aligner', 'blk', [], [('0', 'byte', 1)], [('0', 'byte',
-      1)], '', [])
+    _io_cache: "('Info Wave Payload Extractor', 'blk', [], [('0', 'byte', 1)], [('0',\
+      \ 'byte', 1)], '\\n    \u4FE1\u606F\u6CE2\u4FA6\u542C\u4E0E Payload \u63D0\u53D6\
+      \u6A21\u5757\\n    \u529F\u80FD\uFF1A\u9501\u5B9A\u4FE1\u606F\u6CE2 Access Code\uFF0C\
+      \u5265\u79BB\u7A7A\u53E3\u5934\uFF0C\u7EAF\u51C0\u8F93\u51FA 15 \u5B57\u8282\
+      \ Payload \u8FDE\u7EED\u6D41\\n    ', [])"
     bus_sink: false
     bus_source: false
     bus_structure: null
@@ -1491,69 +1519,65 @@ blocks:
   id: epy_block
   parameters:
     _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
-      \    \"\"\"\n    OTA \u5E27\u5BF9\u9F50\u4E0E\u5B8C\u6574\u5E27\u63D0\u53D6\u6A21\
-      \u5757\n    \u8F93\u51FA: \u5B8C\u6574\u7684 27 \u5B57\u8282\u7A7A\u53E3\u5E27\
-      \ (Access Code + Length + Payload)\n    \"\"\"\n    def __init__(self):\n  \
-      \      gr.basic_block.__init__(\n            self,\n            name='OTA Aligner\
-      \ & Full Frame Extractor',\n            in_sig=[np.int8],\n            out_sig=[np.uint8]\n\
-      \        )\n        \n        self.access_code_hex = \"2F6F4C74B914492E\"\n\
-      \        # \u63D0\u524D\u628A Access Code \u8F6C\u6362\u4E3A\u5B57\u8282\u6570\
-      \u7EC4\uFF0C\u65B9\u4FBF\u540E\u9762\u62FC\u63A5\n        self.access_code_bytes\
-      \ = bytes.fromhex(self.access_code_hex)\n        self.payload_bytes = 15\n \
-      \       \n        # \u4F9D\u7136\u4FDD\u6301 3 \u4E2A\u6BD4\u7279\u7684\u6551\
-      \u547D\u5BB9\u9519\u7387\n        self.threshold = 3 \n        \n        self.sync_word\
-      \ = int(self.access_code_hex, 16)\n        self.sync_mask = (1 << 64) - 1\n\
-      \        \n        # \u5E27\u5934\u540E\u9700\u8981\u6536\u96C6\u7684\u6BD4\u7279\
-      \u6570: (Length\u91CD\u590D\u4E24\u6B21\u8BA14\u5B57\u8282 + Payload 15\u5B57\
-      \u8282) * 8 = 152 bits\n        self.total_bits = (4 + self.payload_bytes) *\
-      \ 8\n        \n        self.state = 0 \n        self.shift_reg = 0\n       \
-      \ self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx\
+      \    \"\"\"\n    \u4FE1\u606F\u6CE2\u4FA6\u542C\u4E0E Payload \u63D0\u53D6\u6A21\
+      \u5757\n    \u529F\u80FD\uFF1A\u9501\u5B9A\u4FE1\u606F\u6CE2 Access Code\uFF0C\
+      \u5265\u79BB\u7A7A\u53E3\u5934\uFF0C\u7EAF\u51C0\u8F93\u51FA 15 \u5B57\u8282\
+      \ Payload \u8FDE\u7EED\u6D41\n    \"\"\"\n    def __init__(self):\n        gr.basic_block.__init__(\n\
+      \            self,\n            name='Info Wave Payload Extractor',\n      \
+      \      in_sig=[np.int8],\n            out_sig=[np.uint8]\n        )\n      \
+      \  \n        # \u4FE1\u606F\u6CE2\u4E13\u5C5E Access Code\n        self.access_code_hex\
+      \ = \"2F6F4C74B914492E\"\n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n\
+      \        \n        self.payload_bytes = 15\n        self.threshold = 3 \n  \
+      \      \n        self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
+      \ = (1 << 64) - 1\n        \n        # \u5E27\u5934\u540E\u9700\u8981\u6536\u96C6\
+      \u7684\u6BD4\u7279\u6570: (Length\u91CD\u590D\u4E24\u6B21\u8BA14\u5B57\u8282\
+      \ + Payload 15\u5B57\u8282) * 8 = 152 bits\n        self.total_bits = (4 + self.payload_bytes)\
+      \ * 8\n        \n        self.state = 0 \n        self.shift_reg = 0\n     \
+      \   self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx\
       \ = 0\n        self.out_queue = [] \n        self.match_count = 0\n\n    def\
       \ general_work(self, input_items, output_items):\n        in_bits = input_items[0]\n\
       \        out_bytes = output_items[0]\n        \n        in_idx = 0\n       \
-      \ out_idx = 0\n        \n        while len(self.out_queue) > 0 and out_idx <\
-      \ len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
-      \            out_idx += 1\n            \n        while in_idx < len(in_bits)\
-      \ and out_idx < len(out_bytes):\n            \n            # \u5B89\u5168\u5224\
-      \u5B9A\uFF1A\u5927\u4E8E0\u5373\u4E3A1\n            bit = 1 if in_bits[in_idx]\
-      \ > 0 else 0\n            in_idx += 1\n            \n            if self.state\
-      \ == 0:\n                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
+      \ out_idx = 0\n        \n        # 1. \u4F18\u5148\u6E05\u7A7A\u79EF\u538B\u7684\
+      \u8F93\u51FA\u961F\u5217\n        while len(self.out_queue) > 0 and out_idx\
+      \ < len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
+      \            out_idx += 1\n            \n        # 2. \u5904\u7406\u8F93\u5165\
+      \u7684\u6BD4\u7279\u6D41\n        while in_idx < len(in_bits) and out_idx <\
+      \ len(out_bytes):\n            \n            # \u5B89\u5168\u5224\u5B9A\uFF1A\
+      \u5927\u4E8E0\u5373\u4E3A1\n            bit = 1 if in_bits[in_idx] > 0 else\
+      \ 0\n            in_idx += 1\n            \n            if self.state == 0:\n\
+      \                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
       \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
       \                errors = bin(xor_val).count('1')\n                \n      \
       \          if errors <= self.threshold:\n                    self.match_count\
-      \ += 1\n                    # \u76D1\u63A7\u63A2\u5934\uFF1A\u4F60\u53EF\u4EE5\
-      \u6839\u636E\u9700\u8981\u6CE8\u91CA\u6389\u8FD9\u884C\u6253\u5370\n       \
-      \             print(f\"[OTA Block] \u6293\u5230\u5E27\u5934! \u7B2C {self.match_count}\
-      \ \u6B21\u5339\u914D, \u8BEF\u7801: {errors} bits\")\n                    \n\
-      \                    self.state = 1\n                    self.idx = 0\n    \
-      \                self.shift_reg = 0 \n                    \n            elif\
-      \ self.state == 1:\n                self.buffer[self.idx] = bit\n          \
-      \      self.idx += 1\n                \n                if self.idx == self.total_bits:\n\
-      \                    # \u6B64\u65F6 packed \u91CC\u9762\u662F 19 \u4E2A\u5B57\
-      \u8282 (4\u5B57\u8282 Length + 15\u5B57\u8282 Payload)\n                   \
-      \ packed = np.packbits(self.buffer)\n                    \n                \
-      \    # =======================================================\n           \
-      \         # \u6838\u5FC3\u4FEE\u6539\uFF1A\u4E0D\u518D\u5207\u7247\uFF01\n \
-      \                   # \u5C06 8 \u5B57\u8282\u7684 Access Code \u4E0E\u540E\u9762\
-      \u7684 19 \u5B57\u8282\u62FC\u6210\u5B8C\u6574\u7684 27 \u5B57\u8282\n     \
-      \               # =======================================================\n\
-      \                    full_frame = list(self.access_code_bytes) + list(packed)\n\
-      \                    \n                    for b in full_frame:\n          \
-      \              if out_idx < len(out_bytes):\n                            out_bytes[out_idx]\
-      \ = b\n                            out_idx += 1\n                        else:\n\
-      \                            self.out_queue.append(b)\n                    \
-      \        \n                    self.state = 0\n\n        self.consume(0, in_idx)\n\
-      \        return out_idx"
+      \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
+      \                    self.shift_reg = 0 \n                    \n           \
+      \ elif self.state == 1:\n                self.buffer[self.idx] = bit\n     \
+      \           self.idx += 1\n                \n                if self.idx ==\
+      \ self.total_bits:\n                    # \u6B64\u65F6 packed \u91CC\u9762\u662F\
+      \ 19 \u4E2A\u5B57\u8282 (4\u5B57\u8282 Length + 15\u5B57\u8282 Payload)\n  \
+      \                  packed = np.packbits(self.buffer)\n                    \n\
+      \                    # ==========================================================\n\
+      \                    # \u6838\u5FC3\u5207\u7247\u533A\uFF1A\u76F4\u63A5\u4E22\
+      \u5F03 4 \u5B57\u8282 Length\uFF0C\u4EC5\u4FDD\u7559 15B Payload\n         \
+      \           # \u4E0D\u518D\u62FC\u63A5\u524D\u9762\u7684 Access Code\n     \
+      \               # ==========================================================\n\
+      \                    payload = packed[4:19]\n                    \n        \
+      \            for b in payload:\n                        if out_idx < len(out_bytes):\n\
+      \                            out_bytes[out_idx] = b\n                      \
+      \      out_idx += 1\n                        else:\n                       \
+      \     self.out_queue.append(b)\n                            \n             \
+      \       self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
     affinity: ''
     alias: ''
     comment: ''
     maxoutbuf: '0'
     minoutbuf: '0'
   states:
-    _io_cache: "('OTA Aligner & Full Frame Extractor', 'blk', [], [('0', 'byte', 1)],\
-      \ [('0', 'byte', 1)], '\\n    OTA \u5E27\u5BF9\u9F50\u4E0E\u5B8C\u6574\u5E27\
-      \u63D0\u53D6\u6A21\u5757\\n    \u8F93\u51FA: \u5B8C\u6574\u7684 27 \u5B57\u8282\
-      \u7A7A\u53E3\u5E27 (Access Code + Length + Payload)\\n    ', [])"
+    _io_cache: "('Info Wave Payload Extractor', 'blk', [], [('0', 'byte', 1)], [('0',\
+      \ 'byte', 1)], '\\n    \u4FE1\u606F\u6CE2\u4FA6\u542C\u4E0E Payload \u63D0\u53D6\
+      \u6A21\u5757\\n    \u529F\u80FD\uFF1A\u9501\u5B9A\u4FE1\u606F\u6CE2 Access Code\uFF0C\
+      \u5265\u79BB\u7A7A\u53E3\u5934\uFF0C\u7EAF\u51C0\u8F93\u51FA 15 \u5B57\u8282\
+      \ Payload \u8FDE\u7EED\u6D41\\n    ', [])"
     bus_sink: false
     bus_source: false
     bus_structure: null
@@ -1564,61 +1588,71 @@ blocks:
   id: epy_block
   parameters:
     _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
-      \    \"\"\"\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\u7A7A\
-      \u53E3\u5E27\u91CD\u7EC4\u6A21\u5757\n    \u8F93\u51FA: \u5B8C\u6574\u7684 27\
-      \ \u5B57\u8282\u7A7A\u53E3\u5E27 (\u4EC5\u9650\u5E72\u6270\u6CE2)\n    \"\"\"\
-      \n    def __init__(self):\n        gr.basic_block.__init__(\n            self,\n\
-      \            name='Jammer Aligner & Password Extractor',\n            in_sig=[np.int8],\n\
-      \            out_sig=[np.uint8]\n        )\n        \n        # \u4EC5\u9501\
-      \u5B9A\u5E72\u6270\u6CE2\u4E13\u5C5E Access Code\n        self.access_code_hex\
+      \    \"\"\"\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E Payload\
+      \ \u63D0\u53D6\u6A21\u5757\n    \u8F93\u51FA: \u4EC5\u4FDD\u7559 15 \u5B57\u8282\
+      \u7684 Payload \u8FDE\u7EED\u6570\u636E\u6D41\uFF0C\u4F9B\u4E0B\u6E38\u62FC\u63A5\
+      \n    \"\"\"\n    def __init__(self):\n        gr.basic_block.__init__(\n  \
+      \          self,\n            name='Jammer Payload Extractor',\n           \
+      \ in_sig=[np.int8],\n            out_sig=[np.uint8]\n        )\n        \n \
+      \       # 1. \u4EC5\u9501\u5B9A\u5E72\u6270\u6CE2\u4E13\u5C5E Access Code (\u5343\
+      \u4E07\u522B\u548C\u4FE1\u606F\u6CE2\u641E\u53CD)\n        self.access_code_hex\
       \ = \"16E8D377151C712D\"\n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n\
       \        self.payload_bytes = 15\n        \n        self.threshold = 3 \n  \
       \      self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
-      \ = (1 << 64) - 1\n        \n        # 152 bits\n        self.total_bits = (4\
-      \ + self.payload_bytes) * 8\n        \n        self.state = 0 \n        self.shift_reg\
-      \ = 0\n        self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n   \
-      \     self.idx = 0\n        self.out_queue = [] \n        self.match_count =\
-      \ 0\n\n    def general_work(self, input_items, output_items):\n        in_bits\
-      \ = input_items[0]\n        out_bytes = output_items[0]\n        \n        in_idx\
-      \ = 0\n        out_idx = 0\n        \n        while len(self.out_queue) > 0\
-      \ and out_idx < len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
-      \            out_idx += 1\n            \n        while in_idx < len(in_bits)\
-      \ and out_idx < len(out_bytes):\n            \n            bit = 1 if in_bits[in_idx]\
-      \ > 0 else 0\n            in_idx += 1\n            \n            if self.state\
-      \ == 0:\n                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
+      \ = (1 << 64) - 1\n        \n        # \u540C\u6B65\u5934\u4E4B\u540E\u7684\u4F4D\
+      \u6570\uFF1A4 \u5B57\u8282 Length \u533A + 15 \u5B57\u8282 Payload = 19 \u5B57\
+      \u8282 = 152 bits\n        self.total_bits = (4 + self.payload_bytes) * 8\n\
+      \        \n        self.state = 0 \n        self.shift_reg = 0\n        self.buffer\
+      \ = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx = 0\n      \
+      \  self.out_queue = [] \n        self.match_count = 0\n\n    def general_work(self,\
+      \ input_items, output_items):\n        in_bits = input_items[0]\n        out_bytes\
+      \ = output_items[0]\n        \n        in_idx = 0\n        out_idx = 0\n   \
+      \     \n        # \u4F18\u5148\u6E05\u7A7A\u8F93\u51FA\u961F\u5217\u4E2D\u7684\
+      \u7F13\u5B58\n        while len(self.out_queue) > 0 and out_idx < len(out_bytes):\n\
+      \            out_bytes[out_idx] = self.out_queue.pop(0)\n            out_idx\
+      \ += 1\n            \n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
+      \            \n            bit = 1 if in_bits[in_idx] > 0 else 0\n         \
+      \   in_idx += 1\n            \n            if self.state == 0:\n           \
+      \     # \u72B6\u6001 0: \u6ED1\u52A8\u7A97\u53E3\u5BFB\u627E Access Code\n \
+      \               self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
       \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
       \                errors = bin(xor_val).count('1')\n                \n      \
       \          if errors <= self.threshold:\n                    self.match_count\
       \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
       \                    self.shift_reg = 0 \n                    \n           \
-      \ elif self.state == 1:\n                self.buffer[self.idx] = bit\n     \
-      \           self.idx += 1\n                \n                if self.idx ==\
-      \ self.total_bits:\n                    packed = np.packbits(self.buffer)\n\
-      \                    \n                    # \u52A8\u4F5C\u4E00\uFF1A\u6253\u5370\
-      \u5BC6\u7801\n                    password_bytes = packed[11:17]\n         \
-      \           try:\n                        pwd_str = bytes(password_bytes).decode('ascii')\n\
-      \                        print(f\"[EW RX] \u622A\u83B7\u5E72\u6270\u5F39! \u7B2C\
-      \ {self.match_count} \u6B21\u5339\u914D, \u5BC6\u7801: {pwd_str}\")\n      \
-      \              except:\n                        pass\n                    \n\
-      \                    # \u52A8\u4F5C\u4E8C\uFF1A\u7EC4\u88C5\u5B8C\u6574 27 \u5B57\
-      \u8282\u5E76\u63A8\u9001\n                    full_frame = list(self.access_code_bytes)\
-      \ + list(packed)\n                    \n                    for b in full_frame:\n\
+      \ elif self.state == 1:\n                # \u72B6\u6001 1: \u622A\u53D6\u7D27\
+      \u8DDF\u5728 Access Code \u540E\u9762\u7684 152 bits (19 Bytes)\n          \
+      \      self.buffer[self.idx] = bit\n                self.idx += 1\n        \
+      \        \n                if self.idx == self.total_bits:\n               \
+      \     # \u5C06 152 \u4E2A\u6BD4\u7279\u6253\u5305\u6210 19 \u4E2A\u5B57\u8282\
+      \n                    packed = np.packbits(self.buffer)\n                  \
+      \  \n                    # ==========================================================\n\
+      \                    # \u6838\u5FC3\u4FEE\u6539\u533A\uFF1A\u53EA\u4FDD\u7559\
+      \ Payload\n                    # packed \u7684\u7ED3\u6784: [0:4] \u662F 00\
+      \ 0F 00 0F, [4:19] \u662F 15B Payload\n                    # ==========================================================\n\
+      \                    payload = packed[4:19] \n                    \n       \
+      \             # \u8C03\u8BD5\u6253\u5370 (\u53EF\u9009)\n                  \
+      \  # print(f\"[SDR RX] \u6355\u83B7\u7B2C {self.match_count} \u5E27, \u63D0\u53D6\
+      \ Payload: {bytes(payload).hex().upper()}\")\n                    \n       \
+      \             # \u52A8\u4F5C\uFF1A\u53EA\u5C06\u8FD9 15 \u5B57\u8282\u7684 Payload\
+      \ \u8FDE\u7EED\u9001\u5165\u8F93\u51FA\u6D41\n                    for b in payload:\n\
       \                        if out_idx < len(out_bytes):\n                    \
       \        out_bytes[out_idx] = b\n                            out_idx += 1\n\
       \                        else:\n                            self.out_queue.append(b)\n\
-      \                            \n                    self.state = 0\n\n      \
-      \  self.consume(0, in_idx)\n        return out_idx"
+      \                            \n                    # \u91CD\u7F6E\u72B6\u6001\
+      \uFF0C\u5BFB\u627E\u4E0B\u4E00\u4E2A\u7A7A\u53E3\u5E27\n                   \
+      \ self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
     affinity: ''
     alias: ''
     comment: ''
     maxoutbuf: '0'
     minoutbuf: '0'
   states:
-    _io_cache: "('Jammer Aligner & Password Extractor', 'blk', [], [('0', 'byte',\
-      \ 1)], [('0', 'byte', 1)], '\\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\
-      \u542C\u4E0E\u7A7A\u53E3\u5E27\u91CD\u7EC4\u6A21\u5757\\n    \u8F93\u51FA: \u5B8C\
-      \u6574\u7684 27 \u5B57\u8282\u7A7A\u53E3\u5E27 (\u4EC5\u9650\u5E72\u6270\u6CE2\
-      )\\n    ', [])"
+    _io_cache: "('Jammer Payload Extractor', 'blk', [], [('0', 'byte', 1)], [('0',\
+      \ 'byte', 1)], '\\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\
+      \ Payload \u63D0\u53D6\u6A21\u5757\\n    \u8F93\u51FA: \u4EC5\u4FDD\u7559 15\
+      \ \u5B57\u8282\u7684 Payload \u8FDE\u7EED\u6570\u636E\u6D41\uFF0C\u4F9B\u4E0B\
+      \u6E38\u62FC\u63A5\\n    ', [])"
     bus_sink: false
     bus_source: false
     bus_structure: null
@@ -1629,74 +1663,71 @@ blocks:
   id: epy_block
   parameters:
     _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
-      \    \"\"\"\n    \u4E8C\u7EA7\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\u7A7A\u53E3\
-      \u5E27\u91CD\u7EC4\u6A21\u5757\n    \u529F\u80FD\uFF1A\u9501\u5B9A Access Code\uFF0C\
-      \u8BC6\u522B HERO66 \u5BC6\u7801\uFF0C\u5B8C\u6574\u91CD\u7EC4 27 \u5B57\u8282\
-      \u7A7A\u53E3\u5E27\n    \"\"\"\n    def __init__(self):  # \u79FB\u9664\u4E86\
-      \u53C2\u6570\u4F20\u9012\uFF0C\u9632\u6B62 GRC \u751F\u6210\u7A7A\u53C2\u6570\
-      \u62A5\u9519\n        gr.basic_block.__init__(\n            self,\n        \
-      \    name='Jammer Level 2 Aligner',\n            in_sig=[np.int8],\n       \
-      \     out_sig=[np.uint8]\n        )\n        \n        # \u4E8C\u7EA7\u5E72\u6270\
-      \u6CE2\u4E13\u5C5E Access Code (\u786C\u7F16\u7801\uFF0C\u9632\u6B62\u53C2\u6570\
-      \u4E3A\u7A7A\u62A5\u9519)\n        self.access_code_hex = \"16E8D377151C712D\"\
-      \n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n   \
-      \     self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
-      \ = (1 << 64) - 1\n        \n        self.payload_bytes = 15\n        self.threshold\
-      \ = 3 \n        \n        # \u603B\u6BD4\u7279\u6570: (4\u5B57\u8282Header +\
-      \ 15\u5B57\u8282Payload) * 8 = 152 bits\n        self.total_bits = (4 + self.payload_bytes)\
-      \ * 8\n        \n        self.state = 0 \n        self.shift_reg = 0\n     \
-      \   self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx\
-      \ = 0\n        self.out_queue = [] \n        self.match_count = 0\n\n    def\
-      \ general_work(self, input_items, output_items):\n        in_bits = input_items[0]\n\
-      \        out_bytes = output_items[0]\n        \n        in_idx = 0\n       \
-      \ out_idx = 0\n        \n        # 1. \u5904\u7406\u79EF\u538B\u7684\u8F93\u51FA\
-      \u961F\u5217\n        while len(self.out_queue) > 0 and out_idx < len(out_bytes):\n\
+      \    \"\"\"\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E Payload\
+      \ \u63D0\u53D6\u6A21\u5757\n    \u8F93\u51FA: \u4EC5\u4FDD\u7559 15 \u5B57\u8282\
+      \u7684 Payload \u8FDE\u7EED\u6570\u636E\u6D41\uFF0C\u4F9B\u4E0B\u6E38\u62FC\u63A5\
+      \n    \"\"\"\n    def __init__(self):\n        gr.basic_block.__init__(\n  \
+      \          self,\n            name='Jammer Payload Extractor',\n           \
+      \ in_sig=[np.int8],\n            out_sig=[np.uint8]\n        )\n        \n \
+      \       # 1. \u4EC5\u9501\u5B9A\u5E72\u6270\u6CE2\u4E13\u5C5E Access Code (\u5343\
+      \u4E07\u522B\u548C\u4FE1\u606F\u6CE2\u641E\u53CD)\n        self.access_code_hex\
+      \ = \"16E8D377151C712D\"\n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n\
+      \        self.payload_bytes = 15\n        \n        self.threshold = 3 \n  \
+      \      self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
+      \ = (1 << 64) - 1\n        \n        # \u540C\u6B65\u5934\u4E4B\u540E\u7684\u4F4D\
+      \u6570\uFF1A4 \u5B57\u8282 Length \u533A + 15 \u5B57\u8282 Payload = 19 \u5B57\
+      \u8282 = 152 bits\n        self.total_bits = (4 + self.payload_bytes) * 8\n\
+      \        \n        self.state = 0 \n        self.shift_reg = 0\n        self.buffer\
+      \ = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx = 0\n      \
+      \  self.out_queue = [] \n        self.match_count = 0\n\n    def general_work(self,\
+      \ input_items, output_items):\n        in_bits = input_items[0]\n        out_bytes\
+      \ = output_items[0]\n        \n        in_idx = 0\n        out_idx = 0\n   \
+      \     \n        # \u4F18\u5148\u6E05\u7A7A\u8F93\u51FA\u961F\u5217\u4E2D\u7684\
+      \u7F13\u5B58\n        while len(self.out_queue) > 0 and out_idx < len(out_bytes):\n\
       \            out_bytes[out_idx] = self.out_queue.pop(0)\n            out_idx\
-      \ += 1\n            \n        # 2. \u5904\u7406\u8F93\u5165\u7684\u6BD4\u7279\
-      \u6D41\n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
-      \            # \u83B7\u53D6\u5F53\u524D\u6BD4\u7279\n            bit = 1 if\
-      \ in_bits[in_idx] > 0 else 0\n            in_idx += 1\n            \n      \
-      \      # \u72B6\u6001 0: \u5BFB\u627E Access Code (\u540C\u6B65\u5B57)\n   \
-      \         if self.state == 0:\n                self.shift_reg = ((self.shift_reg\
-      \ << 1) | bit) & self.sync_mask\n                \n                # \u8BA1\u7B97\
-      \u6C49\u660E\u8DDD\u79BB\uFF08\u5141\u8BB8 threshold \u4E2A\u6BD4\u7279\u8BEF\
-      \u7801\uFF09\n                xor_val = self.shift_reg ^ self.sync_word\n  \
-      \              errors = bin(xor_val).count('1')\n                \n        \
-      \        if errors <= self.threshold:\n                    self.match_count\
+      \ += 1\n            \n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
+      \            \n            bit = 1 if in_bits[in_idx] > 0 else 0\n         \
+      \   in_idx += 1\n            \n            if self.state == 0:\n           \
+      \     # \u72B6\u6001 0: \u6ED1\u52A8\u7A97\u53E3\u5BFB\u627E Access Code\n \
+      \               self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
+      \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
+      \                errors = bin(xor_val).count('1')\n                \n      \
+      \          if errors <= self.threshold:\n                    self.match_count\
       \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
-      \                    self.shift_reg = 0 # \u6E05\u7A7A\u5BC4\u5B58\u5668\u51C6\
-      \u5907\u4E0B\u4E00\u5E27\n                    \n            # \u72B6\u6001 1:\
-      \ \u63D0\u53D6\u540E\u7EED\u6570\u636E\n            elif self.state == 1:\n\
-      \                self.buffer[self.idx] = bit\n                self.idx += 1\n\
-      \                \n                if self.idx == self.total_bits:\n       \
-      \             # \u6BD4\u7279\u8F6C\u5B57\u8282\n                    packed =\
-      \ np.packbits(self.buffer)\n                    \n                    # \u63D0\
-      \u53D6 HERO66 \u5BC6\u7801 (\u901A\u5E38\u5728\u7B2C 11-17 \u5B57\u8282\u4F4D\
-      \u7F6E)\n                    password_bytes = packed[11:17]\n              \
-      \      try:\n                        pwd_str = bytes(password_bytes).decode('ascii')\n\
-      \                        print(f\"[EW RX-LV2] \u53D1\u73B0\u4E8C\u7EA7\u5E72\
-      \u6270! \u6B21\u6570: {self.match_count}, \u5BC6\u7801: {pwd_str}\")\n     \
-      \               except:\n                        pass\n                    \n\
-      \                    # \u7EC4\u88C5\u5B8C\u6574 27 \u5B57\u8282\u5E27\u5E76\u5165\
-      \u961F\n                    full_frame = list(self.access_code_bytes) + list(packed)\n\
-      \                    for b in full_frame:\n                        if out_idx\
-      \ < len(out_bytes):\n                            out_bytes[out_idx] = b\n  \
-      \                          out_idx += 1\n                        else:\n   \
-      \                         self.out_queue.append(b)\n                       \
-      \     \n                    self.state = 0 # \u56DE\u5230\u72B6\u6001 0 \u5BFB\
-      \u627E\u4E0B\u4E00\u5E27\n\n        self.consume(0, in_idx)\n        return\
-      \ out_idx"
+      \                    self.shift_reg = 0 \n                    \n           \
+      \ elif self.state == 1:\n                # \u72B6\u6001 1: \u622A\u53D6\u7D27\
+      \u8DDF\u5728 Access Code \u540E\u9762\u7684 152 bits (19 Bytes)\n          \
+      \      self.buffer[self.idx] = bit\n                self.idx += 1\n        \
+      \        \n                if self.idx == self.total_bits:\n               \
+      \     # \u5C06 152 \u4E2A\u6BD4\u7279\u6253\u5305\u6210 19 \u4E2A\u5B57\u8282\
+      \n                    packed = np.packbits(self.buffer)\n                  \
+      \  \n                    # ==========================================================\n\
+      \                    # \u6838\u5FC3\u4FEE\u6539\u533A\uFF1A\u53EA\u4FDD\u7559\
+      \ Payload\n                    # packed \u7684\u7ED3\u6784: [0:4] \u662F 00\
+      \ 0F 00 0F, [4:19] \u662F 15B Payload\n                    # ==========================================================\n\
+      \                    payload = packed[4:19] \n                    \n       \
+      \             # \u8C03\u8BD5\u6253\u5370 (\u53EF\u9009)\n                  \
+      \  # print(f\"[SDR RX] \u6355\u83B7\u7B2C {self.match_count} \u5E27, \u63D0\u53D6\
+      \ Payload: {bytes(payload).hex().upper()}\")\n                    \n       \
+      \             # \u52A8\u4F5C\uFF1A\u53EA\u5C06\u8FD9 15 \u5B57\u8282\u7684 Payload\
+      \ \u8FDE\u7EED\u9001\u5165\u8F93\u51FA\u6D41\n                    for b in payload:\n\
+      \                        if out_idx < len(out_bytes):\n                    \
+      \        out_bytes[out_idx] = b\n                            out_idx += 1\n\
+      \                        else:\n                            self.out_queue.append(b)\n\
+      \                            \n                    # \u91CD\u7F6E\u72B6\u6001\
+      \uFF0C\u5BFB\u627E\u4E0B\u4E00\u4E2A\u7A7A\u53E3\u5E27\n                   \
+      \ self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
     affinity: ''
     alias: ''
     comment: ''
     maxoutbuf: '0'
     minoutbuf: '0'
   states:
-    _io_cache: "('Jammer Level 2 Aligner', 'blk', [], [('0', 'byte', 1)], [('0', 'byte',\
-      \ 1)], '\\n    \u4E8C\u7EA7\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\u7A7A\u53E3\u5E27\
-      \u91CD\u7EC4\u6A21\u5757\\n    \u529F\u80FD\uFF1A\u9501\u5B9A Access Code\uFF0C\
-      \u8BC6\u522B HERO66 \u5BC6\u7801\uFF0C\u5B8C\u6574\u91CD\u7EC4 27 \u5B57\u8282\
-      \u7A7A\u53E3\u5E27\\n    ', [])"
+    _io_cache: "('Jammer Payload Extractor', 'blk', [], [('0', 'byte', 1)], [('0',\
+      \ 'byte', 1)], '\\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\
+      \ Payload \u63D0\u53D6\u6A21\u5757\\n    \u8F93\u51FA: \u4EC5\u4FDD\u7559 15\
+      \ \u5B57\u8282\u7684 Payload \u8FDE\u7EED\u6570\u636E\u6D41\uFF0C\u4F9B\u4E0B\
+      \u6E38\u62FC\u63A5\\n    ', [])"
     bus_sink: false
     bus_source: false
     bus_structure: null
@@ -1707,76 +1738,71 @@ blocks:
   id: epy_block
   parameters:
     _source_code: "import numpy as np\nfrom gnuradio import gr\n\nclass blk(gr.basic_block):\n\
-      \    \"\"\"\n    \u7EA2\u65B9\u4E09\u7EA7\u5E72\u6270\u6CE2\u4FA6\u542C\u6A21\
-      \u5757\n    \u529F\u80FD\uFF1A\u9501\u5B9A Access Code (2F6F4C74B914492E)\uFF0C\
-      \u8BC6\u522B 66HERO \u5BC6\u7801\uFF0C\u91CD\u7EC4 27 \u5B57\u8282\u5E27\n \
-      \   \"\"\"\n    def __init__(self):\n        gr.basic_block.__init__(\n    \
-      \        self,\n            name='Jammer Level 3 Aligner',\n            in_sig=[np.int8],\n\
-      \            out_sig=[np.uint8]\n        )\n        \n        # \u4E09\u7EA7\
-      \u5E72\u6270\u6CE2 Access Code\n        self.access_code_hex = \"2F6F4C74B914492E\"\
-      \n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n   \
-      \     self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
-      \ = (1 << 64) - 1\n        \n        self.payload_bytes = 15\n        self.threshold\
-      \ = 3  # \u5BB9\u9519\u95E8\u9650\n        \n        # \u603B\u6BD4\u7279\u6570\
-      : (4\u5B57\u8282Header + 15\u5B57\u8282Payload) * 8 = 152 bits\n        self.total_bits\
-      \ = (4 + self.payload_bytes) * 8\n        \n        self.state = 0 \n      \
-      \  self.shift_reg = 0\n        self.buffer = np.zeros(self.total_bits, dtype=np.uint8)\n\
-      \        self.idx = 0\n        self.out_queue = [] \n        self.match_count\
-      \ = 0\n\n    def general_work(self, input_items, output_items):\n        in_bits\
-      \ = input_items[0]\n        out_bytes = output_items[0]\n        \n        in_idx\
-      \ = 0\n        out_idx = 0\n        \n        # 1. \u4F18\u5148\u6E05\u7A7A\u79EF\
-      \u538B\u7684\u8F93\u51FA\u961F\u5217\n        while len(self.out_queue) > 0\
-      \ and out_idx < len(out_bytes):\n            out_bytes[out_idx] = self.out_queue.pop(0)\n\
-      \            out_idx += 1\n            \n        # 2. \u5904\u7406\u6D41\u5F0F\
-      \u6BD4\u7279\u6570\u636E\n        while in_idx < len(in_bits) and out_idx <\
-      \ len(out_bytes):\n            # \u83B7\u53D6\u6BD4\u7279\u903B\u8F91 (\u4E09\
-      \u7EA7\u5E72\u6270\u901A\u5E38\u7EF4\u6301 0 if > 0 else 1)\n            bit\
-      \ = 1 if in_bits[in_idx] > 0 else 0\n            in_idx += 1\n            \n\
-      \            # \u72B6\u6001 0: \u5BFB\u627E\u540C\u6B65\u5B57\n            if\
-      \ self.state == 0:\n                self.shift_reg = ((self.shift_reg << 1)\
-      \ | bit) & self.sync_mask\n                \n                # \u8BA1\u7B97\u6C49\
-      \u660E\u8DDD\u79BB\n                xor_val = self.shift_reg ^ self.sync_word\n\
+      \    \"\"\"\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E Payload\
+      \ \u63D0\u53D6\u6A21\u5757\n    \u8F93\u51FA: \u4EC5\u4FDD\u7559 15 \u5B57\u8282\
+      \u7684 Payload \u8FDE\u7EED\u6570\u636E\u6D41\uFF0C\u4F9B\u4E0B\u6E38\u62FC\u63A5\
+      \n    \"\"\"\n    def __init__(self):\n        gr.basic_block.__init__(\n  \
+      \          self,\n            name='Jammer Payload Extractor',\n           \
+      \ in_sig=[np.int8],\n            out_sig=[np.uint8]\n        )\n        \n \
+      \       # 1. \u4EC5\u9501\u5B9A\u5E72\u6270\u6CE2\u4E13\u5C5E Access Code (\u5343\
+      \u4E07\u522B\u548C\u4FE1\u606F\u6CE2\u641E\u53CD)\n        self.access_code_hex\
+      \ = \"16E8D377151C712D\"\n        self.access_code_bytes = bytes.fromhex(self.access_code_hex)\n\
+      \        self.payload_bytes = 15\n        \n        self.threshold = 3 \n  \
+      \      self.sync_word = int(self.access_code_hex, 16)\n        self.sync_mask\
+      \ = (1 << 64) - 1\n        \n        # \u540C\u6B65\u5934\u4E4B\u540E\u7684\u4F4D\
+      \u6570\uFF1A4 \u5B57\u8282 Length \u533A + 15 \u5B57\u8282 Payload = 19 \u5B57\
+      \u8282 = 152 bits\n        self.total_bits = (4 + self.payload_bytes) * 8\n\
+      \        \n        self.state = 0 \n        self.shift_reg = 0\n        self.buffer\
+      \ = np.zeros(self.total_bits, dtype=np.uint8)\n        self.idx = 0\n      \
+      \  self.out_queue = [] \n        self.match_count = 0\n\n    def general_work(self,\
+      \ input_items, output_items):\n        in_bits = input_items[0]\n        out_bytes\
+      \ = output_items[0]\n        \n        in_idx = 0\n        out_idx = 0\n   \
+      \     \n        # \u4F18\u5148\u6E05\u7A7A\u8F93\u51FA\u961F\u5217\u4E2D\u7684\
+      \u7F13\u5B58\n        while len(self.out_queue) > 0 and out_idx < len(out_bytes):\n\
+      \            out_bytes[out_idx] = self.out_queue.pop(0)\n            out_idx\
+      \ += 1\n            \n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
+      \            \n            bit = 1 if in_bits[in_idx] > 0 else 0\n         \
+      \   in_idx += 1\n            \n            if self.state == 0:\n           \
+      \     # \u72B6\u6001 0: \u6ED1\u52A8\u7A97\u53E3\u5BFB\u627E Access Code\n \
+      \               self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
+      \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
       \                errors = bin(xor_val).count('1')\n                \n      \
       \          if errors <= self.threshold:\n                    self.match_count\
       \ += 1\n                    self.state = 1\n                    self.idx = 0\n\
       \                    self.shift_reg = 0 \n                    \n           \
-      \ # \u72B6\u6001 1: \u586B\u5145 152 bits \u7684\u540E\u7EED\u8F7D\u8377\n \
-      \           elif self.state == 1:\n                self.buffer[self.idx] = bit\n\
-      \                self.idx += 1\n                \n                if self.idx\
-      \ == self.total_bits:\n                    # \u5C06\u6BD4\u7279\u6D41\u6253\u5305\
-      \u4E3A\u5B57\u8282\u6570\u7EC4 (Length=19)\n                    packed = np.packbits(self.buffer)\n\
-      \                    \n                    # --- \u6838\u5FC3\u4FEE\u590D\uFF1A\
-      \u6839\u636E HxD \u622A\u56FE\u5BF9\u9F50\u504F\u79FB\u91CF ---\n          \
-      \          # Access Code \u4E4B\u540E (\u5373 packed \u6570\u7EC4\u5185):\n\
-      \                    # 4\u5B57\u8282 Header + 1\u5B57\u8282 SOF + 2\u5B57\u8282\
-      \ Len + 1\u5B57\u8282 Seq + 1\u5B57\u8282 CRC8 + 2\u5B57\u8282 CmdID = 11\u5B57\
-      \u8282\n                    # \u56E0\u6B64\u5BC6\u7801\u8D77\u59CB\u4E8E index\
-      \ 11\n                    password_bytes = packed[11:17] \n                \
-      \    \n                    try:\n                        pwd_str = bytes(password_bytes).decode('ascii').strip('\\\
-      x00')\n                        # \u4EC5\u5728\u83B7\u53D6\u5230\u6709\u6548\u5B57\
-      \u7B26\u65F6\u6253\u5370\uFF0C\u907F\u514D\u5E72\u6270\u63A7\u5236\u53F0\n \
-      \                       if pwd_str:\n                            print(f\"[EW\
-      \ RX-LV3] \u622A\u83B7\u6210\u529F! \u7B2C {self.match_count} \u6B21, \u5BC6\
-      \u7801: {pwd_str}\")\n                    except:\n                        pass\n\
-      \                    \n                    # \u91CD\u7EC4\u6210 27 \u5B57\u8282\
-      \u7684\u5B8C\u6574\u7A7A\u53E3\u5E27\n                    full_frame = list(self.access_code_bytes)\
-      \ + list(packed)\n                    for b in full_frame:\n               \
-      \         if out_idx < len(out_bytes):\n                            out_bytes[out_idx]\
-      \ = b\n                            out_idx += 1\n                        else:\n\
-      \                            self.out_queue.append(b)\n                    \
-      \        \n                    self.state = 0 # \u5BFB\u627E\u4E0B\u4E00\u5E27\
-      \n\n        self.consume(0, in_idx)\n        return out_idx"
+      \ elif self.state == 1:\n                # \u72B6\u6001 1: \u622A\u53D6\u7D27\
+      \u8DDF\u5728 Access Code \u540E\u9762\u7684 152 bits (19 Bytes)\n          \
+      \      self.buffer[self.idx] = bit\n                self.idx += 1\n        \
+      \        \n                if self.idx == self.total_bits:\n               \
+      \     # \u5C06 152 \u4E2A\u6BD4\u7279\u6253\u5305\u6210 19 \u4E2A\u5B57\u8282\
+      \n                    packed = np.packbits(self.buffer)\n                  \
+      \  \n                    # ==========================================================\n\
+      \                    # \u6838\u5FC3\u4FEE\u6539\u533A\uFF1A\u53EA\u4FDD\u7559\
+      \ Payload\n                    # packed \u7684\u7ED3\u6784: [0:4] \u662F 00\
+      \ 0F 00 0F, [4:19] \u662F 15B Payload\n                    # ==========================================================\n\
+      \                    payload = packed[4:19] \n                    \n       \
+      \             # \u8C03\u8BD5\u6253\u5370 (\u53EF\u9009)\n                  \
+      \  # print(f\"[SDR RX] \u6355\u83B7\u7B2C {self.match_count} \u5E27, \u63D0\u53D6\
+      \ Payload: {bytes(payload).hex().upper()}\")\n                    \n       \
+      \             # \u52A8\u4F5C\uFF1A\u53EA\u5C06\u8FD9 15 \u5B57\u8282\u7684 Payload\
+      \ \u8FDE\u7EED\u9001\u5165\u8F93\u51FA\u6D41\n                    for b in payload:\n\
+      \                        if out_idx < len(out_bytes):\n                    \
+      \        out_bytes[out_idx] = b\n                            out_idx += 1\n\
+      \                        else:\n                            self.out_queue.append(b)\n\
+      \                            \n                    # \u91CD\u7F6E\u72B6\u6001\
+      \uFF0C\u5BFB\u627E\u4E0B\u4E00\u4E2A\u7A7A\u53E3\u5E27\n                   \
+      \ self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
     affinity: ''
     alias: ''
     comment: ''
     maxoutbuf: '0'
     minoutbuf: '0'
   states:
-    _io_cache: "('Jammer Level 3 Aligner', 'blk', [], [('0', 'byte', 1)], [('0', 'byte',\
-      \ 1)], '\\n    \u7EA2\u65B9\u4E09\u7EA7\u5E72\u6270\u6CE2\u4FA6\u542C\u6A21\u5757\
-      \\n    \u529F\u80FD\uFF1A\u9501\u5B9A Access Code (2F6F4C74B914492E)\uFF0C\u8BC6\
-      \u522B 66HERO \u5BC6\u7801\uFF0C\u91CD\u7EC4 27 \u5B57\u8282\u5E27\\n    ',\
-      \ [])"
+    _io_cache: "('Jammer Payload Extractor', 'blk', [], [('0', 'byte', 1)], [('0',\
+      \ 'byte', 1)], '\\n    \u7EAF\u7CB9\u7684\u5E72\u6270\u6CE2\u4FA6\u542C\u4E0E\
+      \ Payload \u63D0\u53D6\u6A21\u5757\\n    \u8F93\u51FA: \u4EC5\u4FDD\u7559 15\
+      \ \u5B57\u8282\u7684 Payload \u8FDE\u7EED\u6570\u636E\u6D41\uFF0C\u4F9B\u4E0B\
+      \u6E38\u62FC\u63A5\\n    ', [])"
     bus_sink: false
     bus_source: false
     bus_structure: null
@@ -1826,7 +1852,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '-250769'
+    center_freq: '250769'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
@@ -1846,7 +1872,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '-250769'
+    center_freq: '250769'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
@@ -1866,13 +1892,13 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '1000000'
+    center_freq: '-1000000'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
     minoutbuf: '0'
     samp_rate: samp_rate_one*4
-    taps: firdes.low_pass(1,samp_rate_one*4,470000,50000)
+    taps: firdes.low_pass(1,samp_rate_one*3,470000,50000)
     type: ccc
   states:
     bus_sink: false
@@ -1886,7 +1912,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '505769'
+    center_freq: '-505769'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
@@ -1912,7 +1938,7 @@ blocks:
     maxoutbuf: '0'
     minoutbuf: '0'
     samp_rate: samp_rate*4
-    taps: firdes.low_pass(1,samp_rate*4,270000,50000)
+    taps: firdes.low_pass(1,samp_rate*3,270000,50000)
     type: ccc
   states:
     bus_sink: false
@@ -1926,7 +1952,7 @@ blocks:
   parameters:
     affinity: ''
     alias: ''
-    center_freq: '1110769'
+    center_freq: '-1110769'
     comment: ''
     decim: '4'
     maxoutbuf: '0'
@@ -1938,7 +1964,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [536, 1484.0]
+    coordinate: [528, 1484.0]
     rotation: 0
     state: enabled
 - name: iio_pluto_source_0
@@ -1957,7 +1983,7 @@ blocks:
     fstop: '0'
     gain1: '''manual'''
     len_tag_key: packet_len
-    manual_gain1: '55'
+    manual_gain1: '42'
     maxoutbuf: '0'
     minoutbuf: '0'
     quadrature: 'True'
@@ -1998,103 +2024,6 @@ blocks:
     coordinate: [2912, 24.0]
     rotation: 0
     state: enabled
-- name: qtgui_time_sink_x_0_0_0_1
-  id: qtgui_time_sink_x
-  parameters:
-    affinity: ''
-    alias: ''
-    alpha1: '1.0'
-    alpha10: '1.0'
-    alpha2: '1.0'
-    alpha3: '1.0'
-    alpha4: '1.0'
-    alpha5: '1.0'
-    alpha6: '1.0'
-    alpha7: '1.0'
-    alpha8: '1.0'
-    alpha9: '1.0'
-    autoscale: 'False'
-    axislabels: 'True'
-    color1: blue
-    color10: dark blue
-    color2: red
-    color3: green
-    color4: black
-    color5: cyan
-    color6: magenta
-    color7: yellow
-    color8: dark red
-    color9: dark green
-    comment: ''
-    ctrlpanel: 'False'
-    entags: 'True'
-    grid: 'False'
-    gui_hint: ''
-    label1: Signal 1
-    label10: Signal 10
-    label2: Signal 2
-    label3: Signal 3
-    label4: Signal 4
-    label5: Signal 5
-    label6: Signal 6
-    label7: Signal 7
-    label8: Signal 8
-    label9: Signal 9
-    legend: 'True'
-    marker1: '-1'
-    marker10: '-1'
-    marker2: '-1'
-    marker3: '-1'
-    marker4: '-1'
-    marker5: '-1'
-    marker6: '-1'
-    marker7: '-1'
-    marker8: '-1'
-    marker9: '-1'
-    name: "\"\u4FE1\u606F\u63A5\u6536\u7AEF\""
-    nconnections: '1'
-    size: NOP
-    srate: samp_rate*4
-    stemplot: 'False'
-    style1: '1'
-    style10: '1'
-    style2: '1'
-    style3: '1'
-    style4: '1'
-    style5: '1'
-    style6: '1'
-    style7: '1'
-    style8: '1'
-    style9: '1'
-    tr_chan: '0'
-    tr_delay: '0'
-    tr_level: '0.0'
-    tr_mode: qtgui.TRIG_MODE_FREE
-    tr_slope: qtgui.TRIG_SLOPE_POS
-    tr_tag: '""'
-    type: complex
-    update_time: '0.10'
-    width1: '1'
-    width10: '1'
-    width2: '1'
-    width3: '1'
-    width4: '1'
-    width5: '1'
-    width6: '1'
-    width7: '1'
-    width8: '1'
-    width9: '1'
-    ylabel: Amplitude
-    ymax: '1'
-    ymin: '-1'
-    yunit: '""'
-  states:
-    bus_sink: false
-    bus_source: false
-    bus_structure: null
-    coordinate: [336, 1092.0]
-    rotation: 0
-    state: disabled
 - name: rational_resampler_xxx_0_0_0
   id: rational_resampler_xxx
   parameters:
@@ -2185,7 +2114,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [1112, 140.0]
+    coordinate: [1336, 220.0]
     rotation: 0
     state: enabled
 - name: zeromq_push_sink_0_0_0_0_0
@@ -2287,12 +2216,11 @@ connections:
 - [freq_xlating_fir_filter_xxx_0_0_0, '0', analog_simple_squelch_cc_0_0_0, '0']
 - [freq_xlating_fir_filter_xxx_0_0_0_0, '0', blocks_complex_to_mag_squared_0_0_1,
   '0']
-- [freq_xlating_fir_filter_xxx_0_0_1, '0', analog_agc_xx_0_0_1, '0']
 - [freq_xlating_fir_filter_xxx_0_0_1, '0', analog_simple_squelch_cc_0_0, '0']
 - [freq_xlating_fir_filter_xxx_0_0_2, '0', blocks_complex_to_mag_squared_0_0_0, '0']
+- [iio_pluto_source_0, '0', blocks_file_sink_0, '0']
 - [iio_pluto_source_0, '0', blocks_selector_0, '0']
 - [iio_pluto_source_0, '0', blocks_selector_0_0, '0']
-- [iio_pluto_source_0, '0', qtgui_time_sink_x_0_0_0_1, '0']
 - [rational_resampler_xxx_0_0_0, '0', fir_filter_xxx_0_0_1_0, '0']
 - [rational_resampler_xxx_0_0_1, '0', fir_filter_xxx_0_0_1, '0']
 

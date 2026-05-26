@@ -5,6 +5,7 @@
 #include "serial/boost_asio.hpp"
 
 #include <fcntl.h>
+#include <termios.h>
 
 BoostAsio::BoostAsio() : serial_port(io_context) {}
 
@@ -41,8 +42,14 @@ bool BoostAsio::Init(std::string port_name, uint64_t baud_rate) {
     // 一个停止位
     serial_port.set_option(
         boost::asio::serial_port::stop_bits(boost::asio::serial_port::stop_bits::one));
-    // 超时时间
-    // serial_port.set_option(boost::asio::serial_port::timeout(boost::posix_time::seconds(1)));
+    // 设置 read_some 超时: VMIN=0, VTIME=1 → 100ms 无数据则返回
+    int fd = serial_port.lowest_layer().native_handle();
+    struct termios tty {};
+    if (tcgetattr(fd, &tty) == 0) {
+        tty.c_cc[VMIN] = 0;
+        tty.c_cc[VTIME] = 1;  // 100ms
+        tcsetattr(fd, TCSANOW, &tty);
+    }
     return true;
 }
 

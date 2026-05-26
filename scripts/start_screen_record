@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# ============================================================
+# 屏幕录制脚本 (PIL ImageGrab + ffmpeg)
+# 录制整个屏幕，保存到 ~/projects/record/screen/
+# 用法: scripts/start_screen_record [文件名后缀]
+#   默认文件名: YYYYMMDD_HHMMSS.mp4
+#   自定义: scripts/start_screen_record test1  -> screen/test1.mp4
+# ============================================================
+
+RECORD_DIR="/home/hero/projects/record/screen"
+TIMESTAMP="$(date '+%Y%m%d_%H%M%S')"
+SUFFIX="${1:-$TIMESTAMP}"
+OUTPUT="$RECORD_DIR/$SUFFIX.mp4"
+
+mkdir -p "$RECORD_DIR"
+
+echo "=========================================="
+echo " 屏幕录制开始"
+echo " 路径: $OUTPUT"
+echo " 停止: scripts/stop_screen_record"
+echo "=========================================="
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$SCRIPT_DIR/../.venv/bin/python" "$SCRIPT_DIR/_screen_recorder.py" "$OUTPUT" 15 &
+RECORDER_PID=$!
+echo "$RECORDER_PID" > /tmp/hero_screen_record_pid
+echo "$OUTPUT" > /tmp/hero_screen_record_path
+
+# 等待录制进程结束
+wait $RECORDER_PID 2>/dev/null
+rm -f /tmp/hero_screen_record_pid
+echo "屏幕录制停止。"

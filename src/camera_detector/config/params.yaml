@@ -43,11 +43,17 @@ transform:
   #     [0.00000000e+00, 0.00000000e+00, 1.00000000e+00]]
   # dist_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
 
-  # 家里标出来的
-  K: [[5142.3, 0.000000, 2718.9],
-      [0.000000, 5136.0, 1868.5],
+  # HERO
+  K: [[5061.224318893309, 0.000000, 2700.394523537342],
+      [0.000000, 5071.557494813740, 1942.321381517117],
       [0.000000, 0.000000, 1.000000]]
-  dist_coeffs: [-0.06414050, 0.25515976, 0.00000000, 0.00000000, -0.27308605]
+  dist_coeffs: [-0.065348294710640, 0.185368279223526, 0.00000000, 0.00000000, -0.208723825859524]
+
+  # 华农
+  # K: [[2492.20202,    0      , 1292.3058],
+  #     [0         , 2492.90982, 1020.45098],
+  #     [0         ,    0      ,    1]]
+  # dist_coeffs: [-0.064918, 0.076022, -0.001024, -0.000106, 0.0]
 
   verbose: true
 
@@ -75,7 +81,8 @@ field:
 
 debug:
   inference_video: false               # 是否启用视频推理
-  video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/7.27-南昌大学.mp4"  # 视频源路径
+  # video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/7.27-哈工深.mp4"  # 视频源路径
+  video_source: "/home/hero/Downloads/华农雷达视角/5.16_18/bo2.30.270..._lan.mp4"  # 视频源路径
 
   inference_ros_image: false          # 是否启用ROS图像推理
   ros_image_topic: "/radar_camera/image_raw"   # ROS图像话题名称

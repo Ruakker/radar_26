@@ -8,12 +8,23 @@ set -e
 
 SESSION="hero_radar"
 
+# 解析软链接，获取脚本真实路径
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+while [ -L "$SCRIPT_PATH" ]; do
+    SCRIPT_PATH="$(readlink "$SCRIPT_PATH")"
+    [[ "$SCRIPT_PATH" != /* ]] && SCRIPT_PATH="$(dirname "${BASH_SOURCE[0]}")/$SCRIPT_PATH"
+done
+PROJECT_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+
 if ! tmux has-session -t "$SESSION" 2>/dev/null; then
     echo "tmux 会话 '$SESSION' 不存在，无需停止。"
     exit 0
 fi
 
 echo "正在停止 HERO Radar 所有进程..."
+
+# 先停止屏幕录制 (需要通过 D-Bus，tmux kill 前调用)
+"$PROJECT_ROOT/scripts/stop_screen_record" 2>/dev/null || true
 
 # 向所有窗口发送 Ctrl+C，让 restart_wrapper 优雅退出
 for win in $(tmux list-windows -t "$SESSION" -F "#{window_index}"); do

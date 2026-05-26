@@ -1,6 +1,7 @@
 #include "referee_comm/referee_comm_node.hpp"
 
 #include "referee_comm/referee_callbacks.hpp"
+#include "referee_comm/referee_logger.hpp"
 
 using namespace std::chrono_literals;
 
@@ -47,7 +48,11 @@ RefereeCommNode::RefereeCommNode()
         []() -> radar_cmd_info_t {
             if (!instance) return radar_cmd_info_t{};
             std::lock_guard<std::mutex> lock(instance->radar_cmd_mutex_);
-            RCLCPP_INFO(instance->get_logger(), "Sent radar command");
+            RCLCPP_INFO(instance->get_logger(), "Sent radar command, password: %c%c%c%c%c%c, reversed=%u",
+                        instance->radar_cmd_data_.password_1, instance->radar_cmd_data_.password_2,
+                        instance->radar_cmd_data_.password_3, instance->radar_cmd_data_.password_4,
+                        instance->radar_cmd_data_.password_5, instance->radar_cmd_data_.password_6,
+                        instance->key_flipped_ ? 1 : 0);
             return instance->radar_cmd_data_;
         },
         []() -> radar_map_robot_data_t {
@@ -100,12 +105,13 @@ RefereeCommNode::RefereeCommNode()
         auto* key = static_cast<opponent_key_t*>(data);
         std::lock_guard<std::mutex> lock(instance->radar_cmd_mutex_);
         instance->radar_cmd_data_.password_cmd = 2;  // 将破解密钥提交给服务器验证
-        instance->radar_cmd_data_.password_1 = key->opponent_key_1;
-        instance->radar_cmd_data_.password_2 = key->opponent_key_2;
-        instance->radar_cmd_data_.password_3 = key->opponent_key_3;
-        instance->radar_cmd_data_.password_4 = key->opponent_key_4;
-        instance->radar_cmd_data_.password_5 = key->opponent_key_5;
-        instance->radar_cmd_data_.password_6 = key->opponent_key_6;
+        instance->raw_key_[0] = key->opponent_key_1;
+        instance->raw_key_[1] = key->opponent_key_2;
+        instance->raw_key_[2] = key->opponent_key_3;
+        instance->raw_key_[3] = key->opponent_key_4;
+        instance->raw_key_[4] = key->opponent_key_5;
+        instance->raw_key_[5] = key->opponent_key_6;
+        instance->apply_key_to_cmd();
         RCLCPP_INFO(instance->get_logger(), "Received opponent key: [%c%c%c%c%c%c]",
                     key->opponent_key_1, key->opponent_key_2, key->opponent_key_3,
                     key->opponent_key_4, key->opponent_key_5, key->opponent_key_6);
@@ -140,6 +146,7 @@ RefereeCommNode::RefereeCommNode()
     gnuradio_info_receiver_ = std::make_unique<ZmqReceiver>(info_recv_endpoint, ZMQ_PULL);
     gnuradio_info_receiver_->set_callback([this](const uint8_t* data, size_t len) {
         RCLCPP_DEBUG(this->get_logger(), "GNURadio info recv [%zu bytes]", len);
+        RefereeLogger::instance().log("ZMQ_RX_INFO", data, len);
         zmq_parser_.parse(zmq_info_stream_, data, len);
     });
     gnuradio_info_receiver_->start();
@@ -148,6 +155,7 @@ RefereeCommNode::RefereeCommNode()
     gnuradio_interference_receiver_ = std::make_unique<ZmqReceiver>(interference_recv_endpoint, ZMQ_PULL);
     gnuradio_interference_receiver_->set_callback([this](const uint8_t* data, size_t len) {
         RCLCPP_DEBUG(this->get_logger(), "GNURadio interference recv [%zu bytes]", len);
+        RefereeLogger::instance().log("ZMQ_RX_INTERFERENCE", data, len);
         zmq_parser_.parse(zmq_interference_stream_, data, len);
     });
     gnuradio_interference_receiver_->start();
@@ -195,6 +203,14 @@ RefereeCommNode::RefereeCommNode()
         }
     });
 
+    // 干扰波密钥翻转定时器（8秒，冷却10秒内交替发送正反序）
+    key_flip_timer_ = this->create_wall_timer(8s, [this]() {
+        std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
+        key_flipped_ = !key_flipped_;
+        apply_key_to_cmd();
+        RCLCPP_INFO(this->get_logger(), "Key order flipped: %s", key_flipped_ ? "reversed" : "normal");
+    });
+
     RCLCPP_INFO(this->get_logger(), "Referee Comm Node started");
 }
 
@@ -212,6 +228,7 @@ void RefereeCommNode::send_difficulty(uint8_t difficulty) {
     std::lock_guard<std::mutex> lock(sender_mutex_);
     if (zmq_sender_) {
         zmq_sender_->send(reinterpret_cast<const uint8_t*>(&cmd), sizeof(cmd));
+        RefereeLogger::instance().log("ZMQ_TX", reinterpret_cast<const uint8_t*>(&cmd), sizeof(cmd));
         RCLCPP_INFO(this->get_logger(), "Sent difficulty command to GNURadio: %u", difficulty);
     }
 }
@@ -222,7 +239,10 @@ void RefereeCommNode::notify_difficulty_change(uint8_t difficulty) {
     if (difficulty > last_difficulty_level_) {
         std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
         radar_cmd_data_.password_cmd = 0;
-        RCLCPP_INFO(this->get_logger(), "Difficulty increased %u -> %u, reset password_cmd", last_difficulty_level_, difficulty);
+        key_flipped_ = false;
+        apply_key_to_cmd();
+        key_flip_timer_->reset();
+        RCLCPP_INFO(this->get_logger(), "Difficulty increased %u -> %u, reset password_cmd & key order", last_difficulty_level_, difficulty);
     }
     last_difficulty_level_ = difficulty;
     send_difficulty(difficulty);
@@ -320,6 +340,25 @@ void RefereeCommNode::execute_trigger() {
     // 触发中：保持 radar_cmd = radar_cmd_value_（单增，不归零）
     radar_cmd_data_.radar_cmd = radar_cmd_value_;
     RCLCPP_INFO(this->get_logger(), "Triggering double vulnerability: radar_cmd=%u", radar_cmd_data_.radar_cmd);
+}
+
+void RefereeCommNode::apply_key_to_cmd() {
+    // 调用前需已持有 radar_cmd_mutex_
+    if (key_flipped_) {
+        radar_cmd_data_.password_1 = raw_key_[5];
+        radar_cmd_data_.password_2 = raw_key_[4];
+        radar_cmd_data_.password_3 = raw_key_[3];
+        radar_cmd_data_.password_4 = raw_key_[2];
+        radar_cmd_data_.password_5 = raw_key_[1];
+        radar_cmd_data_.password_6 = raw_key_[0];
+    } else {
+        radar_cmd_data_.password_1 = raw_key_[0];
+        radar_cmd_data_.password_2 = raw_key_[1];
+        radar_cmd_data_.password_3 = raw_key_[2];
+        radar_cmd_data_.password_4 = raw_key_[3];
+        radar_cmd_data_.password_5 = raw_key_[4];
+        radar_cmd_data_.password_6 = raw_key_[5];
+    }
 }
 
 // ===== Fire Flag =====

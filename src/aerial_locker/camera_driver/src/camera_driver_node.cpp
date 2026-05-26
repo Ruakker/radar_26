@@ -45,6 +45,14 @@ CameraDriverNode::CameraDriverNode(const rclcpp::NodeOptions &options)
     RCLCPP_INFO(this->get_logger(), "Create handle for camera: %s",
                 p_device_info->SpecialInfo.stUsb3VInfo.chSerialNumber);
 
+    // Set continuous acquisition mode (disable trigger)
+    nRet = MV_CC_SetEnumValue(camera_handle_, "TriggerMode", 0);
+    if (MV_OK != nRet) {
+        RCLCPP_ERROR(this->get_logger(), "Set TriggerMode to Off failed! nRet [0x%x]", nRet);
+    } else {
+        RCLCPP_INFO(this->get_logger(), "TriggerMode set to Off (continuous).");
+    }
+
     // Recording parameters
     record_ = this->declare_parameter("Record", false);
     max_frames_ = this->declare_parameter("MaxFrames", 2500);

@@ -4,6 +4,7 @@
 /camera_driver:
   ros__parameters:
     CameraName: gimbal_camera
+    # CameraName: base_camera
 
     # Recording parameters
     Record: true
@@ -15,3 +16,5 @@
     ExposureTime: 2000.0
     # ExposureTime: 50000.0
     Gain: 12.02
+    # ExposureTime: 10000.0
+    # Gain: 23.0

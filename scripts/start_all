@@ -12,7 +12,7 @@ set -e
 
 # ---------- 配置区 ----------
 # SDR 方向: RED 或 BLUE
-SDR_SIDE="${SDR_SIDE:-BLUE}"
+SDR_SIDE="BLUE"
 
 # 是否启动各模块 (1=启动, 0=不启动)
 ENABLE_AERIAL_LOCKER=1
@@ -20,6 +20,7 @@ ENABLE_CAMERA_DETECTOR=1
 ENABLE_REFEREE_COMM=1
 ENABLE_SDR=1
 ENABLE_RECORD=1
+ENABLE_SCREEN_RECORD=1
 
 # 崩溃重启等待时间 (秒)
 export RESTART_DELAY=3
@@ -54,19 +55,28 @@ echo " HERO Radar 启动"
 echo " SDR 方向: $SDR_SIDE"
 echo "=========================================="
 
+# ---------- 日志目录 ----------
+export LOG_DIR="$HOME/projects/record/logs/$(date '+%Y%m%d_%H%M%S')"
+RECORD_BASE="$HOME/projects/record"
+mkdir -p "$LOG_DIR" \
+         "$RECORD_BASE/sdr" \
+         "$RECORD_BASE/screen" \
+         "$RECORD_BASE/ros2_bags"
+echo "日志目录: $LOG_DIR"
+
 # ---------- 辅助: 启动 tmux 窗口 ----------
 # add_window <name> <command...>
 add_window() {
     local name="$1"
     shift
     tmux new-window -t "$SESSION" -n "$name" \
-        "source $PROJECT_ROOT/install/setup.bash && $WRAPPER $*; exec bash"
+        "source $PROJECT_ROOT/install/setup.bash && LOG_NAME=$name $WRAPPER $*; exec bash"
 }
 
 # ---------- 创建 tmux 会话 ----------
 # 第一个窗口 (new-session 而非 new-window)
 tmux new-session -d -s "$SESSION" -n "camera_armor" \
-    "source $PROJECT_ROOT/install/setup.bash && $WRAPPER ros2 launch aerial_locker camera_armor_container.launch.py; exec bash"
+    "source $PROJECT_ROOT/install/setup.bash && LOG_NAME=camera_armor $WRAPPER ros2 launch aerial_locker camera_armor_container.launch.py; exec bash"
 
 # ---------- tmux 会话配置 ----------
 tmux set-option -t "$SESSION" mouse on            # 鼠标滚动查看历史日志
@@ -89,7 +99,7 @@ if [ "$ENABLE_CAMERA_DETECTOR" = "1" ]; then
          export PYTHONPATH=\$PYTHONPATH:$PROJECT_ROOT/src && \
          export QT_QPA_PLATFORM_PLUGIN_PATH=$PROJECT_ROOT/.venv/lib/python3.10/site-packages/PyQt5/Qt5/plugins && \
          cd $PROJECT_ROOT/src/camera_detector && \
-         $WRAPPER $PYTHON_EXEC main.py --config config/params.yaml --device_config config/device.yaml; exec bash"
+         LOG_NAME=camera_det PYTHONUNBUFFERED=1 $WRAPPER $PYTHON_EXEC main.py --config config/params.yaml --device_config config/device.yaml; exec bash"
 fi
 
 # --- referee_comm ---
@@ -100,13 +110,19 @@ fi
 # --- sdr (GNU Radio 需要系统 Python，venv 里没有) ---
 if [ "$ENABLE_SDR" = "1" ]; then
     tmux new-window -t "$SESSION" -n "sdr" \
-        "cd $PROJECT_ROOT/src/sdr/$SDR_SIDE && $WRAPPER /usr/bin/python3 default.py; exec bash"
+        "cd $PROJECT_ROOT/src/sdr/$SDR_SIDE && LOG_NAME=sdr PYTHONUNBUFFERED=1 $WRAPPER /usr/bin/python3 default.py; exec bash"
 fi
 
 # --- 录包 ---
 if [ "$ENABLE_RECORD" = "1" ]; then
     tmux new-window -t "$SESSION" -n "record" \
-        "$WRAPPER $PROJECT_ROOT/scripts/start_record; exec bash"
+        "LOG_NAME=record $WRAPPER $PROJECT_ROOT/scripts/start_record; exec bash"
+fi
+
+# --- 屏幕录制 ---
+if [ "$ENABLE_SCREEN_RECORD" = "1" ]; then
+    tmux new-window -t "$SESSION" -n "screen_rec" \
+        "$PROJECT_ROOT/scripts/start_screen_record 2>&1 | awk '{ print strftime(\"[%Y-%m-%d %H:%M:%S]\"), \$0; fflush() }' | tee -a \"$LOG_DIR/screen_rec.log\"; exec bash"
 fi
 
 sleep 0.5

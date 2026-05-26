@@ -90,6 +90,8 @@ private:
     int scan_yaw_dir_{1};
     int scan_pitch_dir_{1};
     rclcpp::Time last_scan_time_;
+    rclcpp::Time last_feedback_time_;
+    double feedback_timeout_s_{0.5};
 
     bool manual_control_enable_{false};
     double manual_yaw_init_deg_{0.0};

@@ -3,27 +3,27 @@ from gnuradio import gr
 
 class blk(gr.basic_block):
     """
-    红方三级干扰波侦听模块
-    功能：锁定 Access Code (2F6F4C74B914492E)，识别 66HERO 密码，重组 27 字节帧
+    纯粹的干扰波侦听与 Payload 提取模块
+    输出: 仅保留 15 字节的 Payload 连续数据流，供下游拼接
     """
     def __init__(self):
         gr.basic_block.__init__(
             self,
-            name='Jammer Level 3 Aligner',
+            name='Jammer Payload Extractor',
             in_sig=[np.int8],
             out_sig=[np.uint8]
         )
         
-        # 三级干扰波 Access Code
-        self.access_code_hex = "2F6F4C74B914492E"
+        # 1. 仅锁定干扰波专属 Access Code (千万别和信息波搞反)
+        self.access_code_hex = "16E8D377151C712D"
         self.access_code_bytes = bytes.fromhex(self.access_code_hex)
+        self.payload_bytes = 15
+        
+        self.threshold = 3 
         self.sync_word = int(self.access_code_hex, 16)
         self.sync_mask = (1 << 64) - 1
         
-        self.payload_bytes = 15
-        self.threshold = 3  # 容错门限
-        
-        # 总比特数: (4字节Header + 15字节Payload) * 8 = 152 bits
+        # 同步头之后的位数：4 字节 Length 区 + 15 字节 Payload = 19 字节 = 152 bits
         self.total_bits = (4 + self.payload_bytes) * 8
         
         self.state = 0 
@@ -40,22 +40,20 @@ class blk(gr.basic_block):
         in_idx = 0
         out_idx = 0
         
-        # 1. 优先清空积压的输出队列
+        # 优先清空输出队列中的缓存
         while len(self.out_queue) > 0 and out_idx < len(out_bytes):
             out_bytes[out_idx] = self.out_queue.pop(0)
             out_idx += 1
             
-        # 2. 处理流式比特数据
         while in_idx < len(in_bits) and out_idx < len(out_bytes):
-            # 获取比特逻辑 (三级干扰通常维持 0 if > 0 else 1)
-            bit = 0 if in_bits[in_idx] > 0 else 1
+            
+            bit = 1 if in_bits[in_idx] > 0 else 0
             in_idx += 1
             
-            # 状态 0: 寻找同步字
             if self.state == 0:
+                # 状态 0: 滑动窗口寻找 Access Code
                 self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask
                 
-                # 计算汉明距离
                 xor_val = self.shift_reg ^ self.sync_word
                 errors = bin(xor_val).count('1')
                 
@@ -65,39 +63,34 @@ class blk(gr.basic_block):
                     self.idx = 0
                     self.shift_reg = 0 
                     
-            # 状态 1: 填充 152 bits 的后续载荷
             elif self.state == 1:
+                # 状态 1: 截取紧跟在 Access Code 后面的 152 bits (19 Bytes)
                 self.buffer[self.idx] = bit
                 self.idx += 1
                 
                 if self.idx == self.total_bits:
-                    # 将比特流打包为字节数组 (Length=19)
+                    # 将 152 个比特打包成 19 个字节
                     packed = np.packbits(self.buffer)
                     
-                    # --- 核心修复：根据 HxD 截图对齐偏移量 ---
-                    # Access Code 之后 (即 packed 数组内):
-                    # 4字节 Header + 1字节 SOF + 2字节 Len + 1字节 Seq + 1字节 CRC8 + 2字节 CmdID = 11字节
-                    # 因此密码起始于 index 11
-                    password_bytes = packed[11:17] 
+                    # ==========================================================
+                    # 核心修改区：只保留 Payload
+                    # packed 的结构: [0:4] 是 00 0F 00 0F, [4:19] 是 15B Payload
+                    # ==========================================================
+                    payload = packed[4:19] 
                     
-                    try:
-                        pwd_str = bytes(password_bytes).decode('ascii').strip('\x00')
-                        # 仅在获取到有效字符时打印，避免干扰控制台
-                        if pwd_str:
-                            print(f"[EW RX-LV3] 截获成功! 第 {self.match_count} 次, 密码: {pwd_str}")
-                    except:
-                        pass
+                    # 调试打印 (可选)
+                    # print(f"[SDR RX] 捕获第 {self.match_count} 帧, 提取 Payload: {bytes(payload).hex().upper()}")
                     
-                    # 重组成 27 字节的完整空口帧
-                    full_frame = list(self.access_code_bytes) + list(packed)
-                    for b in full_frame:
+                    # 动作：只将这 15 字节的 Payload 连续送入输出流
+                    for b in payload:
                         if out_idx < len(out_bytes):
                             out_bytes[out_idx] = b
                             out_idx += 1
                         else:
                             self.out_queue.append(b)
                             
-                    self.state = 0 # 寻找下一帧
+                    # 重置状态，寻找下一个空口帧
+                    self.state = 0
 
         self.consume(0, in_idx)
         return out_idx

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# ============================================================
+# 停止屏幕录制 (ffmpeg)
+# ============================================================
+
+PID_FILE="/tmp/hero_screen_record_pid"
+
+if [ ! -f "$PID_FILE" ]; then
+    echo "没有正在进行的录制（未找到 PID 文件）。"
+    exit 0
+fi
+
+PID=$(cat "$PID_FILE")
+if kill -0 "$PID" 2>/dev/null; then
+    # 发送 SIGINT 让 ffmpeg 正常结束并写入文件尾部
+    kill -INT "$PID"
+    # 等待进程退出
+    for i in $(seq 1 10); do
+        if ! kill -0 "$PID" 2>/dev/null; then
+            break
+        fi
+        sleep 0.5
+    done
+    if kill -0 "$PID" 2>/dev/null; then
+        kill -TERM "$PID" 2>/dev/null
+    fi
+    echo "屏幕录制已停止。"
+else
+    echo "录制进程已不存在。"
+fi
+
+if [ -f /tmp/hero_screen_record_path ]; then
+    echo "文件: $(cat /tmp/hero_screen_record_path)"
+fi
+
+rm -f "$PID_FILE" /tmp/hero_screen_record_path

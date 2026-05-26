@@ -301,10 +301,6 @@ void CameraDriverNode::declareParameters() {
     param_desc.integer_range[0].step = 1;
     param_desc.floating_point_range.resize(1);
 
-    if (MV_OK != nRet) {
-        printf("MV_CC_SetTriggerMode fail! nRet [%x]\n", nRet);
-    }
-
     // Exposure time
     param_desc.description = "Exposure time in microseconds";
     MV_CC_GetExposureTime(camera_handle_, &f_value);

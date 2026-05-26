@@ -81,6 +81,7 @@ ament_auto_add_executable(referee_comm_node
   src/referee_comm_node.cpp
   src/referee_callbacks.cpp
   src/zmq_dji_parser.cpp
+  src/referee_logger.cpp
 )
 
 target_compile_definitions(referee_comm_node PRIVATE __linux__ ${REF_DEFINITIONS})
