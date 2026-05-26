@@ -126,6 +126,42 @@ RefereeCommNode::RefereeCommNode()
         instance->zmq_opponent_pos_time_ = std::chrono::steady_clock::now();
     });
 
+    // 0x0A02 敌方血量
+    zmq_parser_.attach_callback(Index_opponent_health_t, [](void* data) {
+        if (!instance) return;
+        auto* health = static_cast<opponent_health_t*>(data);
+        std::lock_guard<std::mutex> lock(instance->radar_map_mutex_);
+        instance->zmq_opponent_health_ = *health;
+        instance->zmq_opponent_health_time_ = std::chrono::steady_clock::now();
+    });
+
+    // 0x0A03 敌方弹药
+    zmq_parser_.attach_callback(Index_opponent_ammo_t, [](void* data) {
+        if (!instance) return;
+        auto* ammo = static_cast<opponent_ammo_t*>(data);
+        std::lock_guard<std::mutex> lock(instance->radar_map_mutex_);
+        instance->zmq_opponent_ammo_ = *ammo;
+        instance->zmq_opponent_ammo_time_ = std::chrono::steady_clock::now();
+    });
+
+    // 0x0A04 敌方占领/金币状态
+    zmq_parser_.attach_callback(Index_opponent_team_status_t, [](void* data) {
+        if (!instance) return;
+        auto* status = static_cast<opponent_team_status_t*>(data);
+        std::lock_guard<std::mutex> lock(instance->radar_map_mutex_);
+        instance->zmq_opponent_team_status_ = *status;
+        instance->zmq_opponent_team_status_time_ = std::chrono::steady_clock::now();
+    });
+
+    // 0x0A05 敌方增益（用于判断无敌状态）
+    zmq_parser_.attach_callback(Index_opponent_buffs_t, [](void* data) {
+        if (!instance) return;
+        auto* buffs = static_cast<opponent_buffs_t*>(data);
+        std::lock_guard<std::mutex> lock(instance->radar_map_mutex_);
+        instance->zmq_opponent_buffs_ = *buffs;
+        instance->zmq_opponent_buffs_time_ = std::chrono::steady_clock::now();
+    });
+
     // GNURadio ZMQ 通信
     auto send_endpoint = this->declare_parameter<std::string>("gnuradio_send_endpoint", "tcp://127.0.0.1:5556");
     auto info_recv_endpoint = this->declare_parameter<std::string>("gnuradio_info_recv_endpoint", "tcp://127.0.0.1:5557");
@@ -189,6 +225,13 @@ RefereeCommNode::RefereeCommNode()
             radar_map_data_.ally_aerial_position_y        = msg->ally_aerial_position_y;
             radar_map_data_.ally_sentry_position_x        = msg->ally_sentry_position_x;
             radar_map_data_.ally_sentry_position_y        = msg->ally_sentry_position_y;
+        });
+
+    // 雷达自定义指令订阅（dart_warning）
+    radar_custom_cmd_sub_ = this->create_subscription<radar_interfaces::msg::RadarCustomCmd>(
+        "referee/radar_custom_cmd", qos,
+        [this](const radar_interfaces::msg::RadarCustomCmd::SharedPtr msg) {
+            dart_warning_ = msg->dart_warning;
         });
 
     // 心跳定时器
@@ -256,11 +299,33 @@ void RefereeCommNode::on_game_status_update(uint8_t game_progress, uint16_t stag
     if (game_progress == 3) {
         radar_cmd_value_ = 0;
         memset(&radar_cmd_data_, 0, sizeof(radar_cmd_data_));
+        memset(raw_key_, 0, sizeof(raw_key_));
+        key_flipped_ = false;
         trigger_state_ = TriggerState::IDLE;
         fire_state_ = false;
+        dart_warning_ = 0;
         std_msgs::msg::Bool fire_msg;
         fire_msg.data = false;
         fire_cmd_pub_->publish(fire_msg);
+
+        // 清空 ZMQ 数据和时间戳，防止下一把使用旧数据
+        {
+            std::lock_guard<std::mutex> map_lock(radar_map_mutex_);
+            memset(&radar_map_data_, 0, sizeof(radar_map_data_));
+            memset(&zmq_opponent_pos_, 0, sizeof(zmq_opponent_pos_));
+            memset(&zmq_opponent_health_, 0, sizeof(zmq_opponent_health_));
+            memset(&zmq_opponent_ammo_, 0, sizeof(zmq_opponent_ammo_));
+            memset(&zmq_opponent_team_status_, 0, sizeof(zmq_opponent_team_status_));
+            memset(&zmq_opponent_buffs_, 0, sizeof(zmq_opponent_buffs_));
+            zmq_opponent_pos_time_ = {};
+            zmq_opponent_health_time_ = {};
+            zmq_opponent_ammo_time_ = {};
+            zmq_opponent_team_status_time_ = {};
+            zmq_opponent_buffs_time_ = {};
+        }
+        std::fill(radar_mark_progress_msg_.mark_progress.begin(),
+                  radar_mark_progress_msg_.mark_progress.end(), 0);
+        RCLCPP_INFO(this->get_logger(), "Game reset: all ZMQ/radar data cleared");
     }
     stage_remain_time_ = stage_remain_time;
     check_trigger_on_game_status();
@@ -377,16 +442,79 @@ void RefereeCommNode::update_fire_flag() {
     }
 }
 
-// ===== 多机通信：发送敌方坐标 =====
+// ===== 多机通信：发送敌方综合数据 =====
+
+static float elapsed_sec(const std::chrono::steady_clock::time_point& t) {
+    if (t.time_since_epoch().count() == 0) return 99.0f;  // 从未收到
+    return std::chrono::duration<float>(std::chrono::steady_clock::now() - t).count();
+}
 
 void RefereeCommNode::send_com_opponent_position_impl(const radar_map_robot_data_t& data) {
     com_opponent_position_t pos{};
-    memcpy(&pos, &data, sizeof(pos));
+    // 注意：调用方已持有 radar_map_mutex_，此处不再加锁
+
+    // 位置（来自 Decision 回调的 radar_map_data_）
+    pos.opponent_hero_position_x       = data.opponent_hero_position_x;
+    pos.opponent_hero_position_y       = data.opponent_hero_position_y;
+    pos.opponent_engineer_position_x   = data.opponent_engineer_position_x;
+    pos.opponent_engineer_position_y   = data.opponent_engineer_position_y;
+    pos.opponent_infantry_3_position_x = data.opponent_infantry_3_position_x;
+    pos.opponent_infantry_3_position_y = data.opponent_infantry_3_position_y;
+    pos.opponent_infantry_4_position_x = data.opponent_infantry_4_position_x;
+    pos.opponent_infantry_4_position_y = data.opponent_infantry_4_position_y;
+    pos.opponent_aerial_position_x     = data.opponent_aerial_position_x;
+    pos.opponent_aerial_position_y     = data.opponent_aerial_position_y;
+    pos.opponent_sentry_position_x     = data.opponent_sentry_position_x;
+    pos.opponent_sentry_position_y     = data.opponent_sentry_position_y;
+    pos.position_timeout = elapsed_sec(zmq_opponent_pos_time_);
+
+    // 标记进度（bit0~5 对应对方 hero/engineer/infantry3/infantry4/aerial/sentry）
+    pos.mark_progress = static_cast<uint8_t>(
+        (radar_mark_progress_msg_.mark_progress[0] << 0) |
+        (radar_mark_progress_msg_.mark_progress[1] << 1) |
+        (radar_mark_progress_msg_.mark_progress[2] << 2) |
+        (radar_mark_progress_msg_.mark_progress[3] << 3) |
+        (radar_mark_progress_msg_.mark_progress[4] << 4) |
+        (radar_mark_progress_msg_.mark_progress[5] << 5));
+
+    // 血量（来自 0x0A02）
+    pos.opponent_hero_health       = zmq_opponent_health_.opponent_hero_health;
+    pos.opponent_engineer_health   = zmq_opponent_health_.opponent_engineer_health;
+    pos.opponent_infantry_3_health = zmq_opponent_health_.opponent_infantry_3_health;
+    pos.opponent_infantry_4_health = zmq_opponent_health_.opponent_infantry_4_health;
+    pos.opponent_sentry_health     = zmq_opponent_health_.opponent_sentry_health;
+    pos.health_timeout = elapsed_sec(zmq_opponent_health_time_);
+
+    // 无敌状态（0x0A05 防御增益 == 100 → bit置1）
+    pos.invunerable_status = static_cast<uint8_t>(
+        ((zmq_opponent_buffs_.opponent_hero_defense       == 100) << 0) |
+        ((zmq_opponent_buffs_.opponent_engineer_defense   == 100) << 1) |
+        ((zmq_opponent_buffs_.opponent_infantry3_defense  == 100) << 2) |
+        ((zmq_opponent_buffs_.opponent_infantry4_defense  == 100) << 3) |
+        (                                                         1  << 4) |  // aerial 默认无敌
+        ((zmq_opponent_buffs_.opponent_sentry_defense     == 100) << 5));
+    pos.invunerable_timeout = static_cast<uint16_t>(elapsed_sec(zmq_opponent_buffs_time_));
+
+    // 金币（来自 0x0A04）
+    pos.opponent_gold = static_cast<uint8_t>(zmq_opponent_team_status_.opponent_gold);
+    pos.gold_timeout = elapsed_sec(zmq_opponent_team_status_time_);
+
+    // 弹药（来自 0x0A03）
+    pos.opponent_hero_ammo       = zmq_opponent_ammo_.opponent_hero_ammo;
+    pos.opponent_infantry_3_ammo = zmq_opponent_ammo_.opponent_infantry_3_ammo;
+    pos.opponent_infantry_4_ammo = zmq_opponent_ammo_.opponent_infantry_4_ammo;
+    pos.opponent_aerial_ammo     = zmq_opponent_ammo_.opponent_aerial_ammo;
+    pos.opponent_sentry_ammo     = zmq_opponent_ammo_.opponent_sentry_ammo;
+    pos.ammo_timeout = elapsed_sec(zmq_opponent_ammo_time_);
+
+    // 飞镖闸门（来自 ROS 订阅）
+    pos.dart_warning = dart_warning_;
+
     for (auto target : com_targets_) {
         Ref_Mult_Comunicate(target, Com_ID_opponent_position,
                             reinterpret_cast<uint8_t*>(&pos), sizeof(pos));
     }
-    RCLCPP_INFO(this->get_logger(), "Sent opponent position to allies via multi-communicate");
+    RCLCPP_INFO(this->get_logger(), "Sent opponent data to allies via multi-communicate");
 }
 
 int main(int argc, char* argv[]) {

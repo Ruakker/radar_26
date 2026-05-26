@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 模拟 ZMQ 信息波（0x0A01~0x0A05）和干扰波（0x0A06）数据流发送
-用于测试 referee_comm 节点的 ZMQ 接收链路
+用于测试 referee_comm 节点的 ZMQ 接收链路及多机通信填充
 
 用法:
     # 1. 先启动本脚本（bind 端口）
@@ -124,6 +124,39 @@ def build_0x0a01(hero_x=1000, hero_y=2000, eng_x=1100, eng_y=2100,
     return build_frame(0x0A01, payload)
 
 
+def build_0x0a02(hero_hp=2000, eng_hp=1500, inf3_hp=1800, inf4_hp=1800,
+                 sentry_hp=600) -> bytes:
+    """构造 0x0A02 敌方血量帧 (6×uint16_t = 12B, 第5个为reserve=0)"""
+    payload = struct.pack('<HHHHHH', hero_hp, eng_hp, inf3_hp, inf4_hp, 0, sentry_hp)
+    return build_frame(0x0A02, payload)
+
+
+def build_0x0a03(hero_ammo=50, inf3_ammo=100, inf4_ammo=100,
+                 air_ammo=30, sentry_ammo=200) -> bytes:
+    """构造 0x0A03 敌方弹药帧 (5×uint16_t = 10B)"""
+    payload = struct.pack('<HHHHH', hero_ammo, inf3_ammo, inf4_ammo, air_ammo, sentry_ammo)
+    return build_frame(0x0A03, payload)
+
+
+def build_0x0a04(gold=500, total_gold=1200, base_state=0x00001555) -> bytes:
+    """构造 0x0A04 敌方占领/金币帧 (2×uint16_t + uint32_t = 8B)"""
+    payload = struct.pack('<HHI', gold, total_gold, base_state)
+    return build_frame(0x0A04, payload)
+
+
+def build_0x0a05() -> bytes:
+    """构造 0x0A05 敌方增益帧 (5×7B + 8B = 36B)"""
+    # 每个机器人: uint8 hp_regen, int16 cooldown, uint8 defense, int8 penalty, uint16 attack
+    # sentry 多一个 uint8 posture
+    hero    = struct.pack('<BhBbH', 5, -10, 50, -5, 20)   # defense=50
+    eng     = struct.pack('<BhBbH', 3, 0, 80, -3, 10)     # defense=80
+    inf3    = struct.pack('<BhBbH', 4, -5, 100, -4, 30)   # defense=100 → 无敌
+    inf4    = struct.pack('<BhBbH', 4, -5, 60, -4, 30)    # defense=60
+    sentry  = struct.pack('<BhBbHB', 6, -8, 70, -6, 25, 1)  # defense=70, posture=1
+    payload = hero + eng + inf3 + inf4 + sentry
+    return build_frame(0x0A05, payload)
+
+
 def build_0x0a06(key1=ord('A'), key2=ord('B'), key3=ord('C'),
                  key4=ord('D'), key5=ord('E'), key6=ord('F')) -> bytes:
     """构造 0x0A06 干扰波密钥帧"""
@@ -173,6 +206,33 @@ def main():
             info_sock.send(frame_0a01)
             print(f'[#{seq}] 信息波 0x0A01 ({len(frame_0a01)}B): '
                   f'hero=({1000+offset},{2000+offset}) ...')
+
+            # 发送 0x0A02 敌方血量
+            hp_offset = (seq % 5) * 100
+            frame_0a02 = build_0x0a02(
+                hero_hp=2000 - hp_offset, eng_hp=1500,
+                inf3_hp=1800, inf4_hp=1800, sentry_hp=600,
+            )
+            info_sock.send(frame_0a02)
+            print(f'[#{seq}] 信息波 0x0A02 ({len(frame_0a02)}B): hero_hp={2000-hp_offset}')
+
+            # 发送 0x0A03 敌方弹药
+            frame_0a03 = build_0x0a03(
+                hero_ammo=50, inf3_ammo=100 - hp_offset // 10,
+                inf4_ammo=100, air_ammo=30, sentry_ammo=200,
+            )
+            info_sock.send(frame_0a03)
+            print(f'[#{seq}] 信息波 0x0A03 ({len(frame_0a03)}B): inf3_ammo={100 - hp_offset // 10}')
+
+            # 发送 0x0A04 敌方金币/占领
+            frame_0a04 = build_0x0a04(gold=500 + seq * 10, total_gold=1200 + seq * 10)
+            info_sock.send(frame_0a04)
+            print(f'[#{seq}] 信息波 0x0A04 ({len(frame_0a04)}B): gold={500 + seq * 10}')
+
+            # 发送 0x0A05 敌方增益
+            frame_0a05 = build_0x0a05()
+            info_sock.send(frame_0a05)
+            print(f'[#{seq}] 信息波 0x0A05 ({len(frame_0a05)}B): inf3_defense=100 (invulnerable)')
 
             # 发送 0x0A06 干扰波密钥
             frame_0a06 = build_0x0a06(

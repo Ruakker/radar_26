@@ -15,8 +15,25 @@ for win in $(tmux list-windows -t "$SESSION" -F "#{window_index}"); do
     tmux send-keys -t "$SESSION:$win" C-c
 done
 
-# 等待进程退出
-sleep 2
+# 等待进程真正退出（轮询最多 5 秒）
+for i in $(seq 1 10); do
+    if ! tmux list-windows -t "$SESSION" -F "#{window_name}" 2>/dev/null | grep -q .; then
+        break
+    fi
+    # 检查窗口内是否还有非 bash 进程
+    alive=false
+    for win in $(tmux list-windows -t "$SESSION" -F "#{window_index}" 2>/dev/null); do
+        pane_pid=$(tmux display-message -t "$SESSION:$win" -p '#{pane_pid}' 2>/dev/null)
+        if [ -n "$pane_pid" ] && ps --ppid "$pane_pid" --no-headers 2>/dev/null | grep -qv bash; then
+            alive=true
+            break
+        fi
+    done
+    if [ "$alive" = false ]; then
+        break
+    fi
+    sleep 0.5
+done
 
 # 销毁会话
 tmux kill-session -t "$SESSION" 2>/dev/null || true

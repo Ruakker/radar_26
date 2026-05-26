@@ -82,7 +82,7 @@ field:
 debug:
   inference_video: false               # 是否启用视频推理
   # video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/7.27-哈工深.mp4"  # 视频源路径
-  video_source: "/home/hero/Downloads/华农雷达视角/5.16_18/bo2.30.270..._lan.mp4"  # 视频源路径
+  video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/华农雷达视角/5.16_18/bo2.30.270..._lan.mp4"  # 视频源路径
 
   inference_ros_image: false          # 是否启用ROS图像推理
   ros_image_topic: "/radar_camera/image_raw"   # ROS图像话题名称

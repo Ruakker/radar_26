@@ -1,6 +1,7 @@
 #ifndef __HREF_ID_H__
 #define __HREF_ID_H__
 
+#include <stdint.h>
 #if defined __arm__
 #include <rtthread.h>
 #include <rtdevice.h>
@@ -107,7 +108,7 @@ typedef __packed struct
 }custom_info_t;
 
 /* 多机通信 ID0x01~0x99(0x301) */
-#define LEN_COM_opponent_position 24 // 0x01
+#define LEN_COM_opponent_position 66 // 0x01
 
 typedef enum
 {
@@ -122,7 +123,7 @@ static const int get_com_length[] = {
 #define GET_COM_LENGTH(id) \
     (((id) > 0x00 && (id) < Com_ID_NUM) ? get_com_length[(id)] : 0)
 
-/* 多机通信-对方机器人位置数据 */
+/* 多机通信-对方机器人数据 */
 typedef __packed struct 
 { 
     uint16_t opponent_hero_position_x;
@@ -137,6 +138,30 @@ typedef __packed struct
     uint16_t opponent_aerial_position_y;
     uint16_t opponent_sentry_position_x;
     uint16_t opponent_sentry_position_y;
+    uint8_t mark_progress;        // bit0~5, 对方机器人标记进度
+    float position_timeout;
+
+    uint16_t opponent_hero_health;
+    uint16_t opponent_engineer_health;
+    uint16_t opponent_infantry_3_health;
+    uint16_t opponent_infantry_4_health;
+    uint16_t opponent_sentry_health;
+    float health_timeout;
+
+    uint8_t invunerable_status;      // bit0~5, 对方机器人无敌状态（aerial 默认无敌）
+    uint16_t invunerable_timeout;
+
+    uint8_t opponent_gold;
+    float gold_timeout;
+
+    uint16_t opponent_hero_ammo;
+    uint16_t opponent_infantry_3_ammo;
+    uint16_t opponent_infantry_4_ammo;
+    uint16_t opponent_aerial_ammo;
+    uint16_t opponent_sentry_ammo;
+    float ammo_timeout;
+
+    uint8_t dart_warning;      // 0: 未开闸门， 1: 开闸门
 }com_opponent_position_t;
 
 /*命令码数据段长度与ID*/

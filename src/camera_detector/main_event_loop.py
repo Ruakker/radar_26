@@ -36,13 +36,15 @@ class MainEventLoop:
         8: 9,   # R4
         9: 11,  # R7
     }
-    DIVISION_PREFIXES = [
+    _OPPONENT_PREFIXES = [
         "opponent_hero_position",
         "opponent_engineer_position",
         "opponent_infantry_3_position",
         "opponent_infantry_4_position",
         "opponent_aerial_position",
         "opponent_sentry_position",
+    ]
+    _ALLY_PREFIXES = [
         "ally_hero_position",
         "ally_engineer_position",
         "ally_infantry_3_position",
@@ -50,6 +52,12 @@ class MainEventLoop:
         "ally_aerial_position",
         "ally_sentry_position",
     ]
+
+    @property
+    def DIVISION_PREFIXES(self):
+        if self.faction == FACTION.BLUE:
+            return self._ALLY_PREFIXES + self._OPPONENT_PREFIXES
+        return self._OPPONENT_PREFIXES + self._ALLY_PREFIXES
 
     def __init__(self, camera, referee: RefereeRosClient):
         # print(f"In initializer: {calibrated_R}, {calibrated_T}")
@@ -156,7 +164,11 @@ class MainEventLoop:
             config = yaml.safe_load(open("config/guess_pts.yaml", "r"))
             pts = config.get("guess_points", {}).get("E6", [])
             if pts:
-                return int(pts[0][0] * 100), int(pts[0][1] * 100)
+                x, y = pts[0][0], pts[0][1]
+                if self.faction == FACTION.BLUE:
+                    x = 28.0 - x
+                    y = 15.0 - y
+                return int(x * 100), int(y * 100)
         except Exception:
             pass
         return None
@@ -168,9 +180,14 @@ class MainEventLoop:
         enemy_idx = self._enemy_aerial_division_idx()
         aerial_info = getattr(self.referee, "enemy_aerial_dart_info", None)
         if aerial_info is not None and aerial_info.enemy_aerial_valid:
+            ax = aerial_info.enemy_aerial_x
+            ay = aerial_info.enemy_aerial_y
+            if self.faction == FACTION.BLUE:
+                ax = 28.0 - ax
+                ay = 15.0 - ay
             self.divisions_pos[enemy_idx] = RefereeDivision2dPosition(
-                x=int(aerial_info.enemy_aerial_x * 100),
-                y=int(aerial_info.enemy_aerial_y * 100),
+                x=int(ax * 100),
+                y=int(ay * 100),
                 is_valid=True,
             )
         else:

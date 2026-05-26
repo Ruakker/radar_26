@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -10,6 +11,7 @@
 #include "radar_interfaces/msg/game_robot_hp.hpp"
 #include "radar_interfaces/msg/game_status.hpp"
 #include "radar_interfaces/msg/radar_map_data.hpp"
+#include "radar_interfaces/msg/radar_custom_cmd.hpp"
 #include "radar_interfaces/msg/radar_info.hpp"
 #include "radar_interfaces/msg/radar_mark_progress.hpp"
 #include "radar_interfaces/msg/robot_status.hpp"
@@ -90,6 +92,8 @@ private:
 
     // 雷达决策
     rclcpp::Subscription<radar_interfaces::msg::RadarMapData>::SharedPtr radar_map_data_sub_;
+    rclcpp::Subscription<radar_interfaces::msg::RadarCustomCmd>::SharedPtr radar_custom_cmd_sub_;
+    std::atomic<uint8_t> dart_warning_{0};
 
     // ZMQ DJI 协议解析器（独立于串口路径）
     ZmqDjiParser zmq_parser_;
@@ -100,6 +104,22 @@ private:
     opponent_position_t zmq_opponent_pos_{};
     std::chrono::steady_clock::time_point zmq_opponent_pos_time_{};
     int sdr_pos_timeout_ms_{1000};
+
+    // 0x0A02 敌方血量
+    opponent_health_t zmq_opponent_health_{};
+    std::chrono::steady_clock::time_point zmq_opponent_health_time_{};
+
+    // 0x0A03 敌方弹药
+    opponent_ammo_t zmq_opponent_ammo_{};
+    std::chrono::steady_clock::time_point zmq_opponent_ammo_time_{};
+
+    // 0x0A04 敌方占领/金币状态
+    opponent_team_status_t zmq_opponent_team_status_{};
+    std::chrono::steady_clock::time_point zmq_opponent_team_status_time_{};
+
+    // 0x0A05 敌方增益（用于无敌状态判断）
+    opponent_buffs_t zmq_opponent_buffs_{};
+    std::chrono::steady_clock::time_point zmq_opponent_buffs_time_{};
 
     // 双倍易伤触发状态机
     enum class TriggerState { IDLE, TRIGGERING };

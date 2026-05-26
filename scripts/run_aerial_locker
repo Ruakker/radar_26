@@ -12,6 +12,7 @@ SESSION="aerial_locker"
 if tmux has-session -t "$SESSION" 2>/dev/null; then
     echo "检测到已有会话，先优雅停止..."
     "$PROJECT_ROOT/scripts/kill_aerial_locker"
+    sleep 2
 fi
 
 tmux new-session -d -s "$SESSION" -n "robot_description" \

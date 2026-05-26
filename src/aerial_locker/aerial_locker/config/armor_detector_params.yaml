@@ -4,8 +4,8 @@
     target_frame: odom
 
     use_trt: false # true: TRT推理预检, false: 传统检测全图处理
-    detect_color: ["BLUE"] # ["RED", "BLUE", "PURPLE"]
-    binary_thres: 40
+    detect_color: ["RED"] # ["RED", "BLUE", "PURPLE"]
+    binary_thres: 80
 
     use_subpix: true # 使用cornerSubPix亚像素优化四角点
 
@@ -19,14 +19,14 @@
       min_ratio: 0.4 # 灯条横边比竖边
       max_ratio: 2.5
       max_angle: 40.0 # 正放时为 0 度
-      min_area: 30.0
+      min_area: 50.0
       max_area: 1000.0 # <= 0 表示不限制上限
       min_quad_coverage: 0.5 # contour_area / quad_area 下限
       max_quad_coverage: 1.5 # contour_area / quad_area 上限
       max_opposite_length_ratio_diff: 0.55 # 对边长度归一化差值上限
       max_opposite_angle_diff_deg: 35.0 # 对边方向角差上限（度）
       poly_epsilon_ratio: 0.10 # approxPolyDP 拟合系数
-      max_lights: 10 # ROI 内最多保留的候选灯条数
+      max_lights: 999 # ROI 内最多保留的候选灯条数
       color_diff_thresh: 100
       purple_intensity_thresh: 0
 
@@ -35,13 +35,13 @@
       # 42 / 8 = 5.25
       min_center_distance: 3.0
       max_center_distance: 8.0
-      max_angle: 25.0 # 上下连线相对竖直方向夹角上限（度）
-      max_horizontal_offset: 0.5 # 归一化横向偏移上限
-      max_parallel_angle_diff: 20.0 # 上下灯条水平轴夹角上限（度）
-      min_width_ratio: 0.6 # 上下灯条宽度比下限
-      max_collinear_dev: 1.0 # 共线性偏差上限 (×avg_light_width)
-      max_spacing_ratio_diff: 0.3 # 上下灯条间距比偏离中位数的相对比例上限
-      max_adjacent_ratio_diff: 0.3 # 相邻armor中心距比偏离中位数的相对比例上限
+      max_angle: 35.0 # 上下连线相对竖直方向夹角上限（度）
+      max_horizontal_offset: 0.8 # 归一化横向偏移上限
+      max_parallel_angle_diff: 30.0 # 上下灯条水平轴夹角上限（度）
+      min_width_ratio: 0.4 # 上下灯条宽度比下限
+      max_collinear_dev: 1.5 # 共线性偏差上限 (×avg_light_width)
+      max_spacing_ratio_diff: 0.5 # 上下灯条间距比偏离中位数的相对比例上限
+      max_adjacent_ratio_diff: 0.5 # 相邻armor中心距比偏离中位数的相对比例上限
 
     trt:
       engine_path: "package://armor_detector/model/armor.engine"
