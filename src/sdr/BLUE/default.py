@@ -159,7 +159,7 @@ class default(gr.top_block):
                 decimation=13,
                 taps=[],
                 fractional_bw=0)
-        self.iio_pluto_source_0 = iio.fmcomms2_source_fc32('ip:192.168.3.1' if 'ip:192.168.3.1' else iio.get_pluto_uri(), [True, True], 32768)
+        self.iio_pluto_source_0 = iio.fmcomms2_source_fc32('ip:192.168.2.1' if 'ip:192.168.2.1' else iio.get_pluto_uri(), [True, True], 32768)
         self.iio_pluto_source_0.set_len_tag_key('packet_len')
         self.iio_pluto_source_0.set_frequency(center_frequency)
         self.iio_pluto_source_0.set_samplerate(samp_rate*4)
@@ -291,8 +291,8 @@ class default(gr.top_block):
         self.blocks_complex_to_mag_squared_0 = blocks.complex_to_mag_squared(1)
         self.blocks_add_const_vxx_0_0_1 = blocks.add_const_ff(-0.45)
         self.blocks_add_const_vxx_0_0_0 = blocks.add_const_ff(-0.45)
-        self.blocks_add_const_vxx_0_0 = blocks.add_const_ff(-5)
-        self.blocks_add_const_vxx_0 = blocks.add_const_ff(-5)
+        self.blocks_add_const_vxx_0_0 = blocks.add_const_ff(-0.45)
+        self.blocks_add_const_vxx_0 = blocks.add_const_ff(-0.45)
         self.analog_simple_squelch_cc_0_0_0 = analog.simple_squelch_cc(-60, 0.1)
         self.analog_quadrature_demod_cf_0_0_0_1 = analog.quadrature_demod_cf(samp_rate/(2*math.pi*f_delta))
         self.analog_quadrature_demod_cf_0_0_0_0 = analog.quadrature_demod_cf(samp_rate_one/(2*math.pi*f_delta_one))

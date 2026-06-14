@@ -45,7 +45,7 @@ class PixelToWorld:
         self.scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(self.mesh))
 
     @classmethod
-    def build_from_config(self, config):
+    def build_from_config(cls, config):
         pixel_world_transform = PixelToWorld(
             camera_matrix=np.array(config["transform"]["K"]),
             R=np.array(config["transform"]["R"]),
@@ -56,7 +56,7 @@ class PixelToWorld:
         return pixel_world_transform
 
     @classmethod
-    def build_from_config_and_extrinsics(self, config, R, T):
+    def build_from_config_and_extrinsics(cls, config, R, T):
         pixel_world_transform = PixelToWorld(
             camera_matrix=np.array(config["transform"]["K"]),
             R=np.array(R),  # Calibrated R

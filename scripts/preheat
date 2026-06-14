@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# ============================================================
+# 页面缓存预热脚本
+# 将关键文件读入内存，加速首次冷启动
+#
+# 用法:
+#   scripts/preheat          # 预热所有关键文件
+#   scripts/preheat --dry    # 仅显示预热文件列表，不执行
+# ============================================================
+
+set -e
+
+SCRIPT_PATH="${BASH_SOURCE[0]}"
+while [ -L "$SCRIPT_PATH" ]; do
+    SCRIPT_PATH="$(readlink "$SCRIPT_PATH")"
+    [[ "$SCRIPT_PATH" != /* ]] && SCRIPT_PATH="$(dirname "${BASH_SOURCE[0]}")/$SCRIPT_PATH"
+done
+PROJECT_ROOT="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
+VENV_LIB="$PROJECT_ROOT/.venv/lib/python3.10/site-packages"
+
+DRY_RUN=false
+[[ "${1:-}" == "--dry" ]] && DRY_RUN=true
+
+# 收集需要预热的文件
+FILES=()
+
+# --- PyTorch 核心库 (~947MB 全部预热) ---
+TORCH_LIB="$VENV_LIB/torch/lib"
+if [ -d "$TORCH_LIB" ]; then
+    for f in "$TORCH_LIB"/*.so; do
+        [ -f "$f" ] && FILES+=("$f")
+    done
+fi
+
+# --- TensorRT ---
+TRT_LIB="$VENV_LIB/tensorrt_bindings/tensorrt.so"
+[ -f "$TRT_LIB" ] && FILES+=("$TRT_LIB")
+
+# --- OpenCV ---
+OPENCV_SO=$(find "$VENV_LIB" -name "cv2*.so" -path "*/cv2/*" 2>/dev/null | head -1)
+[ -n "$OPENCV_SO" ] && FILES+=("$OPENCV_SO")
+
+# --- PyQt5 ---
+PYQT5_DIR="$VENV_LIB/PyQt5"
+if [ -d "$PYQT5_DIR" ]; then
+    for f in "$PYQT5_DIR"/*.so; do
+        [ -f "$f" ] && FILES+=("$f")
+    done
+fi
+
+# --- 海康威视 MVS SDK ---
+MVS_LIB="/opt/MVS/lib/64"
+if [ -d "$MVS_LIB" ]; then
+    for f in "$MVS_LIB"/*.so; do
+        [ -f "$f" ] && FILES+=("$f")
+    done
+fi
+
+# --- camera_detector TensorRT engine 文件 ---
+ENGINE_DIR="$PROJECT_ROOT/src/camera_detector/weights"
+for name in car_v0.33.engine armor_v0.4.engine MobileNet_v0.2.pth; do
+    [ -f "$ENGINE_DIR/$name" ] && FILES+=("$ENGINE_DIR/$name")
+done
+
+# --- aerial_locker TensorRT engine ---
+AERIAL_ENGINE="$PROJECT_ROOT/src/aerial_locker/armor_detector/model/armor.engine"
+[ -f "$AERIAL_ENGINE" ] && FILES+=("$AERIAL_ENGINE")
+
+# --- 场地网格文件 ---
+FIELD_DIR="$PROJECT_ROOT/src/camera_detector/field"
+if [ -d "$FIELD_DIR" ]; then
+    for f in "$FIELD_DIR"/*.PLY "$FIELD_DIR"/*.ply; do
+        [ -f "$f" ] && FILES+=("$f")
+    done
+fi
+
+# --- 场地关键点文件 ---
+KEYPOINT_DIR="$PROJECT_ROOT/src/camera_detector/transform"
+if [ -d "$KEYPOINT_DIR" ]; then
+    for f in "$KEYPOINT_DIR"/keypoint_*.txt; do
+        [ -f "$f" ] && FILES+=("$f")
+    done
+fi
+
+# --- ROS2 核心库 ---
+ROS_LIB="/opt/ros/humble/lib"
+if [ -d "$ROS_LIB" ]; then
+    for f in "$ROS_LIB"/librclcpp.so "$ROS_LIB"/librcl.so "$ROS_LIB"/librmw_*.so "$ROS_LIB"/libfastdds*.so; do
+        [ -f "$f" ] && FILES+=("$f")
+    done
+fi
+
+# 执行预热
+COUNT=${#FILES[@]}
+
+if $DRY_RUN; then
+    echo "=== 预热文件列表 (dry run) ==="
+    TOTAL_SIZE=0
+    for f in "${FILES[@]}"; do
+        SIZE=$(stat -c%s "$f" 2>/dev/null || echo 0)
+        SIZE_MB=$(awk "BEGIN {printf \"%.1f\", $SIZE/1048576}")
+        echo "  ${SIZE_MB}MB  $f"
+        TOTAL_SIZE=$((TOTAL_SIZE + SIZE))
+    done
+    echo ""
+    echo "共 $COUNT 个文件, 总大小 $(awk "BEGIN {printf \"%.0f\", $TOTAL_SIZE/1048576}")MB"
+else
+    START_TIME=$(date +%s%N)
+    echo "正在预热 $COUNT 个关键文件到内存..."
+    for f in "${FILES[@]}"; do
+        cat "$f" > /dev/null 2>&1 &
+    done
+    wait
+    END_TIME=$(date +%s%N)
+    ELAPSED_MS=$(( (END_TIME - START_TIME) / 1000000 ))
+    echo "预热完成: $COUNT 个文件, 耗时 ${ELAPSED_MS}ms"
+fi

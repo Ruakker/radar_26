@@ -12,7 +12,7 @@ set -e
 
 # ---------- 配置区 ----------
 # SDR 方向: RED 或 BLUE
-SDR_SIDE="BLUE"
+SDR_SIDE="RED"
 
 # 是否启动各模块 (1=启动, 0=不启动)
 ENABLE_AERIAL_LOCKER=1
@@ -23,7 +23,7 @@ ENABLE_RECORD=1
 ENABLE_SCREEN_RECORD=1
 
 # 崩溃重启等待时间 (秒)
-export RESTART_DELAY=3
+export RESTART_DELAY=1
 
 # tmux 会话名
 SESSION="hero_radar"
@@ -54,6 +54,9 @@ echo "=========================================="
 echo " HERO Radar 启动"
 echo " SDR 方向: $SDR_SIDE"
 echo "=========================================="
+
+# ---------- 预热关键文件到页面缓存 ----------
+# "$PROJECT_ROOT/scripts/preheat"
 
 # ---------- 日志目录 ----------
 export LOG_DIR="$HOME/projects/record/logs/$(date '+%Y%m%d_%H%M%S')"
@@ -92,16 +95,6 @@ if [ "$ENABLE_AERIAL_LOCKER" = "1" ]; then
     add_window "solver"        ros2 launch armor_solver armor_solver.launch.py
 fi
 
-# --- camera_detector (独立 Python 进程) ---
-if [ "$ENABLE_CAMERA_DETECTOR" = "1" ]; then
-    tmux new-window -t "$SESSION" -n "camera_det" \
-        "source $PROJECT_ROOT/install/setup.bash && \
-         export PYTHONPATH=\$PYTHONPATH:$PROJECT_ROOT/src && \
-         export QT_QPA_PLATFORM_PLUGIN_PATH=$PROJECT_ROOT/.venv/lib/python3.10/site-packages/PyQt5/Qt5/plugins && \
-         cd $PROJECT_ROOT/src/camera_detector && \
-         LOG_NAME=camera_det PYTHONUNBUFFERED=1 $WRAPPER $PYTHON_EXEC main.py --config config/params.yaml --device_config config/device.yaml; exec bash"
-fi
-
 # --- referee_comm ---
 if [ "$ENABLE_REFEREE_COMM" = "1" ]; then
     add_window "referee" ros2 launch referee_comm referee_comm.launch.py
@@ -123,6 +116,16 @@ fi
 if [ "$ENABLE_SCREEN_RECORD" = "1" ]; then
     tmux new-window -t "$SESSION" -n "screen_rec" \
         "$PROJECT_ROOT/scripts/start_screen_record 2>&1 | awk '{ print strftime(\"[%Y-%m-%d %H:%M:%S]\"), \$0; fflush() }' | tee -a \"$LOG_DIR/screen_rec.log\"; exec bash"
+fi
+
+# --- camera_detector (独立 Python 进程) ---
+if [ "$ENABLE_CAMERA_DETECTOR" = "1" ]; then
+    tmux new-window -t "$SESSION" -n "camera_det" \
+        "source $PROJECT_ROOT/install/setup.bash && \
+         export PYTHONPATH=\$PYTHONPATH:$PROJECT_ROOT/src && \
+         export QT_QPA_PLATFORM_PLUGIN_PATH=$PROJECT_ROOT/.venv/lib/python3.10/site-packages/PyQt5/Qt5/plugins && \
+         cd $PROJECT_ROOT/src/camera_detector && \
+         LOG_NAME=camera_det PYTHONUNBUFFERED=1 $WRAPPER $PYTHON_EXEC main.py --config config/params.yaml --device_config config/device.yaml; exec bash"
 fi
 
 sleep 0.5

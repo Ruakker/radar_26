@@ -416,15 +416,29 @@ class RadarStationMainWindow(QMainWindow):
         self.status_timer.start(100)  # 1秒更新一次
 
     def start_tracking(self):
-        # if self.calibrated_R is not None and self.calibrated_T is not None:
         from main_event_loop import MainEventLoop
         self.main_event_loop: MainEventLoop = MainEventLoop._instance
         self.main_event_loop.set_calibrated_param(
             self.calibrated_R, self.calibrated_T
         )
 
+        if not self.main_event_loop._tracker_ready:
+            self.start_tracking_btn.setText("模型加载中，请稍候...")
+            self.start_tracking_btn.setEnabled(False)
+            self._wait_for_tracker = QTimer()
+            self._wait_for_tracker.timeout.connect(self._check_tracker_ready)
+            self._wait_for_tracker.start(500)
+            return
+
+        self._do_start_tracking()
+
+    def _check_tracker_ready(self):
+        if self.main_event_loop._tracker_ready:
+            self._wait_for_tracker.stop()
+            self._do_start_tracking()
+
+    def _do_start_tracking(self):
         self.main_event_loop.run()
-        # 禁用按钮，避免重复启动
         self.start_tracking_btn.setEnabled(False)
         self.start_tracking_btn.setText("雷达站运行中...")
         # else:

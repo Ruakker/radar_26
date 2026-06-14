@@ -50,7 +50,7 @@ class blk(gr.basic_block):
         while in_idx < len(in_bits) and out_idx < len(out_bytes):
             
             # 安全判定：大于0即为1
-            bit = 1 if in_bits[in_idx] > 0 else 0
+            bit = 0 if in_bits[in_idx] > 0 else 1
             in_idx += 1
             
             if self.state == 0:

@@ -8,8 +8,8 @@
       sigma2_q_y: 10.0
       sigma2_q_z: 10.0
 
-      r_y: 1e-6
-      r_p: 1e-6
+      r_y: 5e-6
+      r_p: 5e-6
       r_d: 0.1
 
     tracker:

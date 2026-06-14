@@ -1,0 +1,26 @@
+image_width: 2048
+image_height: 2048
+camera_name: gimbal_camera
+camera_matrix:
+  rows: 3
+  cols: 3
+  data: [24221.16301,     0.     ,  1011.55624,
+             0.     , 24185.56654,  1128.78288,
+             0.     ,     0.     ,     1.     ]
+distortion_model: plumb_bob
+distortion_coefficients:
+  rows: 1
+  cols: 5
+  data: [0.0, 0.0, 0.0, 0.0, 0.0]
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data: [1., 0., 0.,
+         0., 1., 0.,
+         0., 0., 1.]
+projection_matrix:
+  rows: 3
+  cols: 4
+  data: [24293.94141,     0.     ,  1011.08084,     0.     ,
+             0.     , 24256.66797,  1128.05762,     0.     ,
+             0.     ,     0.     ,     1.     ,     0.     ]

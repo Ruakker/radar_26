@@ -48,11 +48,10 @@ RefereeCommNode::RefereeCommNode()
         []() -> radar_cmd_info_t {
             if (!instance) return radar_cmd_info_t{};
             std::lock_guard<std::mutex> lock(instance->radar_cmd_mutex_);
-            RCLCPP_INFO(instance->get_logger(), "Sent radar command, password: %c%c%c%c%c%c, reversed=%u",
+            RCLCPP_INFO(instance->get_logger(), "Sent radar command, password: %c%c%c%c%c%c",
                         instance->radar_cmd_data_.password_1, instance->radar_cmd_data_.password_2,
                         instance->radar_cmd_data_.password_3, instance->radar_cmd_data_.password_4,
-                        instance->radar_cmd_data_.password_5, instance->radar_cmd_data_.password_6,
-                        instance->key_flipped_ ? 1 : 0);
+                        instance->radar_cmd_data_.password_5, instance->radar_cmd_data_.password_6);
             return instance->radar_cmd_data_;
         },
         []() -> radar_map_robot_data_t {
@@ -105,13 +104,12 @@ RefereeCommNode::RefereeCommNode()
         auto* key = static_cast<opponent_key_t*>(data);
         std::lock_guard<std::mutex> lock(instance->radar_cmd_mutex_);
         instance->radar_cmd_data_.password_cmd = 2;  // 将破解密钥提交给服务器验证
-        instance->raw_key_[0] = key->opponent_key_1;
-        instance->raw_key_[1] = key->opponent_key_2;
-        instance->raw_key_[2] = key->opponent_key_3;
-        instance->raw_key_[3] = key->opponent_key_4;
-        instance->raw_key_[4] = key->opponent_key_5;
-        instance->raw_key_[5] = key->opponent_key_6;
-        instance->apply_key_to_cmd();
+        instance->radar_cmd_data_.password_1 = key->opponent_key_1;
+        instance->radar_cmd_data_.password_2 = key->opponent_key_2;
+        instance->radar_cmd_data_.password_3 = key->opponent_key_3;
+        instance->radar_cmd_data_.password_4 = key->opponent_key_4;
+        instance->radar_cmd_data_.password_5 = key->opponent_key_5;
+        instance->radar_cmd_data_.password_6 = key->opponent_key_6;
         RCLCPP_INFO(instance->get_logger(), "Received opponent key: [%c%c%c%c%c%c]",
                     key->opponent_key_1, key->opponent_key_2, key->opponent_key_3,
                     key->opponent_key_4, key->opponent_key_5, key->opponent_key_6);
@@ -246,14 +244,6 @@ RefereeCommNode::RefereeCommNode()
         }
     });
 
-    // 干扰波密钥翻转定时器（8秒，冷却10秒内交替发送正反序）
-    key_flip_timer_ = this->create_wall_timer(8s, [this]() {
-        std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
-        key_flipped_ = !key_flipped_;
-        apply_key_to_cmd();
-        RCLCPP_INFO(this->get_logger(), "Key order flipped: %s", key_flipped_ ? "reversed" : "normal");
-    });
-
     RCLCPP_INFO(this->get_logger(), "Referee Comm Node started");
 }
 
@@ -282,10 +272,7 @@ void RefereeCommNode::notify_difficulty_change(uint8_t difficulty) {
     if (difficulty > last_difficulty_level_) {
         std::lock_guard<std::mutex> lock(radar_cmd_mutex_);
         radar_cmd_data_.password_cmd = 0;
-        key_flipped_ = false;
-        apply_key_to_cmd();
-        key_flip_timer_->reset();
-        RCLCPP_INFO(this->get_logger(), "Difficulty increased %u -> %u, reset password_cmd & key order", last_difficulty_level_, difficulty);
+        RCLCPP_INFO(this->get_logger(), "Difficulty increased %u -> %u, reset password_cmd", last_difficulty_level_, difficulty);
     }
     last_difficulty_level_ = difficulty;
     send_difficulty(difficulty);
@@ -299,8 +286,6 @@ void RefereeCommNode::on_game_status_update(uint8_t game_progress, uint16_t stag
     if (game_progress == 3) {
         radar_cmd_value_ = 0;
         memset(&radar_cmd_data_, 0, sizeof(radar_cmd_data_));
-        memset(raw_key_, 0, sizeof(raw_key_));
-        key_flipped_ = false;
         trigger_state_ = TriggerState::IDLE;
         fire_state_ = false;
         dart_warning_ = 0;
@@ -407,25 +392,6 @@ void RefereeCommNode::execute_trigger() {
     RCLCPP_INFO(this->get_logger(), "Triggering double vulnerability: radar_cmd=%u", radar_cmd_data_.radar_cmd);
 }
 
-void RefereeCommNode::apply_key_to_cmd() {
-    // 调用前需已持有 radar_cmd_mutex_
-    if (key_flipped_) {
-        radar_cmd_data_.password_1 = raw_key_[5];
-        radar_cmd_data_.password_2 = raw_key_[4];
-        radar_cmd_data_.password_3 = raw_key_[3];
-        radar_cmd_data_.password_4 = raw_key_[2];
-        radar_cmd_data_.password_5 = raw_key_[1];
-        radar_cmd_data_.password_6 = raw_key_[0];
-    } else {
-        radar_cmd_data_.password_1 = raw_key_[0];
-        radar_cmd_data_.password_2 = raw_key_[1];
-        radar_cmd_data_.password_3 = raw_key_[2];
-        radar_cmd_data_.password_4 = raw_key_[3];
-        radar_cmd_data_.password_5 = raw_key_[4];
-        radar_cmd_data_.password_6 = raw_key_[5];
-    }
-}
-
 // ===== Fire Flag =====
 
 void RefereeCommNode::update_fire_flag() {
@@ -466,49 +432,49 @@ void RefereeCommNode::send_com_opponent_position_impl(const radar_map_robot_data
     pos.opponent_aerial_position_y     = data.opponent_aerial_position_y;
     pos.opponent_sentry_position_x     = data.opponent_sentry_position_x;
     pos.opponent_sentry_position_y     = data.opponent_sentry_position_y;
-    pos.position_timeout = elapsed_sec(zmq_opponent_pos_time_);
+    // pos.position_timeout = elapsed_sec(zmq_opponent_pos_time_);
 
-    // 标记进度（bit0~5 对应对方 hero/engineer/infantry3/infantry4/aerial/sentry）
-    pos.mark_progress = static_cast<uint8_t>(
-        (radar_mark_progress_msg_.mark_progress[0] << 0) |
-        (radar_mark_progress_msg_.mark_progress[1] << 1) |
-        (radar_mark_progress_msg_.mark_progress[2] << 2) |
-        (radar_mark_progress_msg_.mark_progress[3] << 3) |
-        (radar_mark_progress_msg_.mark_progress[4] << 4) |
-        (radar_mark_progress_msg_.mark_progress[5] << 5));
+    // // 标记进度（bit0~5 对应对方 hero/engineer/infantry3/infantry4/aerial/sentry）
+    // pos.mark_progress = static_cast<uint8_t>(
+    //     (radar_mark_progress_msg_.mark_progress[0] << 0) |
+    //     (radar_mark_progress_msg_.mark_progress[1] << 1) |
+    //     (radar_mark_progress_msg_.mark_progress[2] << 2) |
+    //     (radar_mark_progress_msg_.mark_progress[3] << 3) |
+    //     (radar_mark_progress_msg_.mark_progress[4] << 4) |
+    //     (radar_mark_progress_msg_.mark_progress[5] << 5));
 
-    // 血量（来自 0x0A02）
-    pos.opponent_hero_health       = zmq_opponent_health_.opponent_hero_health;
-    pos.opponent_engineer_health   = zmq_opponent_health_.opponent_engineer_health;
-    pos.opponent_infantry_3_health = zmq_opponent_health_.opponent_infantry_3_health;
-    pos.opponent_infantry_4_health = zmq_opponent_health_.opponent_infantry_4_health;
-    pos.opponent_sentry_health     = zmq_opponent_health_.opponent_sentry_health;
-    pos.health_timeout = elapsed_sec(zmq_opponent_health_time_);
+    // // 血量（来自 0x0A02）
+    // pos.opponent_hero_health       = zmq_opponent_health_.opponent_hero_health;
+    // pos.opponent_engineer_health   = zmq_opponent_health_.opponent_engineer_health;
+    // pos.opponent_infantry_3_health = zmq_opponent_health_.opponent_infantry_3_health;
+    // pos.opponent_infantry_4_health = zmq_opponent_health_.opponent_infantry_4_health;
+    // pos.opponent_sentry_health     = zmq_opponent_health_.opponent_sentry_health;
+    // pos.health_timeout = elapsed_sec(zmq_opponent_health_time_);
 
-    // 无敌状态（0x0A05 防御增益 == 100 → bit置1）
-    pos.invunerable_status = static_cast<uint8_t>(
-        ((zmq_opponent_buffs_.opponent_hero_defense       == 100) << 0) |
-        ((zmq_opponent_buffs_.opponent_engineer_defense   == 100) << 1) |
-        ((zmq_opponent_buffs_.opponent_infantry3_defense  == 100) << 2) |
-        ((zmq_opponent_buffs_.opponent_infantry4_defense  == 100) << 3) |
-        (                                                         1  << 4) |  // aerial 默认无敌
-        ((zmq_opponent_buffs_.opponent_sentry_defense     == 100) << 5));
-    pos.invunerable_timeout = static_cast<uint16_t>(elapsed_sec(zmq_opponent_buffs_time_));
+    // // 无敌状态（0x0A05 防御增益 == 100 → bit置1）
+    // pos.invunerable_status = static_cast<uint8_t>(
+    //     ((zmq_opponent_buffs_.opponent_hero_defense       == 100) << 0) |
+    //     ((zmq_opponent_buffs_.opponent_engineer_defense   == 100) << 1) |
+    //     ((zmq_opponent_buffs_.opponent_infantry3_defense  == 100) << 2) |
+    //     ((zmq_opponent_buffs_.opponent_infantry4_defense  == 100) << 3) |
+    //     (                                                      1  << 4) |  // aerial 默认无敌
+    //     ((zmq_opponent_buffs_.opponent_sentry_defense     == 100) << 5));
+    // pos.invunerable_timeout = elapsed_sec(zmq_opponent_buffs_time_);
 
-    // 金币（来自 0x0A04）
-    pos.opponent_gold = static_cast<uint8_t>(zmq_opponent_team_status_.opponent_gold);
-    pos.gold_timeout = elapsed_sec(zmq_opponent_team_status_time_);
+    // // 金币（来自 0x0A04）
+    // pos.opponent_gold = static_cast<uint8_t>(zmq_opponent_team_status_.opponent_gold);
+    // pos.gold_timeout = elapsed_sec(zmq_opponent_team_status_time_);
 
-    // 弹药（来自 0x0A03）
-    pos.opponent_hero_ammo       = zmq_opponent_ammo_.opponent_hero_ammo;
-    pos.opponent_infantry_3_ammo = zmq_opponent_ammo_.opponent_infantry_3_ammo;
-    pos.opponent_infantry_4_ammo = zmq_opponent_ammo_.opponent_infantry_4_ammo;
-    pos.opponent_aerial_ammo     = zmq_opponent_ammo_.opponent_aerial_ammo;
-    pos.opponent_sentry_ammo     = zmq_opponent_ammo_.opponent_sentry_ammo;
-    pos.ammo_timeout = elapsed_sec(zmq_opponent_ammo_time_);
+    // // 弹药（来自 0x0A03）
+    // pos.opponent_hero_ammo       = zmq_opponent_ammo_.opponent_hero_ammo;
+    // pos.opponent_infantry_3_ammo = zmq_opponent_ammo_.opponent_infantry_3_ammo;
+    // pos.opponent_infantry_4_ammo = zmq_opponent_ammo_.opponent_infantry_4_ammo;
+    // pos.opponent_aerial_ammo     = zmq_opponent_ammo_.opponent_aerial_ammo;
+    // pos.opponent_sentry_ammo     = zmq_opponent_ammo_.opponent_sentry_ammo;
+    // pos.ammo_timeout = elapsed_sec(zmq_opponent_ammo_time_);
 
-    // 飞镖闸门（来自 ROS 订阅）
-    pos.dart_warning = dart_warning_;
+    // // 飞镖闸门（来自 ROS 订阅）
+    // pos.dart_warning = dart_warning_;
 
     for (auto target : com_targets_) {
         Ref_Mult_Comunicate(target, Com_ID_opponent_position,

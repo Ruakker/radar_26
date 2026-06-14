@@ -5,17 +5,31 @@ Copyright (c) 2025 香港科技大学ENTERPRIZE战队（HKUST ENTERPRIZE Team）
 
 Licensed under the MIT License. See LICENSE file in the project root for license information.
 """
+import sys
+import traceback
+import faulthandler
+
+# C 级别崩溃 (segfault) 的堆栈跟踪，输出到 stderr
+faulthandler.enable()
+
+
+def _global_excepthook(exc_type, exc_value, exc_tb):
+    """捕获所有未处理的异常，打印到 stderr 后退出"""
+    traceback.print_exception(exc_type, exc_value, exc_tb)
+    sys.exit(1)
+
+
+sys.excepthook = _global_excepthook
+
 
 from driver.referee.referee_ros import RefereeRosClient
 from utils.config import (
     load_cfg_from_cfg_file,
     merge_cfg_from_list,
 )
-from radar_ui.core import launch
+
 import argparse
 import rclpy
-
-from main_event_loop import MainEventLoop
 
 
 def get_parser():
@@ -76,6 +90,7 @@ if __name__ == "__main__":
     referee = RefereeRosClient()
     referee.start()
 
+    from main_event_loop import MainEventLoop
     event_loop = MainEventLoop(camera=camera, referee=referee)
     camera.start_streaming()
 
@@ -86,6 +101,7 @@ if __name__ == "__main__":
     ):
         camera.start_saving_threads()
 
+    from radar_ui.core import launch
     launch(camera, referee, yaml_config)
     import time
 
@@ -95,6 +111,7 @@ if __name__ == "__main__":
             time.sleep(0.1)
     except KeyboardInterrupt:
         print("KeyboardInterrupt received, stopping...")
+    finally:
         referee.close()
         camera.stop_streaming()
         camera.stop_saving_images()

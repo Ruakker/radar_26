@@ -8,7 +8,7 @@
 #               日志写入 $LOG_DIR/$LOG_NAME.log
 #               不设置则不记录日志
 
-RESTART_DELAY="${RESTART_DELAY:-3}"
+RESTART_DELAY="${RESTART_DELAY:-1}"
 
 # 颜色定义
 RED='\033[1;31m'
@@ -45,8 +45,10 @@ while true; do
         EXIT_CODE=$?
     fi
 
-    # Ctrl+C → exit 0 (INT 已被 trap 捕获)
-    [ "$EXIT_CODE" -gt 128 ] && exit 0
+    # 只有 SIGINT (Ctrl+C, 130) 才退出不重启，其他信号都重启
+    if [ "$EXIT_CODE" -eq 130 ]; then
+        exit 0
+    fi
 
     if [ "$EXIT_CODE" -eq 0 ]; then
         echo -e "${YELLOW}[$(_ts)] Exited normally (code 0), restarting in ${RESTART_DELAY}s...${NC}"

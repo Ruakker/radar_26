@@ -108,7 +108,7 @@ typedef __packed struct
 }custom_info_t;
 
 /* 多机通信 ID0x01~0x99(0x301) */
-#define LEN_COM_opponent_position 66 // 0x01
+#define LEN_COM_opponent_position 24 // 0x01
 
 typedef enum
 {
@@ -138,30 +138,30 @@ typedef __packed struct
     uint16_t opponent_aerial_position_y;
     uint16_t opponent_sentry_position_x;
     uint16_t opponent_sentry_position_y;
-    uint8_t mark_progress;        // bit0~5, 对方机器人标记进度
-    float position_timeout;
+    // uint8_t mark_progress;        // bit0~5, 对方机器人标记进度
+    // float position_timeout;
 
-    uint16_t opponent_hero_health;
-    uint16_t opponent_engineer_health;
-    uint16_t opponent_infantry_3_health;
-    uint16_t opponent_infantry_4_health;
-    uint16_t opponent_sentry_health;
-    float health_timeout;
+    // uint16_t opponent_hero_health;
+    // uint16_t opponent_engineer_health;
+    // uint16_t opponent_infantry_3_health;
+    // uint16_t opponent_infantry_4_health;
+    // uint16_t opponent_sentry_health;
+    // float health_timeout;
 
-    uint8_t invunerable_status;      // bit0~5, 对方机器人无敌状态（aerial 默认无敌）
-    uint16_t invunerable_timeout;
+    // uint8_t invunerable_status;      // bit0~5, 对方机器人无敌状态（aerial 默认无敌）
+    // float invunerable_timeout;
 
-    uint8_t opponent_gold;
-    float gold_timeout;
+    // uint8_t opponent_gold;
+    // float gold_timeout;
 
-    uint16_t opponent_hero_ammo;
-    uint16_t opponent_infantry_3_ammo;
-    uint16_t opponent_infantry_4_ammo;
-    uint16_t opponent_aerial_ammo;
-    uint16_t opponent_sentry_ammo;
-    float ammo_timeout;
+    // uint16_t opponent_hero_ammo;
+    // uint16_t opponent_infantry_3_ammo;
+    // uint16_t opponent_infantry_4_ammo;
+    // uint16_t opponent_aerial_ammo;
+    // uint16_t opponent_sentry_ammo;
+    // float ammo_timeout;
 
-    uint8_t dart_warning;      // 0: 未开闸门， 1: 开闸门
+    // uint8_t dart_warning;      // 0: 未开闸门， 1: 开闸门
 }com_opponent_position_t;
 
 /*命令码数据段长度与ID*/

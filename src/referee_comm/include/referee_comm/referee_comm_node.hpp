@@ -134,11 +134,6 @@ private:
     uint8_t radar_cmd_value_{0};
     rclcpp::TimerBase::SharedPtr trigger_timer_;
 
-    // 干扰波密钥翻转
-    uint8_t raw_key_[6]{};
-    bool key_flipped_{false};
-    rclcpp::TimerBase::SharedPtr key_flip_timer_;
-    void apply_key_to_cmd();
 
     // 可配置阈值
     uint32_t time_threshold_1_{210};

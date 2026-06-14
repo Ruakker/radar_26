@@ -28,7 +28,7 @@ options:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [8, 8]
+    coordinate: [16, 20.0]
     rotation: 0
     state: enabled
 
@@ -685,7 +685,7 @@ blocks:
     affinity: ''
     alias: ''
     comment: ''
-    const: '-5'
+    const: '-0.45'
     maxoutbuf: '0'
     minoutbuf: '0'
     type: float
@@ -703,7 +703,7 @@ blocks:
     affinity: ''
     alias: ''
     comment: ''
-    const: '-5'
+    const: '-0.45'
     maxoutbuf: '0'
     minoutbuf: '0'
     type: float
@@ -1405,8 +1405,8 @@ blocks:
       \            out_idx += 1\n            \n        # 2. \u5904\u7406\u8F93\u5165\
       \u7684\u6BD4\u7279\u6D41\n        while in_idx < len(in_bits) and out_idx <\
       \ len(out_bytes):\n            \n            # \u5B89\u5168\u5224\u5B9A\uFF1A\
-      \u5927\u4E8E0\u5373\u4E3A1\n            bit = 1 if in_bits[in_idx] > 0 else\
-      \ 0\n            in_idx += 1\n            \n            if self.state == 0:\n\
+      \u5927\u4E8E0\u5373\u4E3A1\n            bit = 0 if in_bits[in_idx] > 0 else\
+      \ 1\n            in_idx += 1\n            \n            if self.state == 0:\n\
       \                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
       \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
       \                errors = bin(xor_val).count('1')\n                \n      \
@@ -1428,7 +1428,7 @@ blocks:
       \                            out_bytes[out_idx] = b\n                      \
       \      out_idx += 1\n                        else:\n                       \
       \     self.out_queue.append(b)\n                            \n             \
-      \       self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
+      \       self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx\n"
     affinity: ''
     alias: ''
     comment: ''
@@ -1474,8 +1474,8 @@ blocks:
       \            out_idx += 1\n            \n        # 2. \u5904\u7406\u8F93\u5165\
       \u7684\u6BD4\u7279\u6D41\n        while in_idx < len(in_bits) and out_idx <\
       \ len(out_bytes):\n            \n            # \u5B89\u5168\u5224\u5B9A\uFF1A\
-      \u5927\u4E8E0\u5373\u4E3A1\n            bit = 1 if in_bits[in_idx] > 0 else\
-      \ 0\n            in_idx += 1\n            \n            if self.state == 0:\n\
+      \u5927\u4E8E0\u5373\u4E3A1\n            bit = 0 if in_bits[in_idx] > 0 else\
+      \ 1\n            in_idx += 1\n            \n            if self.state == 0:\n\
       \                self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
       \                \n                xor_val = self.shift_reg ^ self.sync_word\n\
       \                errors = bin(xor_val).count('1')\n                \n      \
@@ -1497,7 +1497,7 @@ blocks:
       \                            out_bytes[out_idx] = b\n                      \
       \      out_idx += 1\n                        else:\n                       \
       \     self.out_queue.append(b)\n                            \n             \
-      \       self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
+      \       self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx\n"
     affinity: ''
     alias: ''
     comment: ''
@@ -1686,7 +1686,7 @@ blocks:
       \u7F13\u5B58\n        while len(self.out_queue) > 0 and out_idx < len(out_bytes):\n\
       \            out_bytes[out_idx] = self.out_queue.pop(0)\n            out_idx\
       \ += 1\n            \n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
-      \            \n            bit = 1 if in_bits[in_idx] > 0 else 0\n         \
+      \            \n            bit = 0 if in_bits[in_idx] > 0 else 1\n         \
       \   in_idx += 1\n            \n            if self.state == 0:\n           \
       \     # \u72B6\u6001 0: \u6ED1\u52A8\u7A97\u53E3\u5BFB\u627E Access Code\n \
       \               self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
@@ -1716,7 +1716,7 @@ blocks:
       \                        else:\n                            self.out_queue.append(b)\n\
       \                            \n                    # \u91CD\u7F6E\u72B6\u6001\
       \uFF0C\u5BFB\u627E\u4E0B\u4E00\u4E2A\u7A7A\u53E3\u5E27\n                   \
-      \ self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
+      \ self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx\n"
     affinity: ''
     alias: ''
     comment: ''
@@ -1731,7 +1731,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [2336, 1472.0]
+    coordinate: [2328, 1472.0]
     rotation: 0
     state: enabled
 - name: epy_block_1_0
@@ -1761,7 +1761,7 @@ blocks:
       \u7F13\u5B58\n        while len(self.out_queue) > 0 and out_idx < len(out_bytes):\n\
       \            out_bytes[out_idx] = self.out_queue.pop(0)\n            out_idx\
       \ += 1\n            \n        while in_idx < len(in_bits) and out_idx < len(out_bytes):\n\
-      \            \n            bit = 1 if in_bits[in_idx] > 0 else 0\n         \
+      \            \n            bit = 0 if in_bits[in_idx] > 0 else 1\n         \
       \   in_idx += 1\n            \n            if self.state == 0:\n           \
       \     # \u72B6\u6001 0: \u6ED1\u52A8\u7A97\u53E3\u5BFB\u627E Access Code\n \
       \               self.shift_reg = ((self.shift_reg << 1) | bit) & self.sync_mask\n\
@@ -1791,7 +1791,7 @@ blocks:
       \                        else:\n                            self.out_queue.append(b)\n\
       \                            \n                    # \u91CD\u7F6E\u72B6\u6001\
       \uFF0C\u5BFB\u627E\u4E0B\u4E00\u4E2A\u7A7A\u53E3\u5E27\n                   \
-      \ self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx"
+      \ self.state = 0\n\n        self.consume(0, in_idx)\n        return out_idx\n"
     affinity: ''
     alias: ''
     comment: ''
@@ -1983,14 +1983,14 @@ blocks:
     fstop: '0'
     gain1: '''manual'''
     len_tag_key: packet_len
-    manual_gain1: '42'
+    manual_gain1: '55'
     maxoutbuf: '0'
     minoutbuf: '0'
     quadrature: 'True'
     rfdc: 'True'
     samplerate: samp_rate*4
     type: fc32
-    uri: ip:192.168.3.1
+    uri: ip:192.168.2.1
   states:
     bus_sink: false
     bus_source: false

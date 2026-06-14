@@ -163,15 +163,21 @@ void DynamicCloud::callback(
     // vision_interface::msg::RadarWarn lidar_detect;
     auto dart_cloud_filter = [](pcl::PointXYZ& point) {
         // return (point.x > 28 - 0.5889 - 0.1885 && point.x < 28 - 0.5889) &&
-        return (point.x > 27.2 && point.x < 28.2) &&
+        return (point.x > 27 && point.x < 28) &&
                (point.y > 3.725 && point.y < 4.725) &&
             //    (point.z > 2.4722 - 0.859 + 0.1 && point.z < 2.4722);
-               (point.z > 2.0 && point.z < 2.4722);
+               (point.z > 2.0 && point.z < 3.0);
     };  // 飞镖检测
 
+    // auto aerial_cloud_filter = [](pcl::PointXYZ& point) {
+    //     return (point.x > 13 && point.x < 28 - 1.0) &&
+    //            (point.y > 0.2 && point.y < 1.356 + 2.4 + 0.8) &&
+    //            (point.z > 1.7 && point.z < 3);
+    // };  // 飞机点云
+
     auto aerial_cloud_filter = [](pcl::PointXYZ& point) {
-        return (point.x > 13 && point.x < 28 - 1.0) &&
-               (point.y > 0.2 && point.y < 1.356 + 2.4 + 0.8) &&
+        return (point.x > 12 && point.x < 27) &&
+               (point.y > 1 && point.y < 3.5) &&
                (point.z > 1.7 && point.z < 3);
     };  // 飞机点云
 

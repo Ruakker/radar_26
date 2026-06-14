@@ -277,7 +277,7 @@ std::vector<Light> Detector::findLights(const cv::Mat &rgb_img,
         }
 
         vector<cv::Point2f> quad;
-        if (!extractFitLineQuad(contour, quad)) {
+        if (!extractAndValidateExtremalQuad(contour, quad)) {
             continue;
         }
 
