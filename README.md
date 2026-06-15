@@ -11,58 +11,67 @@
 ### 整体架构
 
 ```mermaid
-graph TB
-    subgraph 感知层["感知层 Perception"]
-        CAM["海康工业相机<br/>20MP USB3.0"]
-        LIVOX["Livox Mid-360/HAP<br/>激光雷达"]
-        SDR_ANT["LimeSDR/PlutoSDR<br/>软件无线电"]
+flowchart TB
+    subgraph L1["<b>感知层 Perception</b>"]
+        direction LR
+        CAM["工业相机<br/>海康 20MP USB3.0"]
+        LIDAR["激光雷达<br/>Livox Mid-360 / HAP"]
+        SDR_HW["SDR 前端<br/>LimeSDR / PlutoSDR"]
         REF_SYS["裁判系统<br/>DJI RefSystem V2"]
+        GIMBAL_MCU["云台 MCU<br/>串口控制"]
     end
 
-    subgraph 处理层["处理层 Processing"]
-        CAM_DET["camera_detector<br/>视觉检测 + 射线定位<br/>+ 匈牙利匹配追踪"]
-        LIDAR_DET["lidar_detector<br/>激光雷达定位<br/>+ 动态目标检测"]
-        SDR_DEMOD["sdr 解调<br/>GNU Radio 2GFSK<br/>+ DJI 协议解析"]
-        AERIAL_LOCK["aerial_locker<br/>装甲板检测 + EKF 追踪<br/>+ 云台控制"]
+    subgraph L2["<b>处理层 Processing</b>"]
+        direction LR
+        CAM_DET["<b>camera_detector</b><br/>YOLOv12 级联检测<br/>射线投射 3D 定位<br/>匈牙利匹配追踪"]
+        LIDAR_DET["<b>lidar_detector</b><br/>GICP 点云配准定位<br/>KD-Tree 地图减法<br/>欧式聚类动态检测"]
+        SDR["<b>sdr</b><br/>GNU Radio 2GFSK 解调<br/>DJI 协议帧解析<br/>3 路跳频切换"]
+        AERIAL["<b>aerial_locker</b><br/>PCA 灯条角点矫正<br/>PnP 位姿解算<br/>EKF 9 维状态追踪"]
     end
 
-    subgraph 通信层["通信层 Communication"]
-        ROS2["ROS 2 Humble<br/>话题通信"]
-        ZMQ["ZeroMQ<br/>跨进程桥接"]
-        SERIAL["串口通信<br/>115200bps"]
+    subgraph L3["<b>通信层 Communication</b>"]
+        direction LR
+        ROS2["<b>ROS 2 Humble</b><br/>话题通信 —— 模块间数据交互"]
+        ZMQ["<b>ZeroMQ</b><br/>跨进程通信 —— 仅 SDR ↔ referee_comm"]
     end
 
-    subgraph 决策展示层["决策与展示层"]
-        RADAR_UI["radar_ui<br/>PyQt5 雷达控制面板"]
-        REF_COMM["referee_comm<br/>裁判系统通信 + 雷达决策"]
-        GIMBAL["云台/Gimbal<br/>串行指令控制"]
+    subgraph L4["<b>决策展示层 Decision & Display</b>"]
+        direction LR
+        REF_COMM["<b>referee_comm</b><br/>裁判协议栈解析<br/>双倍易伤决策·坐标分发"]
+        UI["<b>radar_ui</b><br/>PyQt5 雷达面板<br/>目标叠加·标记状态"]
     end
 
-    CAM -->|USB3.0| CAM_DET
-    LIVOX -->|Ethernet| LIDAR_DET
-    SDR_ANT -->|USB3.0| SDR_DEMOD
-    REF_SYS -->|串口| REF_COMM
+    %% ===== 感知层 → 处理层 =====
+    CAM     -->  CAM_DET
+    LIDAR   -->  LIDAR_DET
+    SDR_HW  -->  SDR
 
-    CAM_DET --> ROS2
-    LIDAR_DET --> ROS2
-    AERIAL_LOCK --> ROS2
-    REF_COMM --> ROS2
+    %% ===== 处理层 → 通信层 (ROS 2) =====
+    CAM_DET    -- "ROS 2" --> ROS2
+    LIDAR_DET  -- "ROS 2" --> ROS2
+    AERIAL     -- "ROS 2" --> ROS2
 
-    ROS2 <-->|"/referee/*"<br/>"/perception/*"<br/>"/livox/*"| REF_COMM
-    SDR_DEMOD -->|"ZMQ PUSH<br/>Info:5556<br/>Interference:5557"| REF_COMM
-    REF_COMM -->|"ZMQ PULL<br/>Control:5555"| SDR_DEMOD
+    %% ===== 通信层 → 决策展示层 (ROS 2) =====
+    ROS2 -- "ROS 2" --> REF_COMM
+    ROS2 -- "ROS 2" --> UI
 
-    REF_COMM --> SERIAL
-    SERIAL -->|"雷达地图数据<br/>双倍易伤指令"| REF_SYS
+    %% ===== SDR ↔ referee_comm (ZMQ，唯一非 ROS 通道) =====
+    SDR       -.->|"ZMQ PUSH :5556 / :5557"| REF_COMM
+    REF_COMM  -.->|"ZMQ PULL :5555"| SDR
 
-    CAM_DET -->|"检测+定位结果"| RADAR_UI
-    AERIAL_LOCK -->|"GimbalCmd"| GIMBAL
+    %% ===== 决策展示层 → 外部设备 =====
+    REF_COMM == "串口 115200bps" ==> REF_SYS
+    AERIAL    -->  GIMBAL_MCU
+    CAM_DET   -->  UI
 
-    style 感知层 fill:#1a1a2e,stroke:#16213e,color:#e0e0e0
-    style 处理层 fill:#0f3460,stroke:#16213e,color:#e0e0e0
-    style 通信层 fill:#533483,stroke:#16213e,color:#e0e0e0
-    style 决策展示层 fill:#e94560,stroke:#16213e,color:#e0e0e0
+    %% ===== 样式 =====
+    style L1 fill:#1a1a2e,stroke:#3a3a5e,color:#c0c0d0
+    style L2 fill:#0f3460,stroke:#1a5276,color:#c0d0e0
+    style L3 fill:#2d2d4a,stroke:#6c5ce7,color:#d0c0f0
+    style L4 fill:#4a1a2e,stroke:#c0392b,color:#e0c0c0
 ```
+
+> **图例**：`-->` ROS 2 话题 | `-.->` ZeroMQ | `==>` 串口
 
 ### 进程部署架构（tmux 会话）
 
@@ -103,54 +112,95 @@ graph TB
 
 ### 1. camera_detector — 视觉检测与射线求交定位
 
-高分辨率工业相机图像采集 → 多层级目标检测 → 三维射线投射定位 → 多目标匈牙利匹配追踪 → PyQt5 雷达面板展示。
+高分辨率工业相机图像采集 → 多层级目标检测 → 三维射线投射定位 → 匈牙利匹配多目标追踪 → PyQt5 雷达面板展示。包含相机标定（PnP 外参求解）、实时 UI 控制（曝光/增益）、裁判系统数据收发。
+
+#### 整体数据流
 
 ```mermaid
-flowchart LR
-    subgraph 输入["输入"]
-        CAM["海康工业相机<br/>5472×3648 @ 10fps"]
+flowchart TD
+    CAM["<b>图像输入</b> (3 模式)<br/>① 海康相机: 5472×3648 Bayer→RGB<br/>② ROS 话题: 订阅指定 image topic<br/>③ 本地视频: 读取文件用于仿真测试"]
+
+    subgraph DETECT["检测管线 (BaseDetector)"]
+        direction LR
+        CAR_DET["<b>Stage 1<br/>车辆检测</b><br/>YOLO12-s + ByteTrack<br/>输入 1280×1280<br/>conf≥0.05, max_det=10"]
+        CROP["<b>ROI 裁剪</b><br/>每辆车裁剪<br/>装甲板区域"]
+        ARMOR_DET["<b>Stage 2<br/>装甲板检测</b><br/>YOLO26-n, 输入 192×192<br/>位置 + 颜色(蓝/红/灰)"]
+        DIGIT["<b>Stage 3<br/>数字分类</b><br/>MobileNet-V2<br/>输入 64×64, FP16<br/>输出: 1/2/3/4/S"]
+        FUSE["<b>分类融合</b><br/>颜色 + 数字 → class_id<br/>0-4:蓝 5-9:红 10-14:死亡"]
+        RAY["<b>3D 定位</b><br/>底边中点→PixelToWorld<br/>去畸变→反投影→射线求交"]
+        MAX_ARMOR["<b>取最大置信度</b><br/>装甲板作为<br/>该车辆最终检测"]
     end
 
-    subgraph Stage1["Stage 1: 车辆检测"]
-        YOLO_CAR["YOLOv12-s<br/>TensorRT 加速"]
+    subgraph TRACK["追踪管线 (CascadeMatchTracker)"]
+        direction LR
+        KF_PRED["<b>卡尔曼预测</b><br/>KFBox: 8维 [cx,cy,w,h,...]<br/>KF2d: 4维 [x,y,vx,vy]<br/>对 CONFIRMED/LOST 预测"]
+        HUNG["<b>匈牙利匹配</b><br/>W1×类别置信度 + W2×IoU<br/>+ W4×3D距离 + bot_id<br/>scipy.linear_sum_assignment"]
+        FSM["<b>状态机更新</b><br/>INACTIVE → TENTATIVE(≥2 hit)<br/>→ CONFIRMED → LOST<br/>→ (miss≥5) → INACTIVE + 猜点"]
     end
 
-    subgraph Stage2["Stage 2: 装甲板检测"]
-        ROI["ROI 裁剪 192×192"]
-        YOLO_ARMR["YOLOv12-n<br/>装甲板位置 + 灯条颜色"]
+    subgraph OUTPUT["输出"]
+        direction LR
+        subgraph PUB["ROS 2 发布 (RefereeRosClient)"]
+            direction TB
+            PUB_MAP["RadarMapData<br/>/referee/radar_map_data<br/>12 机器人全量坐标"]
+            PUB_CMD["RadarCustomCmd<br/>/referee/radar_custom_cmd<br/>坐标 + 飞镖预警"]
+        end
+        subgraph UI_PANEL["PyQt5 雷达面板 (主线程)"]
+            direction TB
+            UI_IMG["实时图像显示"]
+            UI_FIELD["场地投影<br/>12 机器人位置<br/>阵营自适应翻转"]
+            UI_STATUS["状态监控<br/>相机/裁判连接<br/>双倍易伤/干扰波/飞镖闸门"]
+        end
     end
 
-    subgraph Stage3["Stage 3: 数字分类"]
-        DIGIT["MobileNet-V2<br/>识别 B1-R7 兵种"]
-    end
+    CAM -->|"图像帧"| CAR_DET
+    CAR_DET --> CROP --> ARMOR_DET --> DIGIT --> FUSE
+    FUSE --> MAX_ARMOR
+    CAR_DET -.-> MAX_ARMOR
+    CAR_DET --> RAY --> MAX_ARMOR
+    MAX_ARMOR -->|"SingleDetectionResult[]"| KF_PRED
+    KF_PRED --> HUNG --> FSM
+    FSM --> PUB_MAP
+    FSM --> PUB_CMD
+    FSM -->|"12 机器人坐标"| UI_FIELD
 
-    subgraph 定位["3D 定位"]
-        RAY["PixelToWorld<br/>射线投射算法"]
-        MESH["场地 3D 网格<br/>PLY 模型"]
-    end
-
-    subgraph 追踪["多目标追踪"]
-        KF["卡尔曼滤波器<br/>恒速运动模型"]
-        HUNG["匈牙利匹配<br/>多维特征代价"]
-        FSM["状态机<br/>INACTIVE→TENTATIVE<br/>→CONFIRMED→LOST"]
-    end
-
-    subgraph 输出["输出"]
-        UI["PyQt5 雷达面板"]
-        ROS_OUT["ROS 2 多目标位置发布"]
-    end
-
-    CAM --> YOLO_CAR --> ROI --> YOLO_ARMR --> DIGIT
-    DIGIT --> RAY
-    MESH --> RAY
-    RAY --> KF --> HUNG --> FSM
-    FSM --> UI
-    FSM --> ROS_OUT
+    CAM -.->|"原始帧"| UI_IMG
+```
 ```
 
-**检测架构**：采用级联检测策略——YOLOv12-s 首先检测车辆位置，裁剪 ROI 后由 YOLOv12-n 检测装甲板及灯条颜色，最后 MobileNet-V2 识别装甲板数字（B1-R7）。所有模型均经 TensorRT 优化，输入分辨率分别为 1280×1280、192×192、64×64。
+#### 检测管线详解
 
-#### 射线投射三维定位
+##### Stage 1: 车辆检测 (PredictorWithTracker)
+
+- 模型：YOLOv12-s，TensorRT 加速（`.pt` 或 `.engine`）
+- 输入分辨率 1280×1280，`conf_thres=0.05`, `iou_thres=0.5`, `max_det=10`
+- ByteTrack 内置于 `model.track()` 调用中（`persist=True`），自动为每辆车分配 `track_id`
+- 输出：`(class_id, xyxy, confidence, track_id)` — class_id 目前固定为 0（单类 "car"），track_id 由 ByteTrack 维护
+
+##### Stage 2: 装甲板检测 (YOLOv12-n)
+
+- 按车辆 ROI 裁剪原图 → 输入 192×192 → YOLOv12-n 检测装甲板
+- 输出 15 类：B1-B4 + BS (蓝方), R1-R4 + RS (红方), G1-G4 + GS (死亡/灰)
+- 颜色推断：蓝色(0-4)、红色(5-9)、灰色/死亡(10-14)
+
+##### Stage 3: 数字分类 (MobileNet-V2)
+
+- 按装甲板 ROI 裁剪原图 → PIL.Image → NormalTransform(64×64) → FP16 推理
+- 分类 5 类数字：1, 2, 3, 4, S（哨兵）
+- 支持模型切换：`mobilenet` / `resnet18` / `efficientnet`，通过配置文件 `digit_model_type` 指定
+- 批量推理：所有车辆的所有装甲板一次性 batch 推理
+
+##### 分类融合
+
+将 Stage 2 的颜色（0=蓝/1=红/2=灰）与 Stage 3 的数字（0-4）合并为最终 class_id：
+
+- 蓝色(0) + pattern_id → class_id 0-4 (B1-B7)
+- 红色(1) + pattern_id → class_id 5-9 (R1-R7)
+- 灰色(2/死亡) + pattern_id → class_id 10-14
+
+每辆车取最高装甲板置信度的检测结果作为该车的最终检测。
+
+#### 三维射线投射定位
 
 突破传统透视变换的平面假设，直接通过相机模型与世界坐标系的几何关系求解三维位置：
 
@@ -173,128 +223,214 @@ flowchart LR
 世界坐标: (X, Y, Z)
 ```
 
-1. **射线生成** — 像素坐标 $(u,v)$ 经相机内参 $K$ 反投影为相机系方向向量
-2. **畸变校正** — 使用 `cv2.undistortPoints` 消除镜头畸变
-3. **世界变换** — 由外参旋转矩阵 $R$ 将射线变换至世界系
-4. **网格求交** — 使用 Open3D `RaycastingScene` 与场地 PLY 网格模型求交，交点即为目标在场地坐标系下的 $(X,Y,Z)$
-5. **场地适配** — 更换 PLY 场地文件即可适配不同赛季场地，仅需标定 4~6 个点
+取车辆检测框的**底边中点** `((x1+x2)/2, y2)` 作为像素输入，射线与场地 PLY 网格模型求交，交点即为目标在场地坐标系下的 (X, Y, Z)。更换 PLY 场地文件即可适配不同赛季场地。
 
 #### 匈牙利匹配多目标追踪
 
 将多目标追踪建模为二分图最优匹配问题：
 
-- **代价矩阵** — 融合 IoU 距离、位置距离、类别历史分布、几何空间约束构建"软外观模型"
-- **匈牙利求解** — 使用 Kuhn-Munkres 算法求解全局最小代价匹配
-- **状态机** — 维护 12 个目标槽位的生命周期：`INACTIVE → TENTATIVE → CONFIRMED → LOST`
-- **盲区猜点** — 目标被遮挡时，卡尔曼滤波器（恒速模型）预测位置，结合场地猜点配置进行补偿
+- **代价矩阵** — 融合四维特征：
+  - **类别置信度** `W1=5.0` — BotIdTrack 维护每个 tracker ID 过去 30 帧的 class_id 历史，指数衰减权重（τ=0.5）计算各类别置信度分布，死亡类别（10-14）按 0.8 权重反向映射到活机器人
+  - **IoU 距离** `W2=1.0` — 检测框与追踪框的交并比
+  - **3D 中心距离** `W4=0.4` — 射线投射 3D 位置的欧氏距离
+  - **bot_id 匹配** — 检测的 ByteTrack tracker_id 与追踪的 bot_id 一致时 +1.0
+- **匈牙利求解** — `scipy.optimize.linear_sum_assignment` 求解全局最小代价匹配，INACTIVE/TENTATIVE 使用宽松阈值 `-1.0`，CONFIRMED/LOST 使用严格阈值 `-0.5`
+- **卡尔曼滤波** — 双滤波器并行：
+  - `KalmanFilterBox` (8 维) — 图像空间 `[cx, cy, w, h, vcx, vcy, vw, vh]`，跳跃检测阈值 100px
+  - `KalmanFilter2d` (4 维) — 世界空间 `[x, y, vx, vy]`，过程噪声由 `q_std=2.0` 调制，测量噪声 `r_std=1.0`，离群过滤阈值 1.5m
+- **坐标变换** — 3D 相机系坐标通过 `solidwork2uwb` 转换为 UWB 场地坐标系：红方 `pos_x=-z+14.0, pos_y=-x+7.5`，蓝方取镜像
+- **状态机** — 维护 10 个目标槽位（B1-B7, R1-R7）：
+  - `INACTIVE` → (匹配成功) → `TENTATIVE`（hit_count=0）
+  - `TENTATIVE` → (连续 ≥2 命中) → `CONFIRMED`（重置 Kalman）
+  - `CONFIRMED` → (失配) → `LOST`（miss_count=0）
+  - `LOST` → (失配 < 5 帧) → 保持；→ (失配 ≥ 5 帧) → `INACTIVE` + 反向猜点
+  - bot_id 跳变时自动重置 Kalman 滤波器
+- **反向猜点** — 目标丢失后，`PointGuesser` 根据 Kalman 速度方向与预配置猜点（`guess_pts.yaml`，按阵营自适应）计算余弦相似度 + 距离衰减得分，选取最优猜点位置
+
+#### Lidar 无人机数据融合
+
+`MainEventLoop` 在追踪结果更新后，从 `RefereeRosClient` 获取 LiDAR 检测的敌方无人机位置（`/perception/enemy_aerial_dart_status`），覆盖视觉追踪中对应无人机的目标槽位。若 LiDAR 数据超时（0.5s），回退到猜点配置 `guess_pts.yaml` 中的 E6 预设位置。
+
+#### ROS 2 数据发布
+
+`RefereeRosClient` 作为独立 ROS 2 Node，在后台线程（`SingleThreadedExecutor`）运行，负责：
+
+- **订阅** — `/referee/robot_status`, `/referee/game_status`, `/referee/game_robot_hp`, `/referee/dart_info`, `/referee/radar_mark_progress`, `/referee/radar_info`, `/perception/enemy_aerial_dart_status`
+- **发布** — `RadarMapData`（12 机器人全量坐标 → `/referee/radar_map_data`）、`RadarCustomCmd`（坐标 + 飞镖预警 → `/referee/radar_custom_cmd`）
+- **阵营识别** — 根据 `robot_id < 100`（红方）或 `≥ 100`（蓝方）自动切换坐标系
+- **超时管理** — 裁判系统 1.2s 超时断连，LiDAR 数据超时可配置（默认 1.2s）
 
 ---
 
 ### 2. aerial_locker — 无人机反制/视觉自瞄系统
 
-运行在机器人端的完整视觉自瞄系统，从图像采集到云台控制的全链路闭环。
+运行在机器人端的完整视觉自瞄系统。`camera_driver` 与 `armor_detector` 以 ComposableNode 形式共置在同一多线程容器（`vision_container`）中，通过进程内通信零拷贝传递图像；`armor_solver` 与 `serial_ec` 独立进程运行。
 
 ```mermaid
 flowchart TD
-    subgraph 图像采集["图像采集"]
-        CAM_DRV["camera_driver<br/>海康 MVS SDK<br/>曝光 1300μs"]
+    subgraph CONTAINER["vision_container (ComposableNodeContainer, 进程内通信)"]
+        direction LR
+        subgraph CAM_DRV["camera_driver"]
+            HIK["海康 MVS SDK<br/>Bayer→RGB<br/>动态曝光/增益"]
+        end
+        subgraph ARMOR_DET["armor_detector"]
+            PRE["灰度→二值阈值<br/>findContours 轮廓提取"]
+            LIGHT["findLights: 四边形验证<br/>长宽比·倾斜角·凸性过滤"]
+            MATCH["matchLights: 颜色筛选<br/>+ 贪心配对"]
+            PCA_FILTER["PCA 共线过滤<br/>上下灯条中心拟合直线<br/>迭代剔除离群装甲板"]
+            PNP["PnP 位姿解算<br/>8 点模型·2 面朝向<br/>cv::solvePnP + LM 精化"]
+        end
     end
 
-    subgraph 装甲板检测["armor_detector"]
-        PREPROC["预处理<br/>灰度二值化"]
-        FIND_LIGHT["寻找灯条<br/>findContours + minAreaRect<br/>长宽比 + 倾斜角过滤"]
-        MATCH["灯条配对<br/>颜色筛选 + 几何约束"]
-        CORNER["PCA 角点矫正<br/>沿对称轴寻找<br/>亮度变化最大点"]
-        PNP["PnP 位姿解算<br/>装甲板 3D 位置"]
-        NUM_CLS["数字分类<br/>LeNet-5<br/>透视变换 + 大津二值化"]
+    subgraph SOLVER["armor_solver (独立进程)"]
+        direction LR
+        TF_FILTER["tf2 MessageFilter<br/>装甲板位姿→odom 系"]
+        CYLINDER["圆柱面投影<br/>42mm 半径约束"]
+        EKF_TRACK["EKF 追踪器<br/>状态: x,vx,y,vy,z,vz<br/>观测: yaw,pitch,distance<br/>Ceres 自动微分求 Jacobian"]
+        FSM["状态机<br/>LOST→DETECTING<br/>→TRACKING→TEMP_LOST"]
+        SOLVE["Solver: 速度预测<br/>+ 云台-枪管偏置补偿<br/>250Hz GimbalCmd"]
     end
 
-    subgraph 目标追踪["armor_solver"]
-        EKF["扩展卡尔曼滤波器<br/>9维状态向量"]
-        TRACKER["SORT 追踪器<br/>DETECTING→TRACKING<br/>→TEMP_LOST→LOST"]
-        COMPENSATE["弹道补偿<br/>重力+空气阻力<br/>预测延迟补偿"]
+    subgraph SERIAL_EC["serial_ec (独立进程)"]
+        direction LR
+        MODE["模式仲裁<br/>manual > tracking > scan"]
+        CLAMP["角度钳位 + 反向<br/>CRC8/CRC16 串口协议<br/>0xAA 帧头·1000Hz"]
+        EC["云台 MCU"]
     end
 
-    subgraph 执行["执行"]
-        SERIAL_OUT["serial_ec<br/>云台控制指令<br/>CRC 校验"]
-        GIMBAL_MCU["云台 MCU<br/>PID 控制"]
-    end
-
-    CAM_DRV --> PREPROC --> FIND_LIGHT --> MATCH --> CORNER --> PNP
-    PNP --> NUM_CLS
-    PNP --> EKF --> TRACKER --> COMPENSATE --> SERIAL_OUT --> GIMBAL_MCU
+    CAM_DRV -- "image_raw<br/>camera_info" --> ARMOR_DET
+    ARMOR_DET -- "Armor (pose + valid)" --> TF_FILTER
+    TF_FILTER --> CYLINDER --> EKF_TRACK --> FSM --> SOLVE
+    SOLVE -- "GimbalCmd (yaw,pitch,distance)" --> MODE
+    MODE --> CLAMP --> EC
+    EC -- "GimbalFb (yaw,pitch 反馈)" --> MODE
 ```
 
-**检测流程**：灰度二值化 → `findContours` 提取轮廓 → `minAreaRect` 拟合旋转矩形 → 长宽比与倾斜角几何过滤筛选灯条 → 颜色匹配配对 → PCA 角点矫正。
+#### 装甲板检测管线
 
-#### PCA 灯条角点矫正
+1. **预处理** — RGB 转灰度，自适应二值阈值分割
+2. **灯条提取** — `findContours` 提取轮廓，四边形验证（长宽比、倾斜角、凸性、面积），支持 `cv::cornerSubPix` 亚像素精化
+3. **灯条配对** — 按目标颜色（RED/BLUE/PURPLE）筛选，贪心几何约束配对
+4. **PCA 共线过滤** — 对所有候选装甲板的上下灯条中心分别做 PCA 拟合直线，计算每个装甲板到该直线的垂直距离，迭代剔除偏离超过 `max_collinear_dev * light_width` 的离群装甲板（最多 5 轮）。随后校验两线平行度、垂直间距一致性、水平间距一致性
+5. **PnP 位姿解算** — 使用 8 点 3D 模型（上下灯条各 4 角点，灯条宽 12mm 高 8mm，径向深 25mm，灯条距 42mm），两面对称（±22.5°），`cv::solvePnP` + `solvePnPRefineLM` 精化。验证条件：Z>0 且重投影误差 < 100px
 
-解决传统旋转矩形顶点法受二值化阈值影响的角点不稳定问题：
-
-1. 对灯条轮廓点集执行 PCA（主成分分析），提取对称轴方向
-2. 沿对称轴双向搜索，定位亮度变化最大处（明暗交界）
-3. 以此作为灯条角点 — 在不同光照下表现出高度一致性
-
-角点矫正后使用 PnP（Perspective-n-Point）解算装甲板三维位姿。
+支持 **TRT 加速模式**：TensorRT YOLO 在 640×640 下采样图上预检测 ROI，再对每个 ROI 执行传统检测管线。
 
 #### EKF 目标追踪
 
-9 维扩展卡尔曼滤波状态估计：
+6 维扩展卡尔曼滤波，使用 **Ceres Jet 自动微分**计算 Jacobian：
 
-$$x = [x_c, y_c, z, yaw, v_{xc}, v_{yc}, v_z, v_{yaw}, r]^T$$
+$$x = [x, v_x, y, v_y, z, v_z]^T \qquad z = [yaw, pitch, distance]^T$$
 
-其中 $(x_c, y_c)$ 为装甲板中心坐标，$r$ 为装甲板到车辆中心的距离，$yaw$ 为朝向角。状态转移采用恒速运动模型，观测为 PnP 解算的三维位置。通过 EKF 预测-更新循环实现目标平滑追踪与短时丢失补偿。
+- **状态转移** — 恒速运动模型（Ceres autodiff），过程噪声由 $\sigma^2_q$ 调制
+- **观测模型** — $yaw = \text{atan2}(y,x)$，$pitch = \text{atan2}(z, \sqrt{x^2+y^2})$，$distance = \sqrt{x^2+y^2+z^2}$，测量噪声对角阵
+- **状态机** — `LOST` → (有效检测) → `DETECTING` → (连续 `tracking_thres` 帧命中) → `TRACKING` → (丢失) → `TEMP_LOST` → (超 `lost_time_thres` 秒) → `LOST`
+- **Solver** — 速度预测 `position + velocity × (latency + prediction_delay)` + 云台-枪管静态 TF 偏置补偿，输出 250Hz `GimbalCmd`
+- **圆柱面投影** — 将装甲板位姿投影到半径 42mm 的圆柱面上，补偿装甲板在载具上的径向偏移
 
-**SORT 追踪器状态机**：`DETECTING → TRACKING → TEMP_LOST → LOST`，L2 距离匹配。弹道补偿包含重力和空气阻力建模，同时补偿预测延迟。
+#### serial_ec 串口通信
+
+- **三模式仲裁** — manual（键盘/话题）> tracking（来自 armor_solver，超时可配）> scanning（自动扫描指定范围）
+- **协议** — 帧头 `0xAA` + 长度 + 序号 + CRC8 头校验 + CmdID `0x01` + `Ctrl_info_t`（yaw/pitch/fire floats），1000Hz 收发
+- **反馈** — 接收云台编码器角度，发布 `gimbal_fb` 话题，广播 `odom → gimbal_link` TF
 
 ---
 
 ### 3. lidar_detector — 激光雷达感知
 
-Livox 激光雷达驱动的定位、动态目标检测与离线地图构建。
+Livox 激光雷达驱动的实时定位、动态目标检测与离线地图构建。`localization` 与 `dynamic_cloud` 以 ComposableNode 形式共置在同一多线程容器（`lidar_container`）中，通过进程内通信零拷贝传递点云；`map_builder` 独立运行。
 
 ```mermaid
 flowchart TD
-    LIVOX["Livox LiDAR<br/>Mid-360/HAP"] -->|"/livox/lidar"| LOCAL["localization 节点"]
-    LIVOX -->|"/livox/lidar"| DYN_CLOUD["dynamic_cloud 节点"]
-    LIVOX -->|"/livox/lidar"| MAP_BLD["map_builder 节点"]
+    LIVOX["Livox LiDAR<br/>Mid-360 / HAP"] -->|"/livox/lidar<br/>PointCloud2"| INPUT
 
-    subgraph Localization["定位"]
-        MAP_PCD["预建地图 PCD"]
-        GICP["GICP 点云配准"]
-        ODOM["TF /odom 发布"]
-        MAP_PCD --> GICP
-        LOCAL --> GICP --> ODOM
+    subgraph CONTAINER["lidar_container (ComposableNodeContainer, intra-process)"]
+        direction TB
+
+        subgraph LOCAL["localization 节点"]
+            direction LR
+            G_ACCUM["GridMap 累积<br/>20 帧滑动窗口<br/>0.1° 方位/仰角网格<br/>每格保留最远点"]
+            G_CROP["空间裁剪<br/>x:5→30, y:-10→8, z<7"]
+            G_VOXEL["VoxelGrid 下采样<br/>leaf=0.1m (源+目标)"]
+            G_GICP["GICP 配准<br/>fitnessScore < 0.2 锁定<br/>跳过后续帧配准"]
+            G_TF["TF 广播<br/>rm_frame → livox_frame"]
+            G_MAP["发布 /livox/map<br/>(每10s)"]
+        end
+
+        subgraph DYN["dynamic_cloud 节点"]
+            direction LR
+            D_KDTREE["加载地图 PCD<br/>VoxelGrid 0.1m<br/>构建 KD-Tree"]
+            D_TF["TF 查询<br/>rm_frame→livox_frame<br/>点云坐标变换"]
+            D_ROI["ROI 空间过滤<br/>主动态区: x 3→28, y 0→15, z 0→1.4<br/>排除: 机器人站立区·菱形禁区<br/>分流: 无人机区 + 飞镖闸门区"]
+            D_SUB["12 线程 KD-Tree 减法<br/>distance² > 0.1 → 动态点"]
+            D_ACCUM["3 帧滑动窗口累积<br/>动态云 + 其他云"]
+            D_DART["飞镖闸门检测<br/>x:27→28, y:3.725→4.725, z:2→3<br/>点数 > min_cloud_size"]
+            D_AERIAL["无人机检测<br/>x:12→27, y:1→3.5, z:1.7→3<br/>欧式聚类 Tol=0.35m<br/>5~1000 点, 取最大簇质心"]
+        end
+
+        G_ACCUM --> G_CROP --> G_VOXEL --> G_GICP --> G_TF
+        G_GICP --> G_MAP
+        D_KDTREE --> D_SUB
+        D_TF --> D_ROI --> D_SUB --> D_ACCUM --> D_DART
+        D_ACCUM --> D_AERIAL
     end
 
-    subgraph DynamicCloud["动态目标检测"]
-        KD_TREE["KD-Tree 地图减法"]
-        EUC_CLUSTER["欧式聚类<br/>Tolerance: 0.35m<br/>Min: 5, Max: 1000"]
-        AERIAL_DET["无人机检测"]
-        DART_DET["飞镖闸门检测<br/>Min Cloud Size: 3"]
+    subgraph MB["map_builder 节点 (独立进程)"]
+        direction LR
+        M_FILTER["点云过滤<br/>距离 1→80m<br/>包围盒 ±80m"]
+        M_VOXEL1["逐帧 VoxelGrid<br/>leaf=0.05m"]
+        M_ACCUM["地图累积 +="]
+        M_VOXEL2["地图 VoxelGrid<br/>leaf=0.10m"]
+        M_BUDGET["点预算管理<br/>max 1,200,000 点<br/>CropBox 收缩"]
+        M_SAVE["保存 PCD<br/>每 20 帧"]
+        M_PUB["发布 /livox/built_map<br/>(每 1s)"]
     end
 
-    subgraph MapBuilder["离线建图"]
-        ACCUM["点云累积"]
-        VOXEL["体素滤波"]
-        SAVE["保存 PCD 地图"]
-    end
+    INPUT --> G_ACCUM
+    INPUT --> D_TF
+    INPUT --> MB
 
-    DYN_CLOUD --> KD_TREE --> EUC_CLUSTER --> AERIAL_DET
-    EUC_CLUSTER --> DART_DET
-    AERIAL_DET --> ROS_OUT["/perception/enemy_aerial_dart_status"]
-    DART_DET --> ROS_OUT
+    D_DART --> OUT_MSG["/perception/<br/>enemy_aerial_dart_status"]
+    D_AERIAL --> OUT_MSG
+    D_ACCUM --> DYN_OUT["/livox/lidar_dynamic<br/>/livox/lidar_other"]
+    G_VOXEL --> G_FLT_PUB["/filter_map"]
 ```
 
-#### 动态目标检测
+> **虚线方框** `lidar_container` 内为 ComposableNode 容器，`localization` 与 `dynamic_cloud` 通过 `use_intra_process_comms` 零拷贝共享点云数据。`map_builder` 为独立 `rclcpp::Node`。
 
-1. **GICP 定位** — Generalized-ICP 将当前帧与预建静态地图 PCD 配准，发布 `/odom` TF 变换
-2. **地图减法** — 当前帧点云与预建静态地图通过 KD-Tree 进行差分，提取动态点
-3. **欧式聚类** — 对差分后的动态点云执行欧式距离聚类（`aerial_cluster_tolerance: 0.35m`）
-4. **尺寸过滤** — 按聚类点数量筛选：无人机 5~1000 点，飞镖闸门 ≥3 点
-5. **状态发布** — 输出 `EnemyAerialDartStatus` 包含无人机 3D 位置及闸门开启状态
+#### localization — GICP 定位
 
-离线建图通过点云累积 + 体素滤波实现，保存为 PCD 格式供后续定位使用。
+1. **GridMap 累积**（20 帧滑动窗口）— 每帧点云映射到方位角/仰角网格（0.1° 分辨率），每个格保留距离最远的点，滤除近处遮挡物，提取环境轮廓
+2. **空间裁剪** — 保留场地有效区域 `x ∈ (5, 30), y ∈ (-10, 8), z < 7`
+3. **VoxelGrid 下采样** — 源点云和目标地图（预建 PCD）均降采样至 0.1m 分辨率
+4. **GICP 配准** — 使用人工设定的初始位姿 `(x,y,z,roll,pitch,yaw)` 进行 GICP 配准；当 `fitnessScore < 0.2` 时锁定 `has_aligned_`，后续帧跳过配准仅发布已收敛的 TF
+5. **TF 发布** — 广播 `rm_frame → livox_frame` 变换，供 `dynamic_cloud` 和下游模块查询使用
+6. **地图发布** — 每 10s 将预建地图 PCD 发布到 `/livox/map`
+
+#### dynamic_cloud — 动态目标检测
+
+1. **加载静态地图** — 从 `localization` 包读取 `RM2026.pcd`，VoxelGrid 0.1m 降采样，构建全局 KD-Tree
+2. **TF 坐标变换** — 查询 `rm_frame → livox_frame`（来自 localization），将当前帧点云变换到场地坐标系
+3. **ROI 空间过滤**（在 `rm_frame` 下执行）：
+   - **主动态检测区** `x ∈ (3, 28), y ∈ (0, 15), z ∈ (0, 1.4)` — 地面车辆活动范围
+   - **排除区 1** `y ∈ (0, 5) ∧ x > 25` — 机器人站立区域（雷达自身位置）
+   - **排除区 2** 菱形禁区 — `(x+y)` 与 `(y-x)` 两对角约束，排除固定障碍物
+   - **分流** — 飞镖闸门区 `x:27→28, y:3.725→4.725, z:2→3` 和无人机区 `x:13→27.5, y:0.2→6.2, z:1.7→3` 单独进入 `other_filtered_cloud`
+4. **KD-Tree 地图减法**（12 线程并行）— 对过滤后的每个点 K=1 最近邻搜索，距离² > 0.1 判定为动态点
+5. **3 帧滑动窗口累积** — 动态点云和 other 点云分别维护 3 帧 FIFO 窗口，拼接后发布到 `/livox/lidar_dynamic` 和 `/livox/lidar_other`
+6. **飞镖闸门检测** — 从 other 累积云中按空间范围 `x:27→28, y:3.725→4.725, z:2→3` 提取，点数 > `dart_gate_min_cloud_size`（3）判定闸门开启
+7. **无人机检测** — 从 other 累积云中按空间范围 `x:12→27, y:1→3.5, z:1.7→3` 提取，欧式聚类（Tol=0.35m, 5~1000 点），取最大簇质心作为无人机 3D 位置
+8. **状态发布** — `EnemyAerialDartStatus`（无人机位置/有效性/最大簇大小/总簇数 + 飞镖闸门开启状态/点云数量）发布到 `/perception/enemy_aerial_dart_status`
+
+#### map_builder — 离线建图
+
+1. **点云过滤** — 距离 1~80m，包围盒 `x,y ∈ [-80,80], z ∈ [-5,10]`，排除无效点（NaN/Inf）
+2. **逐帧降采样** — `pass_leaf_size=0.05m` VoxelGrid，减少单帧噪声
+3. **地图累积** — 逐帧添加到全局地图 `map_cloud_ += filtered`
+4. **全局降采样** — `voxel_leaf_size=0.10m` VoxelGrid 压缩整体点密度
+5. **点预算管理** — 超过 1,200,000 点后使用 CropBox 按包围盒尺寸逐步收缩，防止内存溢出
+6. **定期保存** — 每 20 帧保存 PCD（二进制格式）；析构时自动保存
+7. **实时发布** — 每 1s 将构建中的地图发布到 `/livox/built_map`
 
 ---
 
