@@ -1,24 +1,16 @@
 /**:
   ros__parameters:
     debug: true
-    target_frame: odom
 
     ekf:
-      sigma2_q_x: 10.0
-      sigma2_q_y: 10.0
-      sigma2_q_z: 10.0
-
-      r_y: 5e-6
-      r_p: 5e-6
-      r_d: 0.1
+      sigma2_q_yaw: 10.0
+      sigma2_q_pitch: 10.0
+      r_yaw: 3e-7
+      r_pitch: 3e-7
 
     tracker:
-      min_position_diff: 10.0
-      tracking_thres: 0 # 连续多少帧识别到同块装甲板则开始追踪
-      lost_time_thres: 1.0 # 连续多长时间没有识别到装甲板则判定为丢失目标
+      tracking_thres: 1 # 连续多少帧识别到目标则开始追踪
+      lost_time_thres: 0.2 # 连续多长时间没有识别到目标则判定为丢失
 
     solver:
-      # prediction_delay: 0.0
-      prediction_delay: 0.03
-      gimbal_frame: gimbal_link
-      gun_frame: gun_link
+      prediction_delay: 0.01  # 预测延迟补偿（s），弥补图像管线+串口+机械延迟

@@ -20,44 +20,26 @@
 // std
 #include <memory>
 // ros2
-#include <angles/angles.h>
-#include <tf2/LinearMath/Quaternion.h>
-
+#include <rclcpp/rclcpp.hpp>
 #include <rclcpp/time.hpp>
-#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
-// 3rd party
-#include <Eigen/Dense>
 // project
 #include "aerial_interfaces/msg/gimbal_cmd.hpp"
-#include "aerial_interfaces/msg/target.hpp"
 
 namespace armor_solver {
-// Solver class used to solve the gimbal command from tracked target
+
 class Solver {
    public:
     explicit Solver(std::weak_ptr<rclcpp::Node> node);
-    // explicit Solver(std::string trajectory_compensator_type, float
-    // max_tracking_v_yaw);
     ~Solver() = default;
 
-    // Solve the gimbal command from tracked target
-    // Throw: tf2::TransformException if the transform from "odom" to "gun_link"
-    // is not available
-    aerial_interfaces::msg::GimbalCmd solve(const aerial_interfaces::msg::Target &target_msg,
-                                            const rclcpp::Time &current_time,
-                                            const tf2::Quaternion &q_gimbal_to_gun);
-
-    // Return degree
-    double getYawPalstance(const aerial_interfaces::msg::Target &target) noexcept;
+    // Solve the gimbal command from filtered target angles
+    aerial_interfaces::msg::GimbalCmd solve(double yaw, double pitch,
+                                            const rclcpp::Time &current_time);
 
    private:
-    void calcYawAndPitch(const Eigen::Vector3d &p, const tf2::Quaternion &q_gimbal_to_gun,
-                         double &yaw, double &pitch) const noexcept;
     bool debug_;
-
-    double prediction_delay_;
-
     std::weak_ptr<rclcpp::Node> node_;
 };
+
 }  // namespace armor_solver
 #endif  // ARMOR_SOLVER_SOLVER_HPP_

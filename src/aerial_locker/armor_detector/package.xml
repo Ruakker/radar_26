@@ -21,17 +21,12 @@
   <depend>sensor_msgs</depend>
   <depend>geometry_msgs</depend>
   <depend>std_srvs</depend>
-  <depend>visualization_msgs</depend>
-  <depend>message_filters</depend>
   <depend>cv_bridge</depend>
   <depend>image_transport</depend>
   <depend>image_transport_plugins</depend>
   <depend>aerial_interfaces</depend>
   <depend>vision_opencv</depend>
-  <depend>tf2</depend>
   <depend>eigen</depend>
-  <depend>tf2_ros</depend>
-  <depend>tf2_geometry_msgs</depend>
   <depend>utils</depend>
 
   <test_depend>ament_lint_auto</test_depend>

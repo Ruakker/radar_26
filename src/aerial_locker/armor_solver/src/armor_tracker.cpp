@@ -19,74 +19,38 @@
 
 #include "armor_solver/armor_tracker.hpp"
 // std
-#include <cfloat>
 #include <memory>
 #include <string>
 // ros2
 #include <Eigen/src/Core/Matrix.h>
-#include <tf2/LinearMath/Matrix3x3.h>
-#include <tf2/LinearMath/Quaternion.h>
-#include <tf2/convert.h>
-
-#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
-// third party
-#include <angles/angles.h>
 
 namespace armor_solver {
 Tracker::Tracker(std::weak_ptr<rclcpp::Node> n)
     : tracker_state(LOST),
-      measurement(Eigen::VectorXd::Zero(3)),
-      target_state(Eigen::VectorXd::Zero(6)),
+      measurement(Eigen::VectorXd::Zero(Z_N)),
+      target_state(Eigen::VectorXd::Zero(X_N)),
       detect_count_(0),
       lost_count_(0),
-      last_yaw_(0.),
       node_(n) {}
 
-void Tracker::init(const Armor::SharedPtr &armor_ptr) noexcept {
-    initEKF(*armor_ptr);
-    RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Init EKF!");
+void Tracker::init(double yaw, double pitch) noexcept {
+    target_state << yaw, 0.0, pitch, 0.0;
+    ekf->setState(target_state);
+    RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Init EKF! yaw=%.3f pitch=%.3f", yaw, pitch);
 
     tracker_state = DETECTING;
 }
 
-void Tracker::update(const Armor::SharedPtr &armor_ptr) noexcept {
-    if (armor_ptr == nullptr) {
-        RCLCPP_ERROR(rclcpp::get_logger("armor_tracker"), "Nullptr in update!");
-        return;
-    }
-
+void Tracker::update(double yaw, double pitch, bool matched) noexcept {
     // EKF predict
     Eigen::VectorXd ekf_prediction = ekf->predict();
 
-    bool matched = false;
-    if (armor_ptr->valid) {
-        // Use EKF prediction as default target state if no matched armor is found
-        target_state = ekf_prediction;
+    // Use EKF prediction as default target state
+    target_state = ekf_prediction;
 
-        auto predicted_position =
-            Eigen::Vector3d(ekf_prediction(0), ekf_prediction(2), ekf_prediction(4));
-
-        // Calculate the difference between the predicted position and
-        // the current armor position
-        auto p = armor_ptr->pose.position;
-        Eigen::Vector3d current_position(p.x, p.y, p.z);
-        double position_diff = (predicted_position - current_position).norm();
-        tracked_armor = *armor_ptr;
-        if (position_diff > this->min_position_diff) {
-            RCLCPP_WARN(rclcpp::get_logger("armor_tracker"), "State wrong! Position diff: %.2f",
-                        position_diff);
-        } else {
-            matched = true;
-            auto p = tracked_armor.pose.position;
-            // Update EKF
-            double yaw =
-                last_yaw_ + angles::shortest_angular_distance(last_yaw_, std::atan2(p.y, p.x));
-            last_yaw_ = yaw;
-            double pitch = std::atan2(p.z, std::hypot(p.x, p.y));
-            double distance = std::hypot(p.x, p.y, p.z);
-            measurement = Eigen::Vector3d(yaw, pitch, distance);
-            target_state = ekf->update(measurement);
-        }
+    if (matched) {
+        measurement << yaw, pitch;
+        target_state = ekf->update(measurement);
     }
 
     // Tracking state machine
@@ -123,19 +87,6 @@ void Tracker::update(const Armor::SharedPtr &armor_ptr) noexcept {
             RCLCPP_INFO(rclcpp::get_logger("armor_tracker"), "Tracker state: TRACKING");
         }
     }
-}
-
-void Tracker::initEKF(const Armor &a) noexcept {
-    double xa = a.pose.position.x;
-    double ya = a.pose.position.y;
-    double za = a.pose.position.z;
-    last_yaw_ = 0;
-
-    // Set initial position at 0.2m behind the target
-    target_state = Eigen::VectorXd::Zero(X_N);
-    target_state << xa, 0, ya, 0, za, 0;
-
-    ekf->setState(target_state);
 }
 
 }  // namespace armor_solver

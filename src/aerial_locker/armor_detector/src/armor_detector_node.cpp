@@ -32,17 +32,9 @@
 #include <vector>
 // ros2
 #include <cv_bridge/cv_bridge.h>
-#include <tf2/LinearMath/Matrix3x3.h>
-#include <tf2/LinearMath/Quaternion.h>
-#include <tf2/convert.h>
-#include <tf2/time.h>
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/create_timer_ros.h>
 
 #include <image_transport/image_transport.hpp>
 #include <rclcpp/qos.hpp>
-#include <std_srvs/srv/set_bool.hpp>
-#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 // third party
 #include <opencv2/core.hpp>
 #include <opencv2/highgui.hpp>
@@ -54,8 +46,6 @@
 #include "armor_detector/types.hpp"
 #include "utils/assert.hpp"
 #include "utils/common.hpp"
-#include "utils/math/pnp_solver.hpp"
-#include "utils/math/utils.hpp"
 #include "utils/url_resolver.hpp"
 
 namespace armor_detector {
@@ -78,24 +68,6 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     // Armors Publisher
     armor_pub_ = this->create_publisher<aerial_interfaces::msg::Armor>("armor_detector/armor",
                                                                        rclcpp::SensorDataQoS());
-
-    // Transform initialize
-    odom_frame_ = this->declare_parameter("target_frame", "odom");
-    imu_to_camera_ = Eigen::Matrix3d::Identity();
-
-    // Visualization Marker Publisher
-    // See http://wiki.ros.org/rviz/DisplayTypes/Marker
-    armor_marker_.ns = "armor";
-    armor_marker_.action = visualization_msgs::msg::Marker::ADD;
-    armor_marker_.type = visualization_msgs::msg::Marker::CYLINDER;
-    armor_marker_.scale.x = armor_marker_.scale.y = 0.042;
-    armor_marker_.scale.z = 0.020;
-    armor_marker_.color.a = 0.5;
-    armor_marker_.color.b = 1.0;
-    armor_marker_.lifetime = rclcpp::Duration::from_seconds(0.1);
-
-    marker_pub_ =
-        this->create_publisher<visualization_msgs::msg::MarkerArray>("armor_detector/marker", 10);
 
     // Debug Publishers
     debug_ = this->declare_parameter("debug", true);
@@ -130,25 +102,28 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
         detector_->detect_colors = detect_colors;
     }
 
+    // Custom aim point (-1.0 = use camera center from camera_info)
+    aim_x_ = this->declare_parameter("aim_x", -1.0);
+    aim_y_ = this->declare_parameter("aim_y", -1.0);
+
+    // Camera info subscription (extract intrinsics only, self-resetting)
     cam_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
         "camera_info", rclcpp::SensorDataQoS(),
         [this](sensor_msgs::msg::CameraInfo::SharedPtr camera_info) {
-            cam_center_ = cv::Point2f(camera_info->k[2], camera_info->k[5]);
-            cam_info_ = std::make_shared<sensor_msgs::msg::CameraInfo>(*camera_info);
-            // Setup armor pose solver
+            fx_ = camera_info->k[0];
+            fy_ = camera_info->k[4];
+            cx_ = camera_info->k[2];
+            cy_ = camera_info->k[5];
+            cam_info_ = camera_info;
             armor_pose_estimator_ = std::make_unique<ArmorPoseEstimator>(cam_info_);
+            RCLCPP_INFO(this->get_logger(), "Camera intrinsics loaded: fx=%.2f fy=%.2f cx=%.2f cy=%.2f",
+                        fx_, fy_, cx_, cy_);
             cam_info_sub_.reset();
         });
 
     img_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
         "image_raw", rclcpp::SensorDataQoS(),
         std::bind(&ArmorDetectorNode::imageCallback, this, std::placeholders::_1));
-
-    tf2_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
-    auto timer_interface = std::make_shared<tf2_ros::CreateTimerROS>(
-        this->get_node_base_interface(), this->get_node_timers_interface());
-    tf2_buffer_->setCreateTimerInterface(timer_interface);
-    tf2_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf2_buffer_);
 }
 
 void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr img_msg) {
@@ -213,6 +188,48 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
         }
     }
 
+    // Fill armor message with 2D center and angular deviation
+    armor_msg_.valid = false;
+    armor_msg_.header = img_msg->header;
+
+    // Determine effective aim point
+    double aim_x = (aim_x_ >= 0.0) ? aim_x_ : cx_;
+    double aim_y = (aim_y_ >= 0.0) ? aim_y_ : cy_;
+
+    // Require at least 2 armors + pass PnP reprojection check to publish
+    if (armors.size() >= 2) {
+        // Keep top 2 by light area, then sort left to right
+        if (armors.size() > 2) {
+            std::nth_element(armors.begin(), armors.begin() + 2, armors.end(),
+                             [](const Armor &a1, const Armor &a2) {
+                                 return a1.lights_area > a2.lights_area;
+                             });
+            armors.erase(armors.begin() + 2, armors.end());
+        }
+        std::sort(armors.begin(), armors.end(),
+                  [](const Armor &a, const Armor &b) { return a.center.x < b.center.x; });
+
+        bool pnp_ok = false;
+        if (armor_pose_estimator_ != nullptr) {
+            pnp_ok = armor_pose_estimator_->validate(armors);
+        }
+
+        if (pnp_ok) {
+            double center_x = (armors[0].center.x + armors[1].center.x) * 0.5;
+            double center_y = (armors[0].center.y + armors[1].center.y) * 0.5;
+            armor_msg_.center_x = center_x;
+            armor_msg_.center_y = center_y;
+
+            if (fx_ > 0.0 && fy_ > 0.0) {
+                double du = center_x - aim_x;
+                double dv = center_y - aim_y;
+                armor_msg_.yaw = std::atan2(du, fx_);
+                armor_msg_.pitch = std::atan2(dv, fy_);
+                armor_msg_.valid = true;
+            }
+        }
+    }
+
     if (debug_) {
         // Draw TRT detection boxes (only meaningful in TRT mode)
         for (const auto &det : detections) {
@@ -236,7 +253,16 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
         }
         auto final_time = this->now();
         auto latency = (final_time - img_msg->header.stamp).seconds() * 1000;
-        cv::circle(debug_img, cam_center_ - cam_img_offset_, 5, cv::Scalar(255, 0, 0), 2);
+        // Draw aim point in red (custom or camera center)
+        cv::circle(debug_img, cv::Point2f(aim_x, aim_y), 5, cv::Scalar(0, 0, 255), 2);
+        // Draw calculated aiming center in green
+        if (armor_msg_.valid) {
+            cv::circle(debug_img, cv::Point2f(armor_msg_.center_x, armor_msg_.center_y), 5,
+                       cv::Scalar(0, 255, 0), 2);
+            cv::line(debug_img, cv::Point2f(aim_x, aim_y),
+                     cv::Point2f(armor_msg_.center_x, armor_msg_.center_y),
+                     cv::Scalar(0, 255, 255), 1);
+        }
         std::stringstream latency_ss;
         latency_ss << "Latency: " << std::fixed << std::setprecision(2) << latency << "ms";
         auto latency_s = latency_ss.str();
@@ -246,56 +272,6 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
             cv_bridge::CvImage(img_msg->header, "rgb8", debug_img).toImageMsg());
         binary_img_pub_.publish(
             cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img).toImageMsg());
-    }
-
-    if (cam_info_ == nullptr) {
-        RCLCPP_ERROR(this->get_logger(),
-                     "Camera info is not available, cannot compensate armor corners.");
-        return;
-    }
-
-    // Extract armor poses
-    armor_msg_.valid = false;
-    if (armor_pose_estimator_ != nullptr) {
-        // 按照灯条面积取前 2 armors
-        if (armors.size() > 2) {
-            std::nth_element(
-                armors.begin(), armors.begin() + 2, armors.end(),
-                [](const Armor &a1, const Armor &a2) { return a1.lights_area > a2.lights_area; });
-            armors.erase(armors.begin() + 2, armors.end());
-        }
-        std::sort(armors.begin(), armors.end(),
-                  [](const Armor &a1, const Armor &a2) { return a1.center.x < a2.center.x; });
-        armor_msg_ = armor_pose_estimator_->extractArmorPoses(armors, imu_to_camera_);
-        armor_msg_.header = img_msg->header;
-        if (armor_msg_.valid == false) {
-            // RCLCPP_WARN(this->get_logger(), "Failed to extract armor pose.");
-        }
-    } else {
-        RCLCPP_WARN(this->get_logger(), "PnP Failed!");
-    }
-
-    // Publishing marker
-    if (debug_) {
-        marker_array_.markers.clear();
-        armor_marker_.id = 0;
-        armor_marker_.header = armor_msg_.header;
-        // Fill the markers
-        armor_marker_.pose.position = armor_msg_.pose.position;
-        // PnP 解算得到的姿态以 Z 轴为前方（相机坐标系），但 CYLINDER 类型的 Marker 以 Y 轴为前方，需要进行坐标轴变换
-        tf2::Quaternion q_from_pnp;
-        tf2::fromMsg(armor_msg_.pose.orientation, q_from_pnp);
-
-        // 创建一个将 Z 轴旋转到 Y 轴的修正量 (绕 X 轴旋转 90 度)
-        tf2::Quaternion q_adj;
-        q_adj.setRPY(M_PI / 2.0, 0, 0);
-
-        // 合并旋转：先修正 Marker 轴向，再应用 PnP 姿态
-        tf2::Quaternion q_final = q_from_pnp * q_adj;
-        armor_marker_.pose.orientation = tf2::toMsg(q_final.normalize());
-        armor_marker_.id++;
-        marker_array_.markers.emplace_back(armor_marker_);
-        publishMarkers();
     }
 
     // Publishing detected armor
@@ -488,14 +464,6 @@ void ArmorDetectorNode::createDebugPublishers() noexcept {
 void ArmorDetectorNode::destroyDebugPublishers() noexcept {
     binary_img_pub_.shutdown();
     result_img_pub_.shutdown();
-}
-
-void ArmorDetectorNode::publishMarkers() noexcept {
-    using Marker = visualization_msgs::msg::Marker;
-    armor_marker_.action =
-        armor_msg_ == aerial_interfaces::msg::Armor() ? Marker::DELETEALL : Marker::ADD;
-    marker_array_.markers.emplace_back(armor_marker_);
-    marker_pub_->publish(marker_array_);
 }
 
 }  // namespace armor_detector

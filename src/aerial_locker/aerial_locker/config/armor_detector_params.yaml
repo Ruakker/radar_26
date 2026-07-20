@@ -3,6 +3,10 @@
     debug: true
     target_frame: odom
 
+    # 图像瞄准点 (像素坐标)，-1 表示使用相机光轴中心 (cx, cy)
+    aim_x: 1094.0
+    aim_y: 909.0
+
     use_trt: false # true: TRT推理预检, false: 传统检测全图处理
     detect_color: ["BLUE"] # ["RED", "BLUE", "PURPLE"]
     binary_thres: 60

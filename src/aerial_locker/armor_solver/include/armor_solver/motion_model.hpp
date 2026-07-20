@@ -24,83 +24,30 @@
 
 namespace armor_solver {
 
-enum class MotionModel {
-    CONSTANT_VELOCITY = 0,  // Constant velocity
-    STATIONARY = 1,         // Stationary (no velocity)
-};
-
-// X_N: state dimension, Z_N: measurement dimension
-constexpr int X_N = 6, Z_N = 3;
+// State: [yaw, v_yaw, pitch, v_pitch]
+// Measurement: [yaw, pitch]
+constexpr int X_N = 4, Z_N = 2;
 
 struct Predict {
-    explicit Predict(double dt, MotionModel model = MotionModel::CONSTANT_VELOCITY)
-        : dt(dt), model(model) {}
+    explicit Predict(double dt) : dt(dt) {}
 
     template <typename T>
     void operator()(const T x0[X_N], T x1[X_N]) {
-        for (int i = 0; i < X_N; i++) {
-            x1[i] = x0[i];
-        }
-
-        // v_xyz
-        if (model == MotionModel::CONSTANT_VELOCITY) {
-            // linear velocity
-            x1[0] += x0[1] * dt;
-            x1[2] += x0[3] * dt;
-            x1[4] += x0[5] * dt;
-        } else {
-            // no velocity
-            x1[1] *= 0.;
-            x1[3] *= 0.;
-            x1[5] *= 0.;
-        }
+        x1[0] = x0[0] + x0[1] * dt;  // yaw
+        x1[1] = x0[1];                 // v_yaw (constant velocity)
+        x1[2] = x0[2] + x0[3] * dt;  // pitch
+        x1[3] = x0[3];                 // v_pitch (constant velocity)
     }
 
     double dt;
-    MotionModel model;
 };
 
 struct Measure {
-    explicit Measure(double ref_yaw = 0.0) : ref_yaw_(ref_yaw) {}
-
     template <typename T>
     void operator()(const T x[X_N], T z[Z_N]) {
-        // Armor position
-        T x_a = x[0];
-        T y_a = x[2];
-        T z_a = x[4];
-
-        // Calculate yaw with angle continuity
-        T raw_yaw = ceres::atan2(y_a, x_a);
-        z[0] = unwrapAngle(raw_yaw, T(ref_yaw_));
-        setReferenceYaw(z[0].a);
-        z[1] = ceres::atan2(z_a, ceres::sqrt(x_a * x_a + y_a * y_a));
-        z[2] = ceres::sqrt(x_a * x_a + y_a * y_a + z_a * z_a);
+        z[0] = x[0];  // direct yaw observation
+        z[1] = x[2];  // direct pitch observation
     }
-
-    void setReferenceYaw(double ref_yaw) { ref_yaw_ = ref_yaw; }
-
-   private:
-    template <typename T>
-    static T unwrapAngle(const T& angle, const T& reference) {
-        // Ceres-compatible implementation of angles::shortest_angular_distance
-        T diff = angle - reference;
-        T pi = T(M_PI);
-        T two_pi = T(2.0 * M_PI);
-
-        // Normalize to [-pi, pi] using the same logic as
-        // angles::shortest_angular_distance but with ceres-compatible smooth
-        // operations
-        T result = diff;
-
-        // Use smooth conditional operations for autodiff compatibility
-        T n = ceres::floor((diff + pi) / two_pi);
-        result = diff - n * two_pi;
-
-        return reference + result;
-    }
-
-    double ref_yaw_;
 };
 
 using RobotStateEKF = utils::ExtendedKalmanFilter<X_N, Z_N, Predict, Measure>;

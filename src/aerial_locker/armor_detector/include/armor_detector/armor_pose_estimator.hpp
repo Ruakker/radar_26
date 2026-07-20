@@ -16,21 +16,12 @@
 #define ARMOR_DETECTOR_ARMOR_POSE_ESTIMATOR_HPP_
 
 // std
-#include <array>
 #include <memory>
 #include <vector>
-// OpenCV
-#include <opencv2/opencv.hpp>
-// Eigen
-#include <Eigen/Dense>
 // ros2
-#include <tf2_ros/buffer.h>
-
-#include <geometry_msgs/msg/pose.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
 // project
-#include "aerial_interfaces/msg/armor.hpp"
 #include "armor_detector/types.hpp"
 #include "utils/math/pnp_solver.hpp"
 
@@ -39,20 +30,16 @@ class ArmorPoseEstimator {
    public:
     explicit ArmorPoseEstimator(sensor_msgs::msg::CameraInfo::SharedPtr camera_info);
 
-    aerial_interfaces::msg::Armor extractArmorPoses(const std::vector<Armor> &armors,
-                                                    Eigen::Matrix3d R_imu_camera);
+    // Run PnP on armors and check reprojection error.
+    // Returns true if reprojection error is acceptable.
+    bool validate(const std::vector<Armor> &armors);
 
    private:
     std::unique_ptr<utils::PnPSolver> pnp_solver_;
 
-    // Image dimensions
-    uint32_t image_width_;
-    uint32_t image_height_;
-
-    // PnP input points
+    std::vector<cv::Point3f> all_object_points_;
     std::vector<cv::Point2f> image_points_;
     std::vector<cv::Point3f> object_points_;
-    std::vector<cv::Point3f> all_object_points_;
 };
 }  // namespace armor_detector
 #endif  // ARMOR_POSE_ESTIMATOR_HPP_

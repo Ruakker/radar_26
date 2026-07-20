@@ -21,15 +21,8 @@
 #define ARMOR_DETECTOR_DETECTOR_NODE_HPP_
 
 // ros2
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/buffer_interface.h>
-#include <tf2_ros/transform_broadcaster.h>
-#include <tf2_ros/transform_listener.h>
-
-#include <geometry_msgs/msg/transform_stamped.hpp>
 #include <image_transport/image_transport.hpp>
 #include <image_transport/publisher.hpp>
-#include <image_transport/subscriber_filter.hpp>
 #include <opencv2/core.hpp>
 #include <opencv2/core/types.hpp>
 #include <rcl_interfaces/msg/set_parameters_result.hpp>
@@ -39,7 +32,6 @@
 #include <sensor_msgs/msg/image.hpp>
 #include <std_msgs/msg/header.hpp>
 #include <std_srvs/srv/set_bool.hpp>
-#include <visualization_msgs/msg/marker_array.hpp>
 // std
 #include <memory>
 #include <string>
@@ -48,21 +40,16 @@
 #include "armor_detector/armor_detector.hpp"
 #include "armor_detector/armor_pose_estimator.hpp"
 #include "armor_detector/armor_trt_detector.hpp"
-#include "aerial_interfaces/msg/target.hpp"
+#include "aerial_interfaces/msg/armor.hpp"
 
 namespace armor_detector {
 
-// Armor Detector Node
-// Subscribe to the image topic, run the armor detection alogorithm and publish
-// the detected armors
 class ArmorDetectorNode : public rclcpp::Node {
    public:
     ArmorDetectorNode(const rclcpp::NodeOptions &options);
 
    private:
     void imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr img_msg);
-
-    void updateCameraInfo();
 
     std::unique_ptr<Detector> initDetector();
     void initTrtDetector();
@@ -74,8 +61,6 @@ class ArmorDetectorNode : public rclcpp::Node {
 
     void createDebugPublishers() noexcept;
     void destroyDebugPublishers() noexcept;
-
-    void publishMarkers() noexcept;
 
     // Dynamic Parameter
     rcl_interfaces::msg::SetParametersResult onSetParameters(
@@ -98,34 +83,23 @@ class ArmorDetectorNode : public rclcpp::Node {
     int trt_class_id_blue_{1};
     int trt_class_id_purple_{2};
 
-    // Pose Solver
-    bool use_ba_;
-    std::unique_ptr<ArmorPoseEstimator> armor_pose_estimator_;
-
     // Detected armor publisher
     aerial_interfaces::msg::Armor armor_msg_;
     rclcpp::Publisher<aerial_interfaces::msg::Armor>::SharedPtr armor_pub_;
 
-    // Visualization marker publisher
-    visualization_msgs::msg::Marker armor_marker_;
-    visualization_msgs::msg::MarkerArray marker_array_;
-    rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
-
-    // Camera info part
-    rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr cam_info_sub_;
-    cv::Point2f cam_center_;
+    // PnP validation (reprojection error check only)
+    std::unique_ptr<ArmorPoseEstimator> armor_pose_estimator_;
     std::shared_ptr<sensor_msgs::msg::CameraInfo> cam_info_;
-    cv::Point2f cam_img_offset_;
+
+    // Camera intrinsics (extracted from camera_info)
+    rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr cam_info_sub_;
+    double fx_{0.0}, fy_{0.0}, cx_{0.0}, cy_{0.0};
+
+    // Configurable aim point (-1 means use camera center)
+    double aim_x_{-1.0}, aim_y_{-1.0};
 
     // Image subscription
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr img_sub_;
-    rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr img_sub_control_srv_;
-
-    // ReceiveData subscripiton
-    std::string odom_frame_;
-    Eigen::Matrix3d imu_to_camera_;
-    std::shared_ptr<tf2_ros::Buffer> tf2_buffer_;
-    std::shared_ptr<tf2_ros::TransformListener> tf2_listener_;
 
     // Debug information
     bool debug_;

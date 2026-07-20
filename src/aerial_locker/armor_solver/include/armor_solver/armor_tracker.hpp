@@ -24,17 +24,11 @@
 #include <memory>
 #include <string>
 // ros2
-#include <geometry_msgs/msg/point.hpp>
-#include <geometry_msgs/msg/quaternion.hpp>
-#include <geometry_msgs/msg/vector3.hpp>
 #include <rclcpp/rclcpp.hpp>
 // third party
 #include <Eigen/Eigen>
 // project
 #include "armor_solver/motion_model.hpp"
-#include "aerial_interfaces/msg/armor.hpp"
-#include "aerial_interfaces/msg/target.hpp"
-#include "utils/math/extended_kalman_filter.hpp"
 
 namespace armor_solver {
 
@@ -42,11 +36,8 @@ class Tracker {
    public:
     Tracker(std::weak_ptr<rclcpp::Node> n);
 
-    using Armor = aerial_interfaces::msg::Armor;
-
-    void init(const Armor::SharedPtr &armor_msg) noexcept;
-
-    void update(const Armor::SharedPtr &armor_msg) noexcept;
+    void init(double yaw, double pitch) noexcept;
+    void update(double yaw, double pitch, bool matched) noexcept;
 
     enum State {
         LOST,
@@ -59,18 +50,13 @@ class Tracker {
 
     int tracking_thres;
     int lost_thres;
-    double min_position_diff;
 
-    Armor tracked_armor;
-    Eigen::VectorXd measurement;
-    Eigen::VectorXd target_state;
+    Eigen::VectorXd measurement;   // 2D: [yaw, pitch]
+    Eigen::VectorXd target_state;  // 4D: [yaw, v_yaw, pitch, v_pitch]
 
    private:
-    void initEKF(const Armor &a) noexcept;
-
     int detect_count_;
     int lost_count_;
-    double last_yaw_;
 
     std::weak_ptr<rclcpp::Node> node_;
 };
