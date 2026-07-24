@@ -13,7 +13,7 @@ def generate_launch_description():
             executable='video_player_node',
             name='video_player',
             parameters=[{
-                'video_path': '/home/hero/projects/分区赛雷达日志/record_6.2.2/aerial_locker/2026-06-02_15-41-48.avi',
+                'video_path': '/home/hero/projects/分区赛雷达日志/record_6.2.2/aerial_locker/2026-06-02_15-46-30.avi',
                 'fps': 20.0,
                 'camera_info_path': os.path.join(pkg_share, 'config', 'camera_info.yaml'),
                 'loop': True,

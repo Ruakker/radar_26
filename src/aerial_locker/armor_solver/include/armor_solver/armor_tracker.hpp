@@ -50,6 +50,7 @@ class Tracker {
 
     int tracking_thres;
     int lost_thres;
+    double maha_gate{50.0};  // Mahalanobis distance gate (squared), reject outliers beyond this
 
     Eigen::VectorXd measurement;   // 2D: [yaw, pitch]
     Eigen::VectorXd target_state;  // 4D: [yaw, v_yaw, pitch, v_pitch]

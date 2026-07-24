@@ -74,11 +74,14 @@ class ArmorSolverNode : public rclcpp::Node {
     // Prediction delay to compensate system latency (s)
     double prediction_delay_{0.0};
 
+    // Max angular rate (deg/s) as safety ceiling
+    double max_rate_{400.0};
+    double error_gain_{0.3};  // per-frame error reduction ratio (0~1)
+    bool tracking_first_frame_{true};
+
     // EKF parameters (hot-reloadable)
-    double sigma2_q_yaw_{0.1};
-    double sigma2_q_pitch_{0.1};
-    double r_yaw_{1e-4};
-    double r_pitch_{1e-4};
+    double sigma2_q_{0.1};
+    double r_{1e-4};
 
     // Parameter callback handle
     rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_handle_;

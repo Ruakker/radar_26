@@ -41,40 +41,38 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
 
     // Solver
     prediction_delay_ = this->declare_parameter("solver.prediction_delay", 0.0);
+    max_rate_ = this->declare_parameter("solver.max_rate", 400.0);
+    error_gain_ = this->declare_parameter("solver.error_gain", 0.3);
 
     // EKF: state [yaw, v_yaw, pitch, v_pitch], measurement [yaw, pitch]
     auto f = Predict(0.005);
     auto h = Measure();
 
     // EKF parameters (stored as members for hot-reload)
-    sigma2_q_yaw_ = this->declare_parameter("ekf.sigma2_q_yaw", 0.1);
-    sigma2_q_pitch_ = this->declare_parameter("ekf.sigma2_q_pitch", 0.1);
+    sigma2_q_ = this->declare_parameter("ekf.sigma2_q", 0.1);
 
     // Process noise (reads from member vars so ros2 param set takes effect)
     auto u_q = [this](const Eigen::VectorXd & /*x_p*/) {
         Eigen::Matrix<double, X_N, X_N> q = Eigen::Matrix<double, X_N, X_N>::Zero();
         double t = dt_;
-        double q_y_y = pow(t, 4) / 4 * sigma2_q_yaw_, q_y_vy = pow(t, 3) / 2 * sigma2_q_yaw_,
-               q_vy_vy = pow(t, 2) * sigma2_q_yaw_;
-        double q_p_p = pow(t, 4) / 4 * sigma2_q_pitch_, q_p_vp = pow(t, 3) / 2 * sigma2_q_pitch_,
-               q_vp_vp = pow(t, 2) * sigma2_q_pitch_;
+        double q_y_y = pow(t, 4) / 4 * sigma2_q_, q_y_vy = pow(t, 3) / 2 * sigma2_q_,
+               q_vy_vy = pow(t, 2) * sigma2_q_;
         // clang-format off
         q << q_y_y,   q_y_vy,  0,       0,
              q_y_vy,  q_vy_vy, 0,       0,
-             0,       0,       q_p_p,   q_p_vp,
-             0,       0,       q_p_vp,  q_vp_vp;
+             0,       0,       q_y_y,   q_y_vy,
+             0,       0,       q_y_vy,  q_vy_vy;
         // clang-format on
         return q;
     };
 
     // Measurement noise (reads from member vars)
-    r_yaw_ = this->declare_parameter("ekf.r_yaw", 1e-4);
-    r_pitch_ = this->declare_parameter("ekf.r_pitch", 1e-4);
+    r_ = this->declare_parameter("ekf.r", 1e-4);
     auto u_r = [this](const Eigen::Matrix<double, Z_N, 1> & /*z*/) {
         Eigen::Matrix<double, Z_N, Z_N> r;
         // clang-format off
-        r << r_yaw_,   0,
-             0,        r_pitch_;
+        r << r_, 0,
+             0, r_;
         // clang-format on
         return r;
     };
@@ -123,6 +121,7 @@ void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedP
     if (tracker_ == nullptr) {
         tracker_ = std::make_unique<Tracker>(weak_from_this());
         tracker_->tracking_thres = tracking_thres_;
+        tracker_->maha_gate = this->declare_parameter("tracker.maha_gate", 50.0);
         tracker_->ekf = ekf_;
     }
 
@@ -199,6 +198,32 @@ void ArmorSolverNode::timerCallback() {
             }
         }
 
+        // Adaptive rate limiting: max step proportional to current error.
+        // Large error → fast tracking; small error → automatic dampening.
+        // Timer runs at 4ms (250Hz).
+        {
+            constexpr double kDeg2Rad = M_PI / 180.0;
+            constexpr double kInvFreq = 0.004;  // 250Hz timer period
+
+            if (!tracking_first_frame_) {
+                double ey = target_yaw - last_yaw_;
+                double ep = target_pitch - last_pitch_;
+
+                double max_dy = std::fabs(ey) * error_gain_;
+                double max_dp = std::fabs(ep) * error_gain_;
+
+                // Safety cap: never exceed absolute max rate
+                double abs_max = max_rate_ * kDeg2Rad * kInvFreq;
+                if (max_dy > abs_max) max_dy = abs_max;
+                if (max_dp > abs_max) max_dp = abs_max;
+
+                target_yaw = std::clamp(target_yaw, last_yaw_ - max_dy, last_yaw_ + max_dy);
+                target_pitch = std::clamp(target_pitch, last_pitch_ - max_dp, last_pitch_ + max_dp);
+            } else {
+                tracking_first_frame_ = false;
+            }
+        }
+
         control_msg = solver_->solve(target_yaw, target_pitch, now);
         control_msg.tracking = true;
         control_msg.tentative = false;
@@ -209,11 +234,13 @@ void ArmorSolverNode::timerCallback() {
         control_msg.pitch = last_pitch_;
         control_msg.tracking = false;
         control_msg.tentative = true;
+        tracking_first_frame_ = true;
     } else {
         control_msg.yaw = last_yaw_;
         control_msg.pitch = last_pitch_;
         control_msg.tracking = false;
         control_msg.tentative = false;
+        tracking_first_frame_ = true;
     }
 
     gimbal_pub_->publish(control_msg);
@@ -224,28 +251,31 @@ rcl_interfaces::msg::SetParametersResult ArmorSolverNode::onSetParameters(
     rcl_interfaces::msg::SetParametersResult result;
     result.successful = true;
     for (const auto &param : parameters) {
-        if (param.get_name() == "ekf.sigma2_q_yaw") {
-            sigma2_q_yaw_ = param.as_double();
-            RCLCPP_INFO(get_logger(), "sigma2_q_yaw = %.4f", sigma2_q_yaw_);
-        } else if (param.get_name() == "ekf.sigma2_q_pitch") {
-            sigma2_q_pitch_ = param.as_double();
-            RCLCPP_INFO(get_logger(), "sigma2_q_pitch = %.4f", sigma2_q_pitch_);
-        } else if (param.get_name() == "ekf.r_yaw") {
-            r_yaw_ = param.as_double();
-            RCLCPP_INFO(get_logger(), "r_yaw = %.4f", r_yaw_);
-        } else if (param.get_name() == "ekf.r_pitch") {
-            r_pitch_ = param.as_double();
-            RCLCPP_INFO(get_logger(), "r_pitch = %.4f", r_pitch_);
+        if (param.get_name() == "ekf.sigma2_q") {
+            sigma2_q_ = param.as_double();
+            RCLCPP_INFO(get_logger(), "sigma2_q = %.4f", sigma2_q_);
+        } else if (param.get_name() == "ekf.r") {
+            r_ = param.as_double();
+            RCLCPP_INFO(get_logger(), "r = %.4f", r_);
         } else if (param.get_name() == "tracker.tracking_thres") {
             tracking_thres_ = param.as_int();
             if (tracker_) tracker_->tracking_thres = tracking_thres_;
             RCLCPP_INFO(get_logger(), "tracking_thres = %d", static_cast<int>(tracking_thres_));
+        } else if (param.get_name() == "tracker.maha_gate") {
+            if (tracker_) tracker_->maha_gate = param.as_double();
+            RCLCPP_INFO(get_logger(), "maha_gate = %.2f", param.as_double());
         } else if (param.get_name() == "tracker.lost_time_thres") {
             lost_time_thres_ = param.as_double();
             RCLCPP_INFO(get_logger(), "lost_time_thres = %.3f", lost_time_thres_);
         } else if (param.get_name() == "solver.prediction_delay") {
             prediction_delay_ = param.as_double();
             RCLCPP_INFO(get_logger(), "prediction_delay = %.4f", prediction_delay_);
+        } else if (param.get_name() == "solver.max_rate") {
+            max_rate_ = param.as_double();
+            RCLCPP_INFO(get_logger(), "max_rate = %.1f deg/s", max_rate_);
+        } else if (param.get_name() == "solver.error_gain") {
+            error_gain_ = param.as_double();
+            RCLCPP_INFO(get_logger(), "error_gain = %.2f", error_gain_);
         } else if (param.get_name() == "debug") {
             debug_mode_ = param.as_bool();
             RCLCPP_INFO(get_logger(), "debug = %s", debug_mode_ ? "true" : "false");

@@ -26,7 +26,7 @@ flowchart TB
         CAM_DET["<b>camera_detector</b><br/>YOLOv12 级联检测<br/>射线投射 3D 定位<br/>匈牙利匹配追踪"]
         LIDAR_DET["<b>lidar_detector</b><br/>GICP 点云配准定位<br/>KD-Tree 地图减法<br/>欧式聚类动态检测"]
         SDR["<b>sdr</b><br/>GNU Radio 2GFSK 解调<br/>DJI 协议帧解析<br/>3 路跳频切换"]
-        AERIAL["<b>aerial_locker</b><br/>PCA 灯条角点矫正<br/>PnP 位姿解算<br/>EKF 9 维状态追踪"]
+        AERIAL["<b>aerial_locker</b><br/>YOLO-pose / 传统CV 双模式<br/>角度空间 EKF 4 维追踪"]
     end
 
     subgraph L3["<b>通信层 Communication</b>"]
@@ -273,22 +273,18 @@ flowchart TD
         subgraph CAM_DRV["camera_driver"]
             HIK["海康 MVS SDK<br/>Bayer→RGB<br/>动态曝光/增益"]
         end
-        subgraph ARMOR_DET["armor_detector"]
-            PRE["灰度→二值阈值<br/>findContours 轮廓提取"]
-            LIGHT["findLights: 四边形验证<br/>长宽比·倾斜角·凸性过滤"]
-            MATCH["matchLights: 颜色筛选<br/>+ 贪心配对"]
-            PCA_FILTER["PCA 共线过滤<br/>上下灯条中心拟合直线<br/>迭代剔除离群装甲板"]
-            PNP["PnP 位姿解算<br/>8 点模型·2 面朝向<br/>cv::solvePnP + LM 精化"]
+        subgraph ARMOR_DET["armor_detector (双模式)"]
+            direction TB
+            TRAD["<b>traditional</b><br/>灰度→二值→轮廓提取<br/>灯条配对→PnP 解算"]
+            POSE["<b>pose_net</b><br/>YOLO26n-pose TensorRT<br/>直接输出关键点中心"]
         end
     end
 
     subgraph SOLVER["armor_solver (独立进程)"]
         direction LR
-        TF_FILTER["tf2 MessageFilter<br/>装甲板位姿→odom 系"]
-        CYLINDER["圆柱面投影<br/>42mm 半径约束"]
-        EKF_TRACK["EKF 追踪器<br/>状态: x,vx,y,vy,z,vz<br/>观测: yaw,pitch,distance<br/>Ceres 自动微分求 Jacobian"]
-        FSM["状态机<br/>LOST→DETECTING<br/>→TRACKING→TEMP_LOST"]
-        SOLVE["Solver: 速度预测<br/>+ 云台-枪管偏置补偿<br/>250Hz GimbalCmd"]
+        EKF_TRACK["EKF 追踪器<br/>状态: yaw,v_yaw,pitch,v_pitch<br/>观测: 角度恒等<br/>Ceres autodiff Jacobian"]
+        GATE["Mahalanobis 离群过滤<br/>自适应误差比例限速"]
+        SOLVE["Solver: 速度预测<br/>250Hz GimbalCmd"]
     end
 
     subgraph SERIAL_EC["serial_ec (独立进程)"]
@@ -299,14 +295,16 @@ flowchart TD
     end
 
     CAM_DRV -- "image_raw<br/>camera_info" --> ARMOR_DET
-    ARMOR_DET -- "Armor (pose + valid)" --> TF_FILTER
-    TF_FILTER --> CYLINDER --> EKF_TRACK --> FSM --> SOLVE
-    SOLVE -- "GimbalCmd (yaw,pitch,distance)" --> MODE
+    ARMOR_DET -- "Armor (center, yaw, pitch)" --> EKF_TRACK
+    EKF_TRACK --> GATE --> SOLVE
+    SOLVE -- "GimbalCmd (yaw,pitch)" --> MODE
     MODE --> CLAMP --> EC
     EC -- "GimbalFb (yaw,pitch 反馈)" --> MODE
 ```
 
-#### 装甲板检测管线
+#### 装甲板检测管线（传统 CV 模式）
+
+仅 `detector_mode: "traditional"` 时启用：
 
 1. **预处理** — RGB 转灰度，自适应二值阈值分割
 2. **灯条提取** — `findContours` 提取轮廓，四边形验证（长宽比、倾斜角、凸性、面积），支持 `cv::cornerSubPix` 亚像素精化
@@ -314,19 +312,102 @@ flowchart TD
 4. **PCA 共线过滤** — 对所有候选装甲板的上下灯条中心分别做 PCA 拟合直线，计算每个装甲板到该直线的垂直距离，迭代剔除偏离超过 `max_collinear_dev * light_width` 的离群装甲板（最多 5 轮）。随后校验两线平行度、垂直间距一致性、水平间距一致性
 5. **PnP 位姿解算** — 使用 8 点 3D 模型（上下灯条各 4 角点，灯条宽 12mm 高 8mm，径向深 25mm，灯条距 42mm），两面对称（±22.5°），`cv::solvePnP` + `solvePnPRefineLM` 精化。验证条件：Z>0 且重投影误差 < 100px
 
-支持 **TRT 加速模式**：TensorRT YOLO 在 640×640 下采样图上预检测 ROI，再对每个 ROI 执行传统检测管线。
+#### 检测路径
 
-#### EKF 目标追踪
+支持两种独立检测模式，通过 `detector_mode` 配置切换：
 
-6 维扩展卡尔曼滤波，使用 **Ceres Jet 自动微分**计算 Jacobian：
+| 模式 | `detector_mode` | 说明 |
+|------|:---:|------|
+| 传统 CV | `"traditional"` | 全图灰度阈值 → 轮廓灯条提取 → 配对 → PnP 位姿解算（要求 ≥2 装甲板） |
+| Pose 网络 | `"pose_net"` | TensorRT YOLO26n-pose 端到端推理，直接输出关键点中心 + 边界框 |
 
-$$x = [x, v_x, y, v_y, z, v_z]^T \qquad z = [yaw, pitch, distance]^T$$
+##### Pose 网络模式
 
-- **状态转移** — 恒速运动模型（Ceres autodiff），过程噪声由 $\sigma^2_q$ 调制
-- **观测模型** — $yaw = \text{atan2}(y,x)$，$pitch = \text{atan2}(z, \sqrt{x^2+y^2})$，$distance = \sqrt{x^2+y^2+z^2}$，测量噪声对角阵
-- **状态机** — `LOST` → (有效检测) → `DETECTING` → (连续 `tracking_thres` 帧命中) → `TRACKING` → (丢失) → `TEMP_LOST` → (超 `lost_time_thres` 秒) → `LOST`
-- **Solver** — 速度预测 `position + velocity × (latency + prediction_delay)` + 云台-枪管静态 TF 偏置补偿，输出 250Hz `GimbalCmd`
-- **圆柱面投影** — 将装甲板位姿投影到半径 42mm 的圆柱面上，补偿装甲板在载具上的径向偏移
+- **模型架构**：YOLO26n-pose，在 COCO-pose 预训练权重上微调
+- **数据集**：`training_workspace/laser_detector/laser_detector_split/`（841 train / 226 val）
+- **类别**：2 类 — `grey`(0) / `colored`(1)（红/蓝/紫统一）
+- **输出**：1 个关键点 (kpt_shape=[1,2])，即装甲板中央光斑的中心坐标
+- **输入分辨率**：640×640，letterbox 预处理
+- **推理格式**：`[1, 300, 8]` — 8 值/检测：`[x1, y1, x2, y2, conf, cls, kp_x, kp_y]`
+
+**导出 Engine**：
+```bash
+# 1. 训练 (train_config.yaml)
+python3 train.py train_config.yaml
+
+# 2. 导出 ONNX (venv 中执行)
+python3 -c "from ultralytics import YOLO; YOLO('best.pt').export(format='onnx', imgsz=640, half=False, simplify=True, end2end=True)"
+
+# 3. 构建 TRT Engine（必须用系统 TRT 10.13，不能用 venv 的 10.12！）
+/usr/src/tensorrt/bin/trtexec --onnx=best.onnx --saveEngine=pose.engine --fp16
+
+# 4. 部署到 model 目录
+cp pose.engine src/aerial_locker/armor_detector/model/
+```
+
+> ⚠️ **版本兼容**：系统 TRT 为 10.13.2.6，venv 中 TensorRT 为 10.12.x。engine 不跨版本兼容，**必须用系统 `trtexec` 构建 engine**。
+
+**配置示例** (`armor_detector_params.yaml`)：
+```yaml
+detector_mode: "pose_net"
+pose_net:
+  engine_path: "package://armor_detector/model/pose.engine"
+  input_width: 640
+  input_height: 640
+  conf_thres: 0.3
+  max_det: 1
+  input_rgb: true
+  letterbox: true
+```
+
+#### 视觉伺服数据流
+
+```mermaid
+flowchart LR
+    subgraph 检测路径["两种检测模式（二选一）"]
+        direction TB
+        TRAD["<b>traditional</b><br/>灰度→轮廓→灯条配对<br/>PnP 位姿解算<br/>(≥2 装甲板)"]
+        POSE["<b>pose_net</b><br/>YOLO26n-pose TensorRT<br/>直接输出关键点中心<br/>+ angular deviation"]
+    end
+    SOLVER["<b>armor_solver</b><br/>角度空间 EKF 追踪<br/>状态: yaw,v_yaw,pitch,v_pitch<br/>测量模型: 恒等观测<br/>Ceres autodiff Jacobian"]
+    SERIAL["<b>serial_ec</b><br/>串口收发<br/>250Hz GimbalCmd"]
+
+    TRAD --> SOLVER
+    POSE --> SOLVER
+    SOLVER --> SERIAL
+```
+
+**两种模式输出统一的 `Armor.msg`**（`center_x, center_y, yaw, pitch, valid`），下游 `armor_solver` 无感知切换。
+
+#### EKF 角度空间追踪
+
+4 维扩展卡尔曼滤波，在图像角度空间追踪：
+
+$$x = [yaw, v\_yaw, pitch, v\_pitch]^T \qquad z = [yaw, pitch]^T$$
+
+- **状态转移** — 恒速运动模型 `yaw_{t+1}=yaw+v_yaw·dt`, `pitch_{t+1}=pitch+v_pitch·dt`（Ceres Jet autodiff）
+- **观测模型** — 恒等观测 `z[0]=x[0], z[1]=x[2]`（检测器直接给出目标与光轴的角偏差）
+- **测量值** — `target_yaw = gimbal_fb.yaw - Armor.yaw`，`target_pitch = gimbal_fb.pitch + Armor.pitch`
+- **过程噪声** — `sigma2_q` 调制，Q 矩阵按 dt 的 4 次/2 次幂缩放
+- **测量噪声** — `r` 对角阵
+- **离群过滤** — Mahalanobis 距离门限 `maha_gate`，超过 χ²(2) 阈值的测量被拒绝
+- **自适应速率限制** — 每帧输出步长 = 误差 × `error_gain`，误差大时快跟，误差小时自动减速
+- **Solver** — 速度预测 `position + velocity × (dt + prediction_delay)`，输出 250Hz `GimbalCmd`
+
+**关键配置** (`armor_solver_params.yaml`)：
+```yaml
+ekf:
+  sigma2_q: 1.0          # 过程噪声
+  r: 1e-3                # 测量噪声 (rad²)
+tracker:
+  tracking_thres: 2      # 连续 N 帧命中 → TRACKING
+  lost_time_thres: 0.1   # 连续 N 秒丢失 → LOST
+  maha_gate: 50.0        # 马氏距离平方门限
+solver:
+  prediction_delay: 0.0  # 预测延迟补偿 (s)
+  error_gain: 0.3        # 自适应速率增益 (0~1)
+  max_rate: 400.0        # 安全上限 (deg/s)
+```
 
 #### serial_ec 串口通信
 

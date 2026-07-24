@@ -39,10 +39,15 @@
 // project
 #include "armor_detector/armor_detector.hpp"
 #include "armor_detector/armor_pose_estimator.hpp"
-#include "armor_detector/armor_trt_detector.hpp"
+#include "armor_detector/pose_trt_detector.hpp"
 #include "aerial_interfaces/msg/armor.hpp"
 
 namespace armor_detector {
+
+enum class DetectorMode {
+    TRADITIONAL,  // 纯传统 CV 检测
+    POSE_NET,     // 纯神经网络 Pose 检测
+};
 
 class ArmorDetectorNode : public rclcpp::Node {
    public:
@@ -52,42 +57,37 @@ class ArmorDetectorNode : public rclcpp::Node {
     void imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr img_msg);
 
     std::unique_ptr<Detector> initDetector();
-    void initTrtDetector();
+    void initPoseDetector();
 
     std::vector<Armor> detectArmors(const cv::Mat &img, const std_msgs::msg::Header &header,
                                    const cv::Point2f &offset = cv::Point2f(0.0F, 0.0F));
 
-    bool mapTrtClassToColor(int class_id, utils::EnemyColor &color) const noexcept;
-
     void createDebugPublishers() noexcept;
     void destroyDebugPublishers() noexcept;
 
-    // Dynamic Parameter
+    // Dynamic Parameter (传统 CV 模式的热调参)
     rcl_interfaces::msg::SetParametersResult onSetParameters(
         std::vector<rclcpp::Parameter> parameters);
     rclcpp::Node::OnSetParametersCallbackHandle::SharedPtr on_set_parameters_callback_handle_;
 
-    // Armor Detector
+    // 检测模式
+    DetectorMode mode_;
+
+    // 传统 CV 检测器
     std::unique_ptr<Detector> detector_;
 
-    // Detect colors
+    // 检测颜色（仅传统模式）
     std::vector<utils::EnemyColor> detect_colors;
 
-    // Detection mode
-    bool use_trt_{false};
-
-    // TensorRT detector (ROI pre-detect)
-    ArmorTrtDetector::Params trt_params_;
-    std::unique_ptr<ArmorTrtDetector> trt_detector_;
-    int trt_class_id_red_{0};
-    int trt_class_id_blue_{1};
-    int trt_class_id_purple_{2};
+    // Pose 神经网络检测器
+    PoseTrtDetector::Params pose_params_;
+    std::unique_ptr<PoseTrtDetector> pose_detector_;
 
     // Detected armor publisher
     aerial_interfaces::msg::Armor armor_msg_;
     rclcpp::Publisher<aerial_interfaces::msg::Armor>::SharedPtr armor_pub_;
 
-    // PnP validation (reprojection error check only)
+    // PnP validation (仅传统模式)
     std::unique_ptr<ArmorPoseEstimator> armor_pose_estimator_;
     std::shared_ptr<sensor_msgs::msg::CameraInfo> cam_info_;
 

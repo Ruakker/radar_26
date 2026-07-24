@@ -1,10 +1,11 @@
 // Copyright 2026. Licensed under the Apache License, Version 2.0.
 
-#include "armor_detector/armor_trt_detector.hpp"
+#include "armor_detector/pose_trt_detector.hpp"
 
 // std
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <fstream>
 #include <numeric>
 
@@ -52,12 +53,12 @@ inline size_t volume(const nvinfer1::Dims &dims) {
 }
 }  // namespace
 
-ArmorTrtDetector::ArmorTrtDetector(const Params &params, const rclcpp::Logger &logger)
+PoseTrtDetector::PoseTrtDetector(const Params &params, const rclcpp::Logger &logger)
     : params_(params), logger_(logger) {
     initialized_ = initEngine();
 }
 
-ArmorTrtDetector::~ArmorTrtDetector() {
+PoseTrtDetector::~PoseTrtDetector() {
     if (context_ != nullptr) {
         delete static_cast<nvinfer1::IExecutionContext *>(context_);
         context_ = nullptr;
@@ -84,10 +85,12 @@ ArmorTrtDetector::~ArmorTrtDetector() {
     }
 }
 
-bool ArmorTrtDetector::isInitialized() const noexcept { return initialized_; }
+bool PoseTrtDetector::isInitialized() const noexcept { return initialized_; }
 
-bool ArmorTrtDetector::initEngine() {
-    TrtLogger trt_logger(logger_);
+bool PoseTrtDetector::initEngine() {
+    // NOTE: must be static — the TensorRT runtime/engine hold a pointer to the logger,
+    // so it has to outlive them (a stack local would dangle after this function returns).
+    static TrtLogger trt_logger(logger_);
     std::ifstream engine_file(params_.engine_path, std::ios::binary);
     if (!engine_file.is_open()) {
         RCLCPP_ERROR(logger_, "Failed to open TensorRT engine: %s", params_.engine_path.c_str());
@@ -100,6 +103,22 @@ bool ArmorTrtDetector::initEngine() {
     engine_file.read(engine_data.data(), static_cast<std::streamsize>(size));
     engine_file.close();
 
+    // Ultralytics YOLO export prepends JSON metadata before the TRT engine data.
+    // Search for the TRT magic tag "ftrt" (0x66747274) and skip the metadata prefix.
+    constexpr uint32_t kTRT_MAGIC = 0x74727466;  // "ftrt" in little-endian
+    const char *data_ptr = engine_data.data();
+    size_t trt_size = size;
+    for (size_t offset = 0; offset + sizeof(uint32_t) <= size; ++offset) {
+        uint32_t magic;
+        std::memcpy(&magic, data_ptr + offset, sizeof(uint32_t));
+        if (magic == kTRT_MAGIC) {
+            data_ptr += offset;
+            trt_size = size - offset;
+            RCLCPP_INFO(logger_, "TRT magic found at offset %zu, engine size %zu", offset, trt_size);
+            break;
+        }
+    }
+
     runtime_ = nvinfer1::createInferRuntime(trt_logger);
     if (runtime_ == nullptr) {
         RCLCPP_ERROR(logger_, "Failed to create TensorRT runtime");
@@ -107,7 +126,7 @@ bool ArmorTrtDetector::initEngine() {
     }
 
     engine_ = static_cast<nvinfer1::IRuntime *>(runtime_)->deserializeCudaEngine(
-        engine_data.data(), size);
+        data_ptr, trt_size);
     if (engine_ == nullptr) {
         RCLCPP_ERROR(logger_, "Failed to deserialize TensorRT engine");
         return false;
@@ -169,7 +188,7 @@ bool ArmorTrtDetector::initEngine() {
     return true;
 }
 
-cv::Mat ArmorTrtDetector::letterbox(const cv::Mat &img, int new_w, int new_h,
+cv::Mat PoseTrtDetector::letterbox(const cv::Mat &img, int new_w, int new_h,
                                    LetterboxInfo &info) const {
     int orig_w = img.cols;
     int orig_h = img.rows;
@@ -190,8 +209,8 @@ cv::Mat ArmorTrtDetector::letterbox(const cv::Mat &img, int new_w, int new_h,
     return padded;
 }
 
-std::vector<TrtDetection> ArmorTrtDetector::infer(const cv::Mat &bgr_img) {
-    std::vector<TrtDetection> empty;
+std::vector<PoseDetection> PoseTrtDetector::infer(const cv::Mat &bgr_img) {
+    std::vector<PoseDetection> empty;
     if (!initialized_) {
         return empty;
     }
@@ -254,24 +273,64 @@ std::vector<TrtDetection> ArmorTrtDetector::infer(const cv::Mat &bgr_img) {
     return decodeDetections(output_data, dims, lb_info, bgr_img.cols, bgr_img.rows);
 }
 
-std::vector<TrtDetection> ArmorTrtDetector::decodeDetections(const std::vector<float> &output,
+std::vector<PoseDetection> PoseTrtDetector::decodeDetections(const std::vector<float> &output,
                                                              const std::vector<int> &dims,
                                                              const LetterboxInfo &info,
                                                              int orig_w,
                                                              int orig_h) const {
-    std::vector<TrtDetection> dets;
+    std::vector<PoseDetection> dets;
     if (output.empty()) {
         return dets;
     }
 
+    // 从 dims 推断每检测的值数: [batch, max_det, vals_per_det] 或 [max_det, vals_per_det]
+    int nb_dims = static_cast<int>(dims.size());
+    int n_vals = 0;
+    for (int d = 0; d < nb_dims; ++d) {
+        if (dims[d] > 4) {  // 跳过 batch=1 和 max_det=300，取 vals_per_det
+            n_vals = dims[d];
+        }
+    }
+    if (n_vals < 6) {
+        RCLCPP_WARN(logger_, "Unexpected output dims, n_vals=%d", n_vals);
+        return dets;
+    }
+
+    // 输出格式:
+    //   8 值: [x1,y1,x2,y2,conf,cls,kp_x,kp_y]          — kpt_shape=[1,2] (1个关键点, 2D)
+    //   9 值: [cx,cy,w,h,conf,cls,kp_x,kp_y,kp_conf]     — kpt_shape=[1,3] (1个关键点, 3D)
+    //  57+ 值: [x1,y1,x2,y2,conf,cls,kp0..kpN]           — kpt_shape=[17,3] (17个关键点, 3D)
+    // 8值格式下bbox是角点格式([x1,y1,x2,y2])，9值格式下是中心格式([cx,cy,w,h])
+    bool kp_has_conf = (n_vals >= 9);  // >=9 才有关键点置信度
+    bool bbox_is_corner = (n_vals != 9);  // 9值格式是cxcywh，其他格式是xyxy
+
+    RCLCPP_INFO_ONCE(logger_, "Pose decode: n_vals=%d, kp_has_conf=%d, bbox_corner=%d",
+                     n_vals, kp_has_conf, bbox_is_corner);
+
+    // 逆 letterbox: 点到原图
+    auto to_image_point = [&](float px, float py) -> cv::Point2f {
+        if (params_.letterbox) {
+            px = (px - info.pad_w) / info.scale;
+            py = (py - info.pad_h) / info.scale;
+        } else {
+            float sx = static_cast<float>(orig_w) / params_.input_width;
+            float sy = static_cast<float>(orig_h) / params_.input_height;
+            px *= sx;
+            py *= sy;
+        }
+        return cv::Point2f(
+            std::clamp(px, 0.0F, static_cast<float>(orig_w - 1)),
+            std::clamp(py, 0.0F, static_cast<float>(orig_h - 1)));
+    };
+
+    // 逆 letterbox: 矩形到原图
     auto to_image_rect = [&](float x1, float y1, float x2, float y2) {
         cv::Rect2f rect(x1, y1, x2 - x1, y2 - y1);
-
         if (params_.letterbox) {
             rect.x = (rect.x - info.pad_w) / info.scale;
             rect.y = (rect.y - info.pad_h) / info.scale;
-            rect.width = rect.width / info.scale;
-            rect.height = rect.height / info.scale;
+            rect.width /= info.scale;
+            rect.height /= info.scale;
         } else {
             float sx = static_cast<float>(orig_w) / params_.input_width;
             float sy = static_cast<float>(orig_h) / params_.input_height;
@@ -280,72 +339,65 @@ std::vector<TrtDetection> ArmorTrtDetector::decodeDetections(const std::vector<f
             rect.width *= sx;
             rect.height *= sy;
         }
-
         rect.x = std::max(0.0F, rect.x);
         rect.y = std::max(0.0F, rect.y);
-        rect.width = std::max(0.0F,
-                              std::min(rect.width, static_cast<float>(orig_w) - rect.x));
-        rect.height = std::max(0.0F,
-                               std::min(rect.height, static_cast<float>(orig_h) - rect.y));
+        rect.width = std::max(0.0F, std::min(rect.width, static_cast<float>(orig_w) - rect.x));
+        rect.height = std::max(0.0F, std::min(rect.height, static_cast<float>(orig_h) - rect.y));
         return rect;
     };
 
+    // 确定布局: [batch, max_det, vals] or [max_det, vals]
     int rows = 0;
     bool col_major = false;
-    int nb_dims = static_cast<int>(dims.size());
     if (nb_dims == 3) {
-        if (dims[2] == 6) {
-            rows = dims[1];
-        } else if (dims[1] == 6) {
-            rows = dims[2];
-            col_major = true;
-        }
+        rows = (dims[2] == n_vals) ? dims[1] : (dims[1] == n_vals ? dims[2] : 0);
+        col_major = (dims[1] == n_vals);
     } else if (nb_dims == 2) {
-        if (dims[1] == 6) {
-            rows = dims[0];
-        } else if (dims[0] == 6) {
-            rows = dims[1];
-            col_major = true;
-        }
+        rows = (dims[1] == n_vals) ? dims[0] : (dims[0] == n_vals ? dims[1] : 0);
+        col_major = (dims[0] == n_vals);
     } else if (nb_dims == 1) {
-        rows = static_cast<int>(output.size() / 6);
+        rows = static_cast<int>(output.size() / n_vals);
     }
 
     if (rows <= 0) {
-        RCLCPP_WARN(logger_, "Unexpected YOLO26 end2end output dims for TensorRT detector");
+        RCLCPP_WARN(logger_, "Unexpected output dims for TensorRT pose detector");
         return dets;
     }
 
     auto get_val = [&](int row, int col) -> float {
-        if (!col_major) {
-            return output[row * 6 + col];
-        }
-        return output[col * rows + row];
+        return col_major ? output[col * rows + row] : output[row * n_vals + col];
     };
 
     for (int i = 0; i < rows; ++i) {
-        float x = get_val(i, 0);
-        float y = get_val(i, 1);
-        float w = get_val(i, 2);
-        float h = get_val(i, 3);
-        float conf = get_val(i, 4);
-        float cls = get_val(i, 5);
-        if (conf < params_.conf_thres) {
-            continue;
+        float conf = get_val(i, 4);  // col 4 = confidence
+        if (conf < params_.conf_thres) continue;
+
+        PoseDetection det;
+        det.score = conf;
+        det.class_id = static_cast<int>(std::round(get_val(i, 5)));
+
+        if (bbox_is_corner) {
+            // [x1, y1, x2, y2]
+            det.bbox = to_image_rect(get_val(i, 0), get_val(i, 1),
+                                     get_val(i, 2), get_val(i, 3));
+        } else {
+            // [cx, cy, w, h] — 仅 9 值格式
+            float cx = get_val(i, 0), cy = get_val(i, 1);
+            float w = get_val(i, 2), h = get_val(i, 3);
+            det.bbox = to_image_rect(cx - w * 0.5F, cy - h * 0.5F,
+                                     cx + w * 0.5F, cy + h * 0.5F);
         }
 
-        TrtDetection det;
-        det.bbox = to_image_rect(x, y, w, h);
-        det.score = conf;
-        det.class_id = static_cast<int>(std::round(cls));
-        if (det.class_id < 0 || det.class_id >= params_.num_classes || det.bbox.width <= 1.0F ||
-            det.bbox.height <= 1.0F) {
-            continue;
-        }
+        // 关键点从 col 6 开始
+        det.center = to_image_point(get_val(i, 6), get_val(i, 7));
+
+        // 关键点置信度（部分格式没有）
+        det.kp_conf = kp_has_conf ? get_val(i, 8) : conf;
+
         dets.push_back(det);
     }
 
-    std::sort(dets.begin(), dets.end(), [](const TrtDetection &a, const TrtDetection &b) {
+    std::sort(dets.begin(), dets.end(), [](const PoseDetection &a, const PoseDetection &b) {
         return a.score > b.score;
     });
 

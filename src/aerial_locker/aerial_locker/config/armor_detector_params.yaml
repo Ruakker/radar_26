@@ -3,16 +3,18 @@
     debug: true
     target_frame: odom
 
-    # 图像瞄准点 (像素坐标)，-1 表示使用相机光轴中心 (cx, cy)
-    aim_x: 1094.0
-    aim_y: 909.0
+    # 检测模式: "traditional" 纯传统CV | "pose_net" 纯神经网络
+    detector_mode: "pose_net"
 
-    use_trt: false # true: TRT推理预检, false: 传统检测全图处理
-    detect_color: ["BLUE"] # ["RED", "BLUE", "PURPLE"]
+    # 瞄准点 (像素坐标)，-1 表示使用相机光心 (cx, cy)
+    aim_x: 1141.0
+    aim_y: 928.0
+
+    # 传统CV参数
+    detect_color: ["BLUE"]
     binary_thres: 60
 
-    use_subpix: true # 使用cornerSubPix亚像素优化四角点
-
+    use_subpix: true
     subpix:
       win_size: 3
       zero_zone: -1
@@ -20,43 +22,38 @@
       epsilon: 0.01
 
     light:
-      min_ratio: 0.25 # 灯条横边比竖边
+      min_ratio: 0.25
       max_ratio: 2.5
-      max_angle: 40.0 # 正放时为 0 度
+      max_angle: 40.0
       min_area: 35.0
-      max_area: 1000.0 # <= 0 表示不限制上限
-      min_quad_coverage: 0.5 # contour_area / quad_area 下限
-      max_quad_coverage: 1.5 # contour_area / quad_area 上限
-      max_opposite_length_ratio_diff: 0.55 # 对边长度归一化差值上限
-      max_opposite_angle_diff_deg: 35.0 # 对边方向角差上限（度）
-      poly_epsilon_ratio: 0.10 # approxPolyDP 拟合系数
-      max_lights: 50 # ROI 内最多保留的候选灯条数
+      max_area: 1000.0
+      min_quad_coverage: 0.5
+      max_quad_coverage: 1.5
+      max_opposite_length_ratio_diff: 0.55
+      max_opposite_angle_diff_deg: 35.0
+      poly_epsilon_ratio: 0.10
+      max_lights: 50
       color_diff_thresh: 100
       purple_intensity_thresh: 0
 
     armor:
       min_light_ratio: 0.5
-      # 42 / 8 = 5.25
       min_center_distance: 3.0
       max_center_distance: 8.0
-      max_angle: 35.0 # 上下连线相对竖直方向夹角上限（度）
-      max_horizontal_offset: 1.8 # 归一化横向偏移上限
-      max_parallel_angle_diff: 30.0 # 上下灯条水平轴夹角上限（度）
-      min_width_ratio: 0.4 # 上下灯条宽度比下限
-      max_collinear_dev: 1.5 # 共线性偏差上限 (×avg_light_width)
-      max_spacing_ratio_diff: 0.5 # 上下灯条间距比偏离中位数的相对比例上限
-      max_adjacent_ratio_diff: 0.5 # 相邻armor中心距比偏离中位数的相对比例上限
+      max_angle: 35.0
+      max_horizontal_offset: 1.8
+      max_parallel_angle_diff: 30.0
+      min_width_ratio: 0.4
+      max_collinear_dev: 1.5
+      max_spacing_ratio_diff: 0.5
+      max_adjacent_ratio_diff: 0.5
 
-    trt:
-      engine_path: "package://armor_detector/model/armor.engine"
-      class_id_red: 0
-      class_id_blue: 1
-      class_id_purple: 2
-      input_width: 640
-      input_height: 640
-      num_classes: 3
+    # Pose 神经网络参数 (detector_mode == "pose_net" 时使用)
+    pose_net:
+      engine_path: "package://armor_detector/model/pose.engine"
+      input_width: 1024
+      input_height: 1024
       conf_thres: 0.3
-      max_det: 3
+      max_det: 1
       input_rgb: true
       letterbox: true
-      roi_padding: 0.1

@@ -110,6 +110,30 @@ class ExtendedKalmanFilter {
         return x_post;
     }
 
+    // Compute the squared Mahalanobis distance between measurement z and the predicted measurement.
+    // d² = (z - z_pri)^T * S^{-1} * (z - z_pri) where S = H*P_pri*H^T + R.
+    // Must be called after predict() and before update().
+    double computeMahalanobisDistance(const MatrixZ1 &z) noexcept {
+        ceres::Jet<double, N_X> x_p_jet[N_X];
+        for (int i = 0; i < N_X; ++i) {
+            x_p_jet[i].a = x_pri[i];
+            x_p_jet[i].v[i] = 1;
+        }
+        ceres::Jet<double, N_X> z_p_jet[N_Z];
+        h(x_p_jet, z_p_jet);
+
+        MatrixZ1 z_pri;
+        for (int i = 0; i < N_Z; ++i) {
+            z_pri[i] = z_p_jet[i].a;
+            H.block(i, 0, 1, N_X) = z_p_jet[i].v.transpose();
+        }
+
+        MatrixZ1 nu = z - z_pri;
+        R = update_R(z);
+        MatrixZZ S = H * P_pri * H.transpose() + R;
+        return (nu.transpose() * S.inverse() * nu)(0);
+    }
+
     void setReferenceYaw(double ref_yaw) { h.setReferenceYaw(ref_yaw); }
 
    private:

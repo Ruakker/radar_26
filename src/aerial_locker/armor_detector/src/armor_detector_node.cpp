@@ -41,8 +41,8 @@
 #include <opencv2/imgproc.hpp>
 // project
 #include "armor_detector/armor_detector_node.hpp"
-#include "armor_detector/armor_trt_detector.hpp"
 #include "armor_detector/light_subpix_corrector.hpp"
+#include "armor_detector/pose_trt_detector.hpp"
 #include "armor_detector/types.hpp"
 #include "utils/assert.hpp"
 #include "utils/common.hpp"
@@ -52,17 +52,17 @@ namespace armor_detector {
 ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     : Node("armor_detector", options) {
     RCLCPP_INFO(this->get_logger(), "Starting ArmorDetectorNode!");
-    // Detector
-    detector_ = initDetector();
 
-    // Detection mode
-    use_trt_ = this->declare_parameter("use_trt", false);
-
-    // TensorRT detector (only init when use_trt is true)
-    if (use_trt_) {
-        initTrtDetector();
+    // 检测模式选择
+    std::string mode_str = this->declare_parameter("detector_mode", "traditional");
+    if (mode_str == "pose_net") {
+        mode_ = DetectorMode::POSE_NET;
+        initPoseDetector();
+        RCLCPP_INFO(this->get_logger(), "Detection mode: POSE_NET (neural network)");
     } else {
-        RCLCPP_INFO(this->get_logger(), "TRT disabled, using traditional detector on full image.");
+        mode_ = DetectorMode::TRADITIONAL;
+        detector_ = initDetector();
+        RCLCPP_INFO(this->get_logger(), "Detection mode: TRADITIONAL (CV)");
     }
 
     // Armors Publisher
@@ -74,7 +74,7 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     if (debug_) {
         createDebugPublishers();
     }
-    // Debug param change moniter
+    // Debug param change monitor
     debug_param_sub_ = std::make_shared<rclcpp::ParameterEventHandler>(this);
     debug_cb_handle_ =
         debug_param_sub_->add_parameter_callback("debug", [this](const rclcpp::Parameter &p) {
@@ -82,7 +82,7 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
             debug_ ? createDebugPublishers() : destroyDebugPublishers();
         });
 
-    // Color
+    // 检测颜色（仅传统模式使用）
     std::vector<std::string> detect_color_str =
         declare_parameter("detect_color", std::vector<std::string>{"RED", "BLUE"});
     for (const auto &color_str : detect_color_str) {
@@ -97,8 +97,7 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
         }
     }
 
-    // Set traditional detector colors from detect_colors (non-TRT mode)
-    if (!use_trt_ && !detect_colors.empty()) {
+    if (mode_ == DetectorMode::TRADITIONAL && !detect_colors.empty()) {
         detector_->detect_colors = detect_colors;
     }
 
@@ -106,7 +105,7 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
     aim_x_ = this->declare_parameter("aim_x", -1.0);
     aim_y_ = this->declare_parameter("aim_y", -1.0);
 
-    // Camera info subscription (extract intrinsics only, self-resetting)
+    // Camera info subscription (两种模式都需要内参)
     cam_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
         "camera_info", rclcpp::SensorDataQoS(),
         [this](sensor_msgs::msg::CameraInfo::SharedPtr camera_info) {
@@ -115,7 +114,10 @@ ArmorDetectorNode::ArmorDetectorNode(const rclcpp::NodeOptions &options)
             cx_ = camera_info->k[2];
             cy_ = camera_info->k[5];
             cam_info_ = camera_info;
-            armor_pose_estimator_ = std::make_unique<ArmorPoseEstimator>(cam_info_);
+            // 仅在传统模式下创建 PnP 验证器
+            if (mode_ == DetectorMode::TRADITIONAL) {
+                armor_pose_estimator_ = std::make_unique<ArmorPoseEstimator>(cam_info_);
+            }
             RCLCPP_INFO(this->get_logger(), "Camera intrinsics loaded: fx=%.2f fy=%.2f cx=%.2f cy=%.2f",
                         fx_, fy_, cx_, cy_);
             cam_info_sub_.reset();
@@ -131,131 +133,103 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
     auto img_bgr = cv_bridge::toCvShare(img_msg, "bgr8")->image;
 
     std::vector<Armor> armors;
-    std::vector<TrtDetection> detections;
+    std::vector<PoseDetection> pose_detections;
     cv::Mat debug_img;
     if (debug_) {
         debug_img = img_rgb.clone();
     }
 
-    if (use_trt_) {
-        // TRT mode: use TRT detector for ROI pre-detection
-        detections = trt_detector_->infer(img_bgr);
+    armor_msg_.valid = false;
+    armor_msg_.header = img_msg->header;
+    double aim_x = (aim_x_ >= 0.0) ? aim_x_ : cx_;
+    double aim_y = (aim_y_ >= 0.0) ? aim_y_ : cy_;
 
-        std::sort(detections.begin(), detections.end(),
-                  [](const TrtDetection &a, const TrtDetection &b) { return a.score > b.score; });
-        for (const auto &det : detections) {
-            if (det.bbox.width <= 1.0F || det.bbox.height <= 1.0F) {
-                continue;
-            }
-            utils::EnemyColor mapped_color = utils::EnemyColor::PURPLE;
-            if (!mapTrtClassToColor(det.class_id, mapped_color)) {
-                continue;
-            }
-            if (std::find(detect_colors.begin(), detect_colors.end(), mapped_color) ==
-                detect_colors.end()) {
-                continue;
-            }
-
-            // Expand the ROI by a certain ratio to avoid cutting off the armor
-            int pad_x = static_cast<int>(det.bbox.width * trt_params_.roi_padding);
-            int pad_y = static_cast<int>(det.bbox.height * trt_params_.roi_padding);
-
-            int x = std::max(0, static_cast<int>(det.bbox.x) - pad_x);
-            int y = std::max(0, static_cast<int>(det.bbox.y) - pad_y);
-            int w = std::min(img_rgb.cols - x, static_cast<int>(det.bbox.width) + pad_x * 2);
-            int h = std::min(img_rgb.rows - y, static_cast<int>(det.bbox.height) + pad_y * 2);
-            if (w <= 1 || h <= 1) {
-                continue;
-            }
-            cv::Rect roi(x, y, w, h);
-            cv::Mat roi_img = img_rgb(roi);
-
-            detector_->detect_colors = {mapped_color};
-            armors = detectArmors(roi_img, img_msg->header, cv::Point2f(x, y));
-
-            if (debug_) {
-                cv::Mat roi_canvas = debug_img(roi);
-                detector_->drawResults(roi_canvas);
-            }
-            break;  // Only process the highest confidence detection
-        }
-    } else {
-        // Traditional mode: run detector directly on full image
+    if (mode_ == DetectorMode::TRADITIONAL) {
+        // ========== 路径 1: 纯传统 CV 检测 ==========
         armors = detectArmors(img_rgb, img_msg->header);
 
         if (debug_) {
             detector_->drawResults(debug_img);
         }
-    }
 
-    // Fill armor message with 2D center and angular deviation
-    armor_msg_.valid = false;
-    armor_msg_.header = img_msg->header;
+        // 要求至少 2 个装甲板 + PnP 重投影验证通过
+        if (armors.size() >= 2) {
+            // 按灯条面积取 top 2，然后按 center.x 左右排序
+            if (armors.size() > 2) {
+                std::nth_element(armors.begin(), armors.begin() + 2, armors.end(),
+                                 [](const Armor &a1, const Armor &a2) {
+                                     return a1.lights_area > a2.lights_area;
+                                 });
+                armors.erase(armors.begin() + 2, armors.end());
+            }
+            std::sort(armors.begin(), armors.end(),
+                      [](const Armor &a, const Armor &b) { return a.center.x < b.center.x; });
 
-    // Determine effective aim point
-    double aim_x = (aim_x_ >= 0.0) ? aim_x_ : cx_;
-    double aim_y = (aim_y_ >= 0.0) ? aim_y_ : cy_;
+            bool pnp_ok = false;
+            if (armor_pose_estimator_ != nullptr) {
+                pnp_ok = armor_pose_estimator_->validate(armors);
+            }
 
-    // Require at least 2 armors + pass PnP reprojection check to publish
-    if (armors.size() >= 2) {
-        // Keep top 2 by light area, then sort left to right
-        if (armors.size() > 2) {
-            std::nth_element(armors.begin(), armors.begin() + 2, armors.end(),
-                             [](const Armor &a1, const Armor &a2) {
-                                 return a1.lights_area > a2.lights_area;
-                             });
-            armors.erase(armors.begin() + 2, armors.end());
+            if (pnp_ok) {
+                double center_x = (armors[0].center.x + armors[1].center.x) * 0.5;
+                double center_y = (armors[0].center.y + armors[1].center.y) * 0.5;
+                armor_msg_.center_x = center_x;
+                armor_msg_.center_y = center_y;
+
+                if (fx_ > 0.0 && fy_ > 0.0) {
+                    double du = center_x - aim_x;
+                    double dv = center_y - aim_y;
+                    armor_msg_.yaw = std::atan2(du, fx_);
+                    armor_msg_.pitch = std::atan2(dv, fy_);
+                    armor_msg_.valid = true;
+                }
+            }
         }
-        std::sort(armors.begin(), armors.end(),
-                  [](const Armor &a, const Armor &b) { return a.center.x < b.center.x; });
+    } else {
+        // ========== 路径 2: 纯神经网络 Pose 检测 ==========
+        pose_detections = pose_detector_->infer(img_bgr);
 
-        bool pnp_ok = false;
-        if (armor_pose_estimator_ != nullptr) {
-            pnp_ok = armor_pose_estimator_->validate(armors);
-        }
-
-        if (pnp_ok) {
-            double center_x = (armors[0].center.x + armors[1].center.x) * 0.5;
-            double center_y = (armors[0].center.y + armors[1].center.y) * 0.5;
-            armor_msg_.center_x = center_x;
-            armor_msg_.center_y = center_y;
+        if (!pose_detections.empty()) {
+            // decodeDetections 已按置信度降序排序，直接取第一个
+            const auto &best = pose_detections[0];
+            armor_msg_.center_x = best.center.x;
+            armor_msg_.center_y = best.center.y;
 
             if (fx_ > 0.0 && fy_ > 0.0) {
-                double du = center_x - aim_x;
-                double dv = center_y - aim_y;
-                armor_msg_.yaw = std::atan2(du, fx_);
-                armor_msg_.pitch = std::atan2(dv, fy_);
+                armor_msg_.yaw = std::atan2(best.center.x - aim_x, fx_);
+                armor_msg_.pitch = std::atan2(best.center.y - aim_y, fy_);
                 armor_msg_.valid = true;
+            }
+
+            if (debug_) {
+                // 按类别选颜色: 0=grey(白色), 1=colored(绿色)
+                const cv::Scalar color_by_cls[] = {
+                    cv::Scalar(255, 255, 255),  // 0: grey
+                    cv::Scalar(0, 255, 0),      // 1: colored
+                };
+                cv::Scalar color = color_by_cls[std::clamp(best.class_id, 0, 1)];
+
+                // 绘制关键点
+                cv::circle(debug_img, best.center, 5, color, -1);
+                // 绘制包围框
+                cv::rectangle(debug_img, best.bbox, color, 2);
+                // 绘制置信度标签
+                std::ostringstream label;
+                label << std::fixed << std::setprecision(2) << best.score;
+                cv::putText(debug_img, label.str(),
+                            cv::Point(static_cast<int>(best.bbox.x),
+                                      std::max(0, static_cast<int>(best.bbox.y) - 5)),
+                            cv::FONT_HERSHEY_SIMPLEX, 1.0, color, 2);
             }
         }
     }
 
     if (debug_) {
-        // Draw TRT detection boxes (only meaningful in TRT mode)
-        for (const auto &det : detections) {
-            utils::EnemyColor mapped_color = utils::EnemyColor::PURPLE;
-            mapTrtClassToColor(det.class_id, mapped_color);
-
-            cv::Scalar box_color(255, 255, 255);
-            if (mapped_color == utils::EnemyColor::BLUE) {
-                box_color = cv::Scalar(80, 120, 255);
-            } else if (mapped_color == utils::EnemyColor::RED) {
-                box_color = cv::Scalar(255, 80, 80);
-            }
-
-            cv::rectangle(debug_img, det.bbox, box_color, 2);
-            std::ostringstream label;
-            label << std::fixed << std::setprecision(2) << det.score;
-            cv::putText(debug_img, label.str(),
-                        cv::Point(static_cast<int>(det.bbox.x),
-                                  std::max(0, static_cast<int>(det.bbox.y) - 5)),
-                        cv::FONT_HERSHEY_SIMPLEX, 0.5, box_color, 1);
-        }
         auto final_time = this->now();
         auto latency = (final_time - img_msg->header.stamp).seconds() * 1000;
-        // Draw aim point in red (custom or camera center)
+        // 绘制瞄准点（红色）
         cv::circle(debug_img, cv::Point2f(aim_x, aim_y), 5, cv::Scalar(0, 0, 255), 2);
-        // Draw calculated aiming center in green
+        // 绘制计算出的瞄准中心（绿色）
         if (armor_msg_.valid) {
             cv::circle(debug_img, cv::Point2f(armor_msg_.center_x, armor_msg_.center_y), 5,
                        cv::Scalar(0, 255, 0), 2);
@@ -265,16 +239,17 @@ void ArmorDetectorNode::imageCallback(const sensor_msgs::msg::Image::ConstShared
         }
         std::stringstream latency_ss;
         latency_ss << "Latency: " << std::fixed << std::setprecision(2) << latency << "ms";
-        auto latency_s = latency_ss.str();
-        cv::putText(debug_img, latency_s, cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0,
+        cv::putText(debug_img, latency_ss.str(), cv::Point(10, 30), cv::FONT_HERSHEY_SIMPLEX, 1.0,
                     cv::Scalar(0, 255, 0), 2);
         result_img_pub_.publish(
             cv_bridge::CvImage(img_msg->header, "rgb8", debug_img).toImageMsg());
-        binary_img_pub_.publish(
-            cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img).toImageMsg());
+        if (mode_ == DetectorMode::TRADITIONAL) {
+            binary_img_pub_.publish(
+                cv_bridge::CvImage(img_msg->header, "mono8", detector_->binary_img).toImageMsg());
+        }
     }
 
-    // Publishing detected armor
+    // 发布检测结果
     armor_pub_->publish(armor_msg_);
 }
 
@@ -331,36 +306,34 @@ std::unique_ptr<Detector> ArmorDetectorNode::initDetector() {
         detector->subpix_corrector = std::make_unique<LightSubpixCorrector>(subpix_params);
     }
 
-    // Set dynamic parameter callback
+    // Set dynamic parameter callback（仅传统模式支持热调参）
     on_set_parameters_callback_handle_ = this->add_on_set_parameters_callback(
         std::bind(&ArmorDetectorNode::onSetParameters, this, std::placeholders::_1));
 
     return detector;
 }
 
-void ArmorDetectorNode::initTrtDetector() {
-    trt_params_.engine_path = declare_parameter(
-        "trt.engine_path", std::string("package://armor_detector/model/armor.engine"));
-    trt_params_.input_width = declare_parameter("trt.input_width", 640);
-    trt_params_.input_height = declare_parameter("trt.input_height", 640);
-    trt_params_.num_classes = declare_parameter("trt.num_classes", 3);
-    trt_params_.conf_thres = declare_parameter("trt.conf_thres", 0.25);
-    trt_params_.max_det = declare_parameter("trt.max_det", 100);
-    trt_params_.input_rgb = declare_parameter("trt.input_rgb", true);
-    trt_params_.letterbox = declare_parameter("trt.letterbox", true);
-    trt_params_.roi_padding = declare_parameter("trt.roi_padding", 0.1);
-    trt_class_id_red_ = declare_parameter("trt.class_id_red", 0);
-    trt_class_id_blue_ = declare_parameter("trt.class_id_blue", 1);
-    trt_class_id_purple_ = declare_parameter("trt.class_id_purple", 2);
+void ArmorDetectorNode::initPoseDetector() {
+    pose_params_.engine_path = declare_parameter(
+        "pose_net.engine_path", std::string("package://armor_detector/model/pose.engine"));
+    pose_params_.input_width = declare_parameter("pose_net.input_width", 640);
+    pose_params_.input_height = declare_parameter("pose_net.input_height", 640);
+    pose_params_.conf_thres = declare_parameter("pose_net.conf_thres", 0.3);
+    pose_params_.max_det = declare_parameter("pose_net.max_det", 1);
+    pose_params_.input_rgb = declare_parameter("pose_net.input_rgb", true);
+    pose_params_.letterbox = declare_parameter("pose_net.letterbox", true);
 
-    trt_params_.engine_path = utils::URLResolver::getResolvedPath(trt_params_.engine_path);
+    pose_params_.engine_path = utils::URLResolver::getResolvedPath(pose_params_.engine_path);
 
-    trt_detector_ = std::make_unique<ArmorTrtDetector>(trt_params_, this->get_logger());
-    if (!trt_detector_->isInitialized()) {
+    pose_detector_ = std::make_unique<PoseTrtDetector>(pose_params_, this->get_logger());
+    if (!pose_detector_->isInitialized()) {
         RCLCPP_FATAL(this->get_logger(),
-                     "TensorRT detector init failed. Exiting because TRT is mandatory.");
-        throw std::runtime_error("TensorRT detector initialization failed");
+                     "Pose TensorRT detector init failed. Exiting because pose_net mode requires it.");
+        throw std::runtime_error("Pose TensorRT detector initialization failed");
     }
+
+    RCLCPP_INFO(this->get_logger(), "Pose TensorRT detector initialized: %s",
+                pose_params_.engine_path.c_str());
 }
 
 std::vector<Armor> ArmorDetectorNode::detectArmors(const cv::Mat &img,
@@ -378,22 +351,6 @@ std::vector<Armor> ArmorDetectorNode::detectArmors(const cv::Mat &img,
     }
 
     return armors;
-}
-
-bool ArmorDetectorNode::mapTrtClassToColor(int class_id, utils::EnemyColor &color) const noexcept {
-    if (class_id == trt_class_id_red_) {
-        color = utils::EnemyColor::RED;
-        return true;
-    }
-    if (class_id == trt_class_id_blue_) {
-        color = utils::EnemyColor::BLUE;
-        return true;
-    }
-    if (class_id == trt_class_id_purple_) {
-        color = utils::EnemyColor::PURPLE;
-        return true;
-    }
-    return false;
 }
 
 rcl_interfaces::msg::SetParametersResult ArmorDetectorNode::onSetParameters(

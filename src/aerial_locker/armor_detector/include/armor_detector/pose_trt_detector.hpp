@@ -1,9 +1,10 @@
 // Copyright 2026. Licensed under the Apache License, Version 2.0.
 //
-// TensorRT based detector for armor ROI pre-detection.
+// TensorRT based detector for YOLO-pose keypoint detection.
+// The model output keypoints directly represent the target center coordinates.
 
-#ifndef ARMOR_DETECTOR_ARMOR_TRT_DETECTOR_HPP_
-#define ARMOR_DETECTOR_ARMOR_TRT_DETECTOR_HPP_
+#ifndef ARMOR_DETECTOR_POSE_TRT_DETECTOR_HPP_
+#define ARMOR_DETECTOR_POSE_TRT_DETECTOR_HPP_
 
 // std
 #include <memory>
@@ -15,32 +16,32 @@
 
 namespace armor_detector {
 
-struct TrtDetection {
-    cv::Rect2f bbox;
-    float score;
-    int class_id;
+struct PoseDetection {
+    cv::Point2f center;   // keypoint in original image coordinates (target center)
+    cv::Rect2f bbox;      // bounding box in original coordinates (for debug viz)
+    float score;          // detection confidence
+    float kp_conf;        // keypoint confidence
+    int class_id;         // 0: grey, 1: colored (red/blue/purple)
 };
 
-class ArmorTrtDetector {
+class PoseTrtDetector {
    public:
     struct Params {
         std::string engine_path;
         int input_width = 640;
         int input_height = 640;
-        int num_classes = 3;
         float conf_thres = 0.25f;
-        int max_det = 100;
+        int max_det = 1;
         bool input_rgb = true;
         bool letterbox = true;
-        float roi_padding = 0.1f;
     };
 
-    ArmorTrtDetector(const Params &params, const rclcpp::Logger &logger);
-    ~ArmorTrtDetector();
+    PoseTrtDetector(const Params &params, const rclcpp::Logger &logger);
+    ~PoseTrtDetector();
 
     bool isInitialized() const noexcept;
 
-    std::vector<TrtDetection> infer(const cv::Mat &bgr_img);
+    std::vector<PoseDetection> infer(const cv::Mat &bgr_img);
 
    private:
     struct LetterboxInfo {
@@ -51,11 +52,11 @@ class ArmorTrtDetector {
 
     cv::Mat letterbox(const cv::Mat &img, int new_w, int new_h, LetterboxInfo &info) const;
 
-    std::vector<TrtDetection> decodeDetections(const std::vector<float> &output,
-                                               const std::vector<int> &dims,
-                                               const LetterboxInfo &info,
-                                               int orig_w,
-                                               int orig_h) const;
+    std::vector<PoseDetection> decodeDetections(const std::vector<float> &output,
+                                                const std::vector<int> &dims,
+                                                const LetterboxInfo &info,
+                                                int orig_w,
+                                                int orig_h) const;
 
     bool initEngine();
 
@@ -81,4 +82,4 @@ class ArmorTrtDetector {
 
 }  // namespace armor_detector
 
-#endif  // ARMOR_DETECTOR_ARMOR_TRT_DETECTOR_HPP_
+#endif  // ARMOR_DETECTOR_POSE_TRT_DETECTOR_HPP_

@@ -50,7 +50,19 @@ void Tracker::update(double yaw, double pitch, bool matched) noexcept {
 
     if (matched) {
         measurement << yaw, pitch;
-        target_state = ekf->update(measurement);
+
+        // Mahalanobis gate: reject measurements too far from EKF prediction
+        // Only apply when already tracking (DETECTING state has not converged yet)
+        if (tracker_state == TRACKING || tracker_state == TEMP_LOST) {
+            double maha = ekf->computeMahalanobisDistance(measurement);
+            if (maha > maha_gate) {
+                matched = false;
+            }
+        }
+
+        if (matched) {
+            target_state = ekf->update(measurement);
+        }
     }
 
     // Tracking state machine
