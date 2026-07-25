@@ -4,6 +4,7 @@
 
 // std
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -82,6 +83,10 @@ PoseTrtDetector::~PoseTrtDetector() {
     if (stream_ != nullptr) {
         cudaStreamDestroy(static_cast<cudaStream_t>(stream_));
         stream_ = nullptr;
+    }
+    if (input_src_device_ != nullptr) {
+        cudaFree(input_src_device_);
+        input_src_device_ = nullptr;
     }
 }
 
@@ -185,31 +190,19 @@ bool PoseTrtDetector::initEngine() {
         return false;
     }
 
+    // Pre-allocate GPU buffer for raw source BGR image (max 4096x4096)
+    input_src_bytes_ = 4096 * 4096 * 3;
+    if (cudaMalloc(&input_src_device_, input_src_bytes_) != cudaSuccess) {
+        RCLCPP_ERROR(logger_, "Failed to allocate source image device memory");
+        return false;
+    }
+
     return true;
 }
 
-cv::Mat PoseTrtDetector::letterbox(const cv::Mat &img, int new_w, int new_h,
-                                   LetterboxInfo &info) const {
-    int orig_w = img.cols;
-    int orig_h = img.rows;
-    float r = std::min(static_cast<float>(new_w) / orig_w, static_cast<float>(new_h) / orig_h);
-    int resized_w = static_cast<int>(std::round(orig_w * r));
-    int resized_h = static_cast<int>(std::round(orig_h * r));
-    info.scale = r;
-    int pad_w = new_w - resized_w;
-    int pad_h = new_h - resized_h;
-    info.pad_w = pad_w / 2;
-    info.pad_h = pad_h / 2;
-
-    cv::Mat resized;
-    cv::resize(img, resized, cv::Size(resized_w, resized_h));
-
-    cv::Mat padded(new_h, new_w, img.type(), cv::Scalar(114, 114, 114));
-    resized.copyTo(padded(cv::Rect(info.pad_w, info.pad_h, resized_w, resized_h)));
-    return padded;
-}
-
 std::vector<PoseDetection> PoseTrtDetector::infer(const cv::Mat &bgr_img) {
+    auto t_start = std::chrono::steady_clock::now();
+
     std::vector<PoseDetection> empty;
     if (!initialized_) {
         return empty;
@@ -220,57 +213,94 @@ std::vector<PoseDetection> PoseTrtDetector::infer(const cv::Mat &bgr_img) {
     }
 
     auto *context = static_cast<nvinfer1::IExecutionContext *>(context_);
+    auto *stream = static_cast<cudaStream_t>(stream_);
 
+    // Compute letterbox parameters (still needed by decodeDetections)
     LetterboxInfo lb_info;
-    cv::Mat input_img;
+    int orig_w = bgr_img.cols;
+    int orig_h = bgr_img.rows;
     if (params_.letterbox) {
-        input_img = letterbox(bgr_img, params_.input_width, params_.input_height, lb_info);
+        float r = std::min(static_cast<float>(params_.input_width) / orig_w,
+                           static_cast<float>(params_.input_height) / orig_h);
+        int resized_w = static_cast<int>(std::round(orig_w * r));
+        int resized_h = static_cast<int>(std::round(orig_h * r));
+        lb_info.scale = r;
+        lb_info.pad_w = (params_.input_width - resized_w) / 2;
+        lb_info.pad_h = (params_.input_height - resized_h) / 2;
     } else {
-        cv::resize(bgr_img, input_img, cv::Size(params_.input_width, params_.input_height));
+        lb_info.scale = 1.0f;
+        lb_info.pad_w = 0;
+        lb_info.pad_h = 0;
     }
 
-    if (params_.input_rgb) {
-        cv::cvtColor(input_img, input_img, cv::COLOR_BGR2RGB);
+    // Upload raw BGR image to GPU
+    size_t src_bytes = bgr_img.total() * bgr_img.elemSize();
+    if (src_bytes > input_src_bytes_) {
+        cudaFree(input_src_device_);
+        if (cudaMalloc(&input_src_device_, src_bytes) != cudaSuccess) {
+            RCLCPP_ERROR(logger_, "Failed to reallocate source device memory");
+            return empty;
+        }
+        input_src_bytes_ = src_bytes;
+    }
+    if (cudaMemcpyAsync(input_src_device_, bgr_img.data, src_bytes, cudaMemcpyHostToDevice,
+                        stream) != cudaSuccess) {
+        RCLCPP_ERROR(logger_, "Failed to upload source image to GPU");
+        return empty;
     }
 
-    input_img.convertTo(input_img, CV_32F, 1.0 / 255.0);
-
-    int chw = params_.input_width * params_.input_height;
-    std::vector<float> input_data(3 * chw);
-    std::vector<cv::Mat> channels(3);
-    for (int i = 0; i < 3; ++i) {
-        channels[i] = cv::Mat(params_.input_height, params_.input_width, CV_32F,
-                              input_data.data() + i * chw);
-    }
-    cv::split(input_img, channels);
-
-    if (cudaMemcpyAsync(input_device_, input_data.data(), input_bytes_, cudaMemcpyHostToDevice,
-                        static_cast<cudaStream_t>(stream_)) != cudaSuccess) {
-        RCLCPP_ERROR(logger_, "Failed to copy input to device");
+    // Launch fused CUDA preprocess kernel (resize + pad + BGR→RGB + float norm + planar)
+    cudaError_t kernel_err = launchPreprocessKernel(
+        static_cast<const uint8_t *>(input_src_device_),
+        static_cast<float *>(input_device_), orig_w, orig_h,
+        static_cast<int>(bgr_img.step), params_.input_width, params_.input_height,
+        lb_info.scale, lb_info.pad_w, lb_info.pad_h, params_.input_rgb, stream);
+    if (kernel_err != cudaSuccess) {
+        RCLCPP_ERROR(logger_, "Preprocess kernel launch failed: %s",
+                     cudaGetErrorString(kernel_err));
         return empty;
     }
 
     context->setTensorAddress(input_name_.c_str(), input_device_);
     context->setTensorAddress(output_name_.c_str(), output_device_);
 
-    if (!context->enqueueV3(static_cast<cudaStream_t>(stream_))) {
+    auto t_preprocess = std::chrono::steady_clock::now();
+
+    if (!context->enqueueV3(stream)) {
         RCLCPP_ERROR(logger_, "TensorRT enqueue failed");
         return empty;
     }
 
     std::vector<float> output_data(output_bytes_ / sizeof(float));
     if (cudaMemcpyAsync(output_data.data(), output_device_, output_bytes_, cudaMemcpyDeviceToHost,
-                        static_cast<cudaStream_t>(stream_)) != cudaSuccess) {
+                        stream) != cudaSuccess) {
         RCLCPP_ERROR(logger_, "Failed to copy output to host");
         return empty;
     }
 
-    cudaStreamSynchronize(static_cast<cudaStream_t>(stream_));
+    cudaStreamSynchronize(stream);
+
+    auto t_inference = std::chrono::steady_clock::now();
 
     nvinfer1::Dims out_dims = context->getTensorShape(output_name_.c_str());
     std::vector<int> dims(out_dims.d, out_dims.d + out_dims.nbDims);
 
-    return decodeDetections(output_data, dims, lb_info, bgr_img.cols, bgr_img.rows);
+    auto result = decodeDetections(output_data, dims, lb_info, bgr_img.cols, bgr_img.rows);
+
+    auto t_end = std::chrono::steady_clock::now();
+
+    // Per-frame latency logging
+    auto preprocess_us = std::chrono::duration_cast<std::chrono::microseconds>(t_preprocess - t_start).count();
+    auto inference_us = std::chrono::duration_cast<std::chrono::microseconds>(t_inference - t_preprocess).count();
+    auto decode_us = std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_inference).count();
+    auto total_us = std::chrono::duration_cast<std::chrono::microseconds>(t_end - t_start).count();
+
+    RCLCPP_INFO(logger_,
+                "PoseTRT frame: total=%6.1fms (pre=%5.1fms | infer=%5.1fms | decode=%5.1fms) | dets=%zu",
+                total_us * 0.001, preprocess_us * 0.001, inference_us * 0.001,
+                decode_us * 0.001, result.size());
+
+    return result;
 }
 
 std::vector<PoseDetection> PoseTrtDetector::decodeDetections(const std::vector<float> &output,

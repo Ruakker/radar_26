@@ -80,7 +80,7 @@ field:
   # baudrate: 115200            ## 串口波特率
 
 debug:
-  inference_video: false                # 是否启用视频推理
+  inference_video: true                # 是否启用视频推理
   # video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/7.27-哈工深.mp4"  # 视频源路径
   # video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/华农雷达视角/5.16_18/bo2.30.270..._lan.mp4"  # 视频源路径
   video_source: "/home/hero/projects/分区赛雷达日志/video_test/test_video.mp4"  # 视频源路径

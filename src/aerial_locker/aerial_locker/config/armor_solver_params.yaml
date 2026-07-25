@@ -10,10 +10,10 @@
 
     tracker:
       tracking_thres: 2 # 连续多少帧识别到目标则开始追踪
-      lost_time_thres: 0.1 # 连续多长时间没有识别到目标则判定为丢失
+      lost_time_thres: 0.5 # 连续多长时间没有识别到目标则判定为丢失
       maha_gate: 100000.0 # 马氏距离平方门限，超过此值拒绝本次测量（仅TRACKING/TEMP_LOST状态生效）
 
     solver:
-      prediction_delay: 0.00   # 预测延迟补偿（s），弥补图像管线+串口+机械延迟
-      error_gain: 0.02          # 每帧误差缩减比例 0~1，大误差快跟、小误差自动减速
-      max_rate: 3.0          # 安全上限 (deg/s)
+      prediction_delay: 0.01   # 预测延迟补偿（s），弥补图像管线+串口+机械延迟
+      error_gain: 0.04         # 每帧误差缩减比例 0~1，大误差快跟、小误差自动减速
+      max_rate: 1.0          # 安全上限 (deg/s)

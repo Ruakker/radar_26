@@ -2,6 +2,21 @@
 
 订阅相机参数及图像流进行装甲板的识别并解算三维位置，输出识别到的装甲板在输入 frame 下的三维位置（一般是以相机光心为原点的相机坐标系）。
 
+## 检测模式
+
+支持两种检测模式，通过 `detector_mode` 参数切换：
+
+| 模式 | `detector_mode` | 说明 |
+|:---:|:---:|:---|
+| **传统视觉** | `traditional` | 全图传统 CV 管线：灰度二值化 → 轮廓 → 灯条配对 → 一致性过滤 → PnP |
+| **神经网络 Pose** | `pose_net` | YOLOv26n-pose TensorRT 推理 + 融合 CUDA kernel 预处理，直接输出目标中心 |
+
+---
+
+## 模式 1: 传统视觉 (traditional)
+
+6 阶段传统 CV 管线，详见下方流程图。
+
 ## 识别流程概览
 
 ```mermaid
@@ -93,22 +108,130 @@ cost = (1 - size_ratio)
 
 ---
 
-## TRT 预检模式
+## 模式 2: 神经网络 Pose (pose_net)
 
-当 `use_trt: true` 时，先通过 TensorRT YOLO 检测模型做 ROI 预检：
+使用 YOLOv26n-pose 模型（TensorRT 推理，1 个关键点 = 目标中心），**不走传统 CV 管线**。
 
-```mermaid
-flowchart LR
-    A["全图"] --> B["TensorRT YOLO 推理"]
-    B --> C["取最高置信度 ROI"]
-    C --> D["扩展 ROI + 裁剪"]
-    D --> E["ROI 内运行传统检测管线"]
-    E --> F["坐标偏移回全图"]
+### 数据流
+
+```
+相机图像 (BGR uint8, 2048×2048, CPU)
+  │
+  ├─ [CPU] 计算 letterbox 参数 (scale, pad_w, pad_h)
+  │
+  ├─ [CPU→GPU] cudaMemcpyAsync 上传原始 BGR  ← 12MB uint8 (~0.1ms)
+  │
+  ├─ [GPU] 融合 CUDA kernel (~0.05ms)          ← src/pose_trt_preprocess.cu
+  │     单次遍历完成 5 个操作:
+  │       ① 双线性 resize (OpenCV INTER_LINEAR 等价)
+  │       ② letterbox padding (114/255)
+  │       ③ BGR→RGB 通道交换
+  │       ④ uint8→float32 归一化 (/255.0)
+  │       ⑤ HWC interleaved → CHW planar 拆分
+  │     直接写入 TensorRT 输入缓冲区 (input_device_)
+  │
+  ├─ [GPU] TensorRT 推理 (~1ms)
+  │
+  ├─ [GPU→CPU] cudaMemcpyAsync 下载检测结果
+  │
+  └─ [CPU] decodeDetections → 逆 letterbox → 取最高置信度目标 → Armor.msg
 ```
 
-- 模型输出检测框、置信度和类别（RED/BLUE/PURPLE）
-- 按 `roi_padding`（默认 0.1）扩展 ROI 避免截断灯条
-- 传统检测器的 `detect_colors` 设为该 ROI 的映射颜色，减少误检
+### 融合 CUDA 预处理 kernel 详解
+
+**文件:** [src/pose_trt_preprocess.cu](src/pose_trt_preprocess.cu)
+
+#### kernel 函数签名
+
+```cuda
+__global__ void preprocessKernel(
+    const uint8_t* __restrict__ src,   // GPU 上的原始 BGR 图像
+    int src_w, int src_h,              // 原始图像尺寸 (如 2048x2048)
+    int src_step,                      // 行步长 (bytes) = cv::Mat::step
+    float* __restrict__ dst,           // 输出: TensorRT 输入缓冲区 (input_device_)
+    int dst_w, int dst_h,              // 模型输入尺寸 (1024x1024)
+    int resized_w, int resized_h,      // letterbox 缩放后的尺寸
+    int pad_w, int pad_h,              // padding 偏移
+    bool input_rgb                     // 是否 BGR→RGB 交换
+);
+```
+
+#### 线程模型
+
+| 参数 | 值 | 说明 |
+|:---|---:|:---|
+| Block 尺寸 | 32×16 = 512 threads | x=32 对齐 warp 边界，y=16 保证 3 blocks/SM |
+| Grid 尺寸 | ceil(1024/32) × ceil(1024/16) = 32×64 | 每个线程恰好处理 1 个输出像素 |
+| 总线程数 | 1,048,576 | = 1024×1024 = 输出像素数 |
+| 寄存器压力 | ~28 regs/thread | 远低于 255 regs 上限，不会 spill |
+
+#### 每个线程的执行逻辑
+
+```
+1. 计算输出像素坐标 (ox, oy)
+
+2. 判断是否在 padding 区域:
+     rx = ox - pad_w, ry = oy - pad_h
+     在 pad 内? → 写入 (114/255, 114/255, 114/255)，跳过插值
+
+3. 不在 padding → 双线性插值:
+     a. 计算源坐标 (OpenCV 像素中心约定):
+        src_x = (rx + 0.5) × src_w / resized_w - 0.5
+        src_y = (ry + 0.5) × src_h / resized_h - 0.5
+
+     b. 定位 2×2 texel 邻域:
+        x0=floor(src_x), y0=floor(src_y)
+        x1=min(x0+1, src_w-1), y1=min(y0+1, src_h-1)
+
+     c. 计算双线性权重:
+        wx1=src_x-x0, wy1=src_y-y0
+        wx0=1-wx1, wy0=1-wy1
+
+     d. 读取 4 个 texel, 对每个通道 (B,G,R) 加权求和:
+
+        p00──wx0──p10
+        │          │
+        wy0       wy0
+        │          │
+        p01──wx0──p11
+        │          │
+        wy1       wy1
+
+        val = (p00×wx0×wy0 + p10×wx1×wy0
+             + p01×wx0×wy1 + p11×wx1×wy1) / 255.0
+
+     e. BGR→RGB 通道交换 (input_rgb=true 时):
+        R_plane ← 插值得到的 R 分量 (原 BGR 的 p[2])
+        G_plane ← 插值得到的 G 分量 (原 BGR 的 p[1])
+        B_plane ← 插值得到的 B 分量 (原 BGR 的 p[0])
+
+4. 写入 planar CHW 输出:
+     dst[idx]               = r_val   ← R-plane
+     dst[idx + plane_stride] = g_val  ← G-plane
+     dst[idx + 2*plane_stride] = b_val ← B-plane
+```
+
+#### 设计决策: 手动双线性 vs texture memory
+
+| | CUDA texture | 手动双线性 (当前方案) |
+|:---|:---|:---|
+| 插值 | 硬件免费 | 4 次 global memory 读 + 3 次 lerp |
+| 显存格式 | 需 `cudaArray`，不支持原生 3-channel | 普通 `cudaMalloc`，任意格式 |
+| 额外显存 | 强制 4-channel 浪费 25% (4096²×4=64MB vs 48MB) | 无 |
+| 代码复杂度 | 管理 texture object 生命周期 | 一段纯计算，生命周期与类一致 |
+| 实际性能 | ~0.03ms | ~0.05ms，差异可忽略 |
+
+选择手动双线性:
+- RTX 4070 Ti SUPER 显存带宽 672 GB/s → 4 texel × 3 bytes × 1M pixels = 12MB 读取 → 理论 ~18μs
+- 实际瓶颈在计算延迟（寄存器间的 lerp），而非带宽
+- 省去 `cudaArray` 3→4 channel 的适配工作
+
+#### 为什么不用 OpenCV with CUDA
+
+- 系统 OpenCV 4.5.4 是 apt 标准包，**未编译 CUDA 支持**
+- 从源码编译 OpenCV with CUDA 需 30-60 分钟，版本兼容性复杂
+- 自定义 CUDA kernel **零新依赖**（只需 nvcc，项目已有 CUDA 12.1）
+- 融合 kernel 将 5 个操作合并为 1 次 GPU 遍历，消除所有中间 buffer
 
 ---
 
@@ -136,10 +259,13 @@ flowchart LR
 
 | 参数 | 类型 | 默认值 | 说明 |
 |:---|:---|:---:|:---|
+| **通用** | | | |
+| `detector_mode` | string | `traditional` | 检测模式: `traditional` 传统CV / `pose_net` 神经网络 |
 | `debug` | bool | true | 是否开启调试可视化和话题发布 |
+| `aim_x` / `aim_y` | double | -1.0 | 瞄准点 (像素坐标)，-1 = 使用相机光心 |
+| **传统 CV** | | | |
 | `binary_thres` | int | 60 | 灰度二值化阈值 (0-255) |
 | `detect_color` | list | `["BLUE"]` | 目标颜色：RED/BLUE/PURPLE |
-| `use_trt` | bool | false | 是否启用 TensorRT 预检 |
 | `use_subpix` | bool | true | 是否启用亚像素角点修正 |
 | `light.min_ratio` | double | 0.25 | 灯条最小横纵比 |
 | `light.max_ratio` | double | 2.5 | 灯条最大横纵比 |
@@ -156,11 +282,17 @@ flowchart LR
 | `armor.max_collinear_dev` | double | 1.5 | 共线性偏差阈值 |
 | `armor.max_spacing_ratio_diff` | double | 0.5 | 垂直间距一致性阈值 |
 | `armor.max_adjacent_ratio_diff` | double | 0.5 | 水平间距一致性阈值 |
-| `trt.conf_thres` | double | 0.3 | TRT 置信度阈值 |
-| `trt.roi_padding` | double | 0.1 | ROI 扩展比例 |
 | `subpix.win_size` | int | 3 | 亚像素搜索窗口 |
 | `subpix.max_iters` | int | 20 | 亚像素最大迭代次数 |
 | `subpix.epsilon` | double | 0.01 | 亚像素收敛精度 |
+| **Pose 网络** | | | |
+| `pose_net.engine_path` | string | `model/pose.engine` | TensorRT 引擎路径 (支持 package:// 前缀) |
+| `pose_net.input_width` | int | 1024 | 模型输入宽度 |
+| `pose_net.input_height` | int | 1024 | 模型输入高度 |
+| `pose_net.conf_thres` | double | 0.1 | 检测置信度阈值 |
+| `pose_net.max_det` | int | 1 | 最多输出检测数 |
+| `pose_net.input_rgb` | bool | true | 模型是否期望 RGB 输入 |
+| `pose_net.letterbox` | bool | true | 是否保持宽高比 (letterbox padding) |
 
 ---
 

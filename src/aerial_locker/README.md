@@ -19,14 +19,54 @@
 
 `armor_detector` 是整个模块的核心，负责从相机图像中检测 RoboMaster 装甲板并解算其三维位姿。支持两种工作模式：
 
-| 模式 | `use_trt` | 说明 |
+| 模式 | `detector_mode` | 说明 |
 |:---:|:---:|:---|
-| **传统视觉模式** | `false` | 对全图运行完整的传统 CV 管线（默认） |
-| **TRT 预检模式** | `true` | 先用 TensorRT YOLO 模型检测 ROI 区域，再在 ROI 内运行传统 CV 管线 |
+| **传统视觉模式** | `traditional` | 对全图运行完整的传统 CV 管线（默认） |
+| **神经网络 Pose 模式** | `pose_net` | 使用 YOLO-pose 神经网络直接输出目标中心坐标，GPU CUDA kernel 预处理 |
 
 ### 识别管线总览
 
-识别流程分为以下阶段：
+#### 模式 1: 传统视觉 (traditional)
+
+等价于旧版 `use_trt: false`，6 阶段传统 CV 管线（灰度二值化 → 轮廓提取 → 灯条配对 → 多装甲板一致性过滤 → 亚像素修正 → PnP 位姿估计），保持不变。
+
+#### 模式 2: 神经网络 Pose (pose_net)
+
+使用 YOLOv26n-pose 模型（TensorRT 推理，1 个关键点 = 目标中心），**不走传统 CV 管线**：
+
+```
+相机图像 (BGR, 2048x2048)
+    → CUDA Memcpy H2D (~0.1ms, 原始 BGR uint8)
+    → 融合 CUDA Kernel (~0.05ms):
+        双线性 resize (OpenCV INTER_LINEAR 等价)
+        + letterbox padding (114/255)
+        + BGR→RGB 通道交换
+        + uint8→float32 归一化 (/255.0)
+        + HWC interleaved → CHW planar 拆分
+        → 直接写入 TensorRT 输入缓冲区
+    → TensorRT 推理 (~1ms)
+    → decodeDetections → 取最高置信度目标 → Armor.msg
+```
+
+**CUDA 预处理 kernel 详解** (`src/pose_trt_preprocess.cu`)：
+
+| 特性 | 说明 |
+|:---|:---|
+| **坐标映射** | `src_coord = (dst_coord + 0.5) × src_size / resized_size - 0.5`，与 OpenCV `cv::resize(INTER_LINEAR)` **严格等价** |
+| **双线性插值** | 每个输出像素读取 4 个 BGR texel，手动双线性加权（GPU 计算能力充裕，无需 texture memory） |
+| **边界处理** | padding 区域写入 `114/255.0 ≈ 0.447`；有效区域坐标自动 clamp 到图像边界 |
+| **线程布局** | 32×16 block，grid = ceil(1024/32) × ceil(1024/16)，每个线程处理一个输出像素 |
+| **输出格式** | 3 × 1024 × 1024 float32，planar CHW：[R-plane \| G-plane \| B-plane] |
+| **性能** | ~0.05ms（原 CPU 预处理 ~6ms，约 **120x 加速**），消除 12MB float H2D 拷贝 |
+
+**为什么不用 OpenCV with CUDA (`cv::cuda`)：**
+- 系统 OpenCV 未编译 CUDA 支持，从源码编译需 30-60 分钟且版本兼容性复杂
+- 自定义 CUDA kernel 将 resize/pad/swap/normalize/planar 五个操作融合为**单次 GPU 遍历**，消除中间缓冲区和多次数据拷贝
+- `cudaArray` 不支持 3-channel 格式，强制用 4-channel 浪费显存；手动双线性在 RTX 4070 Ti SUPER 上开销可忽略
+
+### TRT 预检模式（已移除）
+
+旧版 `use_trt: true` 的 TRT 预检 + 传统 CV 混合路径已**删除**，被 `pose_net` 纯神经网络模式替代。
 
 #### 第一阶段：图像预处理
 
@@ -90,20 +130,7 @@
 - 通过 PnP 解算器估计装甲板在相机坐标系下的三维位姿（位置 + 四元数姿态）
 - 最多保留 2 个装甲板（按灯条面积排序），按 x 坐标从左到右排列
 
-### TRT 预检模式
-
-当 `use_trt: true` 时：
-
-1. 使用 TensorRT 推理引擎（YOLO 类检测模型）在全图上做目标检测
-2. 模型输出检测框（bbox）、置信度（score）和类别（class_id：RED/BLUE/PURPLE）
-3. 取置信度最高的检测结果，按 `roi_padding` 比例扩展 ROI 区域
-4. 将传统检测器的 `detect_colors` 设为该 ROI 的映射颜色
-5. 在 ROI 裁剪区域内运行完整的传统检测管线
-6. 将检测结果的坐标偏移回全图坐标
-
----
-
-## 识别流程图
+### 传统模式流程
 
 ```mermaid
 flowchart TD
@@ -169,24 +196,31 @@ flowchart TD
     style RJ4 fill:#e74c3c,color:#fff
 ```
 
-### TRT 预检模式流程
+### Pose 神经网络模式流程
 
 ```mermaid
 flowchart TD
-    A["📷 相机图像"] --> B["TensorRT YOLO 推理\n检测装甲板区域"]
-    B --> C["按置信度排序\n取最高分检测结果"]
-    C --> D{"有效检测?"}
-    D -- 否 --> E["跳过，无输出"]
-    D -- 是 --> F["映射 class_id → 颜色\n(RED/BLUE/PURPLE)"]
-    F --> G["扩展 ROI 区域\n(padding ratio)"]
-    G --> H["裁剪 ROI 图像"]
-    H --> I["设置 detect_colors\n为 ROI 对应颜色"]
-    I --> J["在 ROI 内运行\n完整传统检测管线\n(灰度二值化→灯条→配对→过滤)"]
-    J --> K["将检测坐标\n偏移回全图坐标"]
-    K --> L["📤 输出检测结果"]
+    A["📷 相机图像 (BGR, 2048x2048)"]
+    
+    subgraph GPU["🖥️ GPU 端"]
+        direction LR
+        B["cudaMemcpy H2D\n原始 BGR uint8"] --> C["融合 CUDA Kernel\nresize + pad + BGR→RGB\n+ float normalize + planar"]
+        C --> D["TensorRT 推理\nYOLOv26n-pose"]
+    end
+
+    A --> GPU
+    
+    D --> E["decodeDetections\n逆 letterbox 映射"]
+    E --> F["取最高置信度目标"]
+    F --> G{dets > 0?}
+    G -- 是 --> H["valid=true\n发布 Armor.msg"]
+    G -- 否 --> I["valid=false"]
 
     style A fill:#4a90d9,color:#fff
-    style L fill:#27ae60,color:#fff
+    style C fill:#e67e22,color:#fff
+    style D fill:#9b59b6,color:#fff
+    style H fill:#27ae60,color:#fff
+    style I fill:#95a5a6,color:#fff
 ```
 
 ---
@@ -197,9 +231,11 @@ flowchart TD
 
 | 参数组 | 关键参数 | 默认值 | 说明 |
 |:---|:---|:---:|:---|
-| **通用** | `binary_thres` | 60 | 灰度二值化阈值 |
+| **通用** | `detector_mode` | `traditional` | 检测模式: `traditional` 传统CV / `pose_net` 神经网络 |
+| | `debug` | true | 是否发布调试图像 |
+| | `aim_x` / `aim_y` | -1 | 瞄准点 (像素)，-1 = 光心 |
+| **传统CV** | `binary_thres` | 60 | 灰度二值化阈值 |
 | | `detect_color` | `["BLUE"]` | 目标颜色列表 |
-| | `use_trt` | false | 是否启用 TRT 预检 |
 | | `use_subpix` | true | 是否启用亚像素角点修正 |
 | **灯条** | `light.min_ratio` | 0.25 | 灯条最小长宽比（横/纵） |
 | | `light.max_ratio` | 2.5 | 灯条最大长宽比 |
@@ -216,8 +252,12 @@ flowchart TD
 | | `armor.max_collinear_dev` | 1.5 | 共线性偏差阈值 |
 | | `armor.max_spacing_ratio_diff` | 0.5 | 垂直间距一致性阈值 |
 | | `armor.max_adjacent_ratio_diff` | 0.5 | 水平间距一致性阈值 |
-| **TRT** | `trt.conf_thres` | 0.3 | TRT 检测置信度阈值 |
-| | `trt.roi_padding` | 0.1 | ROI 扩展比例 |
+| **Pose 网络** | `pose_net.engine_path` | `model/pose.engine` | TensorRT 引擎路径 |
+| | `pose_net.input_width` / `input_height` | 1024 | 模型输入尺寸 |
+| | `pose_net.conf_thres` | 0.1 | 检测置信度阈值 |
+| | `pose_net.max_det` | 1 | 最多输出检测数 |
+| | `pose_net.input_rgb` | true | 模型是否期望 RGB 输入 |
+| | `pose_net.letterbox` | true | 是否保持宽高比 (letterbox padding) |
 | **亚像素** | `subpix.win_size` | 3 | 搜索窗口大小 |
 | | `subpix.max_iters` | 20 | 最大迭代次数 |
 | | `subpix.epsilon` | 0.01 | 收敛精度 |

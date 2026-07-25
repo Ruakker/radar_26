@@ -7,8 +7,8 @@
     detector_mode: "pose_net"
 
     # 瞄准点 (像素坐标)，-1 表示使用相机光心 (cx, cy)
-    aim_x: 1141.0
-    aim_y: 928.0
+    aim_x: 1124.0
+    aim_y: 916.0
 
     # 传统CV参数
     detect_color: ["BLUE"]
@@ -53,7 +53,7 @@
       engine_path: "package://armor_detector/model/pose.engine"
       input_width: 1024
       input_height: 1024
-      conf_thres: 0.3
+      conf_thres: 0.1
       max_det: 1
       input_rgb: true
       letterbox: true

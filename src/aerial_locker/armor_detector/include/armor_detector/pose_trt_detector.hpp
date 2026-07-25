@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 // third party
+#include <cuda_runtime_api.h>
 #include <opencv2/core.hpp>
 #include <rclcpp/logger.hpp>
 
@@ -50,8 +51,6 @@ class PoseTrtDetector {
         int pad_h = 0;
     };
 
-    cv::Mat letterbox(const cv::Mat &img, int new_w, int new_h, LetterboxInfo &info) const;
-
     std::vector<PoseDetection> decodeDetections(const std::vector<float> &output,
                                                 const std::vector<int> &dims,
                                                 const LetterboxInfo &info,
@@ -74,11 +73,20 @@ class PoseTrtDetector {
 
     void *stream_{nullptr};
 
+    // GPU buffer for raw source BGR image (uploaded per-frame, then kernel reads from it)
+    void *input_src_device_{nullptr};
+    size_t input_src_bytes_{0};
+
     // TensorRT objects (opaque pointers to avoid exposing headers in the header file)
     void *runtime_{nullptr};
     void *engine_{nullptr};
     void *context_{nullptr};
 };
+
+// Fused CUDA preprocessing kernel launcher (implemented in pose_trt_preprocess.cu)
+cudaError_t launchPreprocessKernel(const uint8_t *src_dev, float *dst_dev, int src_w, int src_h,
+                                    int src_step, int dst_w, int dst_h, float scale, int pad_w,
+                                    int pad_h, bool input_rgb, cudaStream_t stream);
 
 }  // namespace armor_detector
 
