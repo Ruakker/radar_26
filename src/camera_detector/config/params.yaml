@@ -44,10 +44,10 @@ transform:
   # dist_coeffs: [0.0, 0.0, 0.0, 0.0, 0.0]
 
   # HERO
-  K: [[5061.224318893309, 0.000000, 2700.394523537342],
-      [0.000000, 5071.557494813740, 1942.321381517117],
+  K: [[4933.23732521155, 0.000000, 2725.45070081842],
+      [0.000000, 4945.92596823204, 1868.53737554105],
       [0.000000, 0.000000, 1.000000]]
-  dist_coeffs: [-0.065348294710640, 0.185368279223526, 0.00000000, 0.00000000, -0.208723825859524]
+  dist_coeffs: [-0.0946639664846057, 0.333512473178948, 0.00000000, 0.00000000, -0.450175508362283]
 
   # 华农
   # K: [[2492.20202,    0      , 1292.3058],
@@ -80,7 +80,7 @@ field:
   # baudrate: 115200            ## 串口波特率
 
 debug:
-  inference_video: true                # 是否启用视频推理
+  inference_video: false                # 是否启用视频推理
   # video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/7.27-哈工深.mp4"  # 视频源路径
   # video_source: "/home/hero/projects/HERO_Radar/training_workspace/record/华农雷达视角/5.16_18/bo2.30.270..._lan.mp4"  # 视频源路径
   video_source: "/home/hero/projects/分区赛雷达日志/video_test/test_video.mp4"  # 视频源路径

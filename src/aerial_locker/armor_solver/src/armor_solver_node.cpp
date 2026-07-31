@@ -21,17 +21,22 @@
 
 // std
 #include <angles/angles.h>
+#include <tf2/LinearMath/Matrix3x3.h>
+#include <tf2/LinearMath/Quaternion.h>
+#include <tf2/exceptions.h>
 
+#include <chrono>
 #include <cmath>
 #include <memory>
-#include <chrono>
 // project
 #include "armor_solver/motion_model.hpp"
 
 namespace armor_solver {
 ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
-    : Node("armor_solver", options), solver_(nullptr) {
+    : Node("armor_solver", options), solver_(nullptr), tf_buffer_(this->get_clock()) {
     RCLCPP_INFO(this->get_logger(), "Starting ArmorSolverNode!");
+
+    tf_listener_ = std::make_shared<tf2_ros::TransformListener>(tf_buffer_);
 
     debug_mode_ = this->declare_parameter("debug", true);
 
@@ -41,6 +46,8 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
 
     // Solver
     prediction_delay_ = this->declare_parameter("solver.prediction_delay", 0.0);
+    tf_lookup_timeout_ = this->declare_parameter("solver.tf_lookup_timeout", 0.005);
+    rate_limit_enabled_ = this->declare_parameter("solver.rate_limit_enabled", true);
     max_rate_ = this->declare_parameter("solver.max_rate", 400.0);
     error_gain_ = this->declare_parameter("solver.error_gain", 0.3);
 
@@ -91,10 +98,6 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
         "armor_detector/armor", rclcpp::SensorDataQoS(),
         std::bind(&ArmorSolverNode::armorCallback, this, std::placeholders::_1));
 
-    gimbal_fb_sub_ = this->create_subscription<aerial_interfaces::msg::GimbalFb>(
-        "gimbal_fb", rclcpp::SensorDataQoS(),
-        std::bind(&ArmorSolverNode::gimbalFbCallback, this, std::placeholders::_1));
-
     // Publishers
     measure_pub_ =
         this->create_publisher<aerial_interfaces::msg::Measurement>("armor_solver/measurement", 1);
@@ -105,12 +108,6 @@ ArmorSolverNode::ArmorSolverNode(const rclcpp::NodeOptions &options)
     // Timer (4ms = 250Hz)
     pub_timer_ = this->create_wall_timer(std::chrono::milliseconds(4),
                                          std::bind(&ArmorSolverNode::timerCallback, this));
-}
-
-void ArmorSolverNode::gimbalFbCallback(
-    const aerial_interfaces::msg::GimbalFb::SharedPtr fb_ptr) {
-    current_gimbal_yaw_ = fb_ptr->yaw;
-    current_gimbal_pitch_ = fb_ptr->pitch;
 }
 
 void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedPtr armor_ptr) {
@@ -134,10 +131,31 @@ void ArmorSolverNode::armorCallback(const aerial_interfaces::msg::Armor::SharedP
     target_msg.header.frame_id = "odom";
 
     if (armor_ptr->valid) {
-        // Target absolute angle = current gimbal angle - angular deviation from optical axis
-        // (EC angle convention is opposite to camera image convention, so subtract)
-        double target_yaw = current_gimbal_yaw_ - armor_ptr->yaw;
-        double target_pitch = current_gimbal_pitch_ + armor_ptr->pitch;
+        geometry_msgs::msg::TransformStamped gimbal_tf;
+        try {
+            // Wait briefly for the next TF sample when image time is just ahead of
+            // the current buffer, then interpolate between the surrounding samples.
+            gimbal_tf = tf_buffer_.lookupTransform(
+                "odom", "gimbal_link", time, rclcpp::Duration::from_seconds(tf_lookup_timeout_));
+        } catch (const tf2::TransformException &ex) {
+            RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000,
+                                 "Dropping armor measurement: cannot get gimbal pose at "
+                                 "image time: %s",
+                                 ex.what());
+            return;
+        }
+
+        const auto &rotation = gimbal_tf.transform.rotation;
+        const tf2::Quaternion quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
+        double roll;
+        double gimbal_pitch;
+        double gimbal_yaw;
+        tf2::Matrix3x3(quaternion).getRPY(roll, gimbal_pitch, gimbal_yaw);
+
+        // Target absolute angle = gimbal angle at image time + angular deviation
+        // from the optical axis. Keep the existing camera/EC sign conventions.
+        double target_yaw = gimbal_yaw - armor_ptr->yaw;
+        double target_pitch = gimbal_pitch + armor_ptr->pitch;
 
         if (tracker_->tracker_state == Tracker::LOST) {
             tracker_->init(target_yaw, target_pitch);
@@ -201,7 +219,7 @@ void ArmorSolverNode::timerCallback() {
         // Adaptive rate limiting: max step proportional to current error.
         // Large error → fast tracking; small error → automatic dampening.
         // Timer runs at 4ms (250Hz).
-        {
+        if (rate_limit_enabled_) {
             constexpr double kDeg2Rad = M_PI / 180.0;
             constexpr double kInvFreq = 0.004;  // 250Hz timer period
 

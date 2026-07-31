@@ -22,6 +22,8 @@
   <depend>angles</depend>
   <depend>std_srvs</depend>
   <depend>geometry_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
   <depend>aerial_interfaces</depend>
   <depend>utils</depend>
 

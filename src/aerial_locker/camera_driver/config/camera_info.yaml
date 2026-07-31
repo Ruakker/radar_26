@@ -4,14 +4,14 @@ camera_name: gimbal_camera
 camera_matrix:
   rows: 3
   cols: 3
-  data: [24221.16301,     0.     ,  1011.55624,
-             0.     , 24185.56654,  1128.78288,
+  data: [22389.1386019569,     0.     ,  1080.49573398365,
+             0.     , 22338.8751197111 ,  1085.93030248714,
              0.     ,     0.     ,     1.     ]
 distortion_model: plumb_bob
 distortion_coefficients:
   rows: 1
   cols: 5
-  data: [0.0, 0.0, 0.0, 0.0, 0.0]
+  data: [0.777642372864367, 427.292687727324, 0.0, 0.0, -112478.013637871]
 rectification_matrix:
   rows: 3
   cols: 3

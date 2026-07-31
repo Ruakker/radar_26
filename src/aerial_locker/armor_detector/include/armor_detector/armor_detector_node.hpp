@@ -98,6 +98,15 @@ class ArmorDetectorNode : public rclcpp::Node {
     // Configurable aim point (-1 means use camera center)
     double aim_x_{-1.0}, aim_y_{-1.0};
 
+    // 激光标定参数 (修正激光轴与光轴不平行)
+    bool laser_cal_enabled_{false};
+    double min_area_{0.0}, max_area_{0.0};
+    double area_a_{0.0}, aim_x_a_{0.0}, aim_y_a_{0.0};
+    double area_b_{0.0}, aim_x_b_{0.0}, aim_y_b_{0.0};
+
+    // 基于检测框面积计算动态瞄准点 (1/√area 线性插值, area clamp 到 [min, max])
+    std::pair<double, double> computeLaserAimPoint(double area) const;
+
     // Image subscription
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr img_sub_;
 

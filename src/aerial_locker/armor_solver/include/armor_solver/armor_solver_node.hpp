@@ -22,6 +22,8 @@
 
 // ros2
 #include <rclcpp/rclcpp.hpp>
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
 // std
 #include <memory>
 #include <string>
@@ -31,7 +33,6 @@
 #include "armor_solver/armor_tracker.hpp"
 #include "aerial_interfaces/msg/armor.hpp"
 #include "aerial_interfaces/msg/gimbal_cmd.hpp"
-#include "aerial_interfaces/msg/gimbal_fb.hpp"
 #include "aerial_interfaces/msg/measurement.hpp"
 #include "aerial_interfaces/msg/target.hpp"
 
@@ -43,7 +44,6 @@ class ArmorSolverNode : public rclcpp::Node {
 
    private:
     void armorCallback(const aerial_interfaces::msg::Armor::SharedPtr armor_ptr);
-    void gimbalFbCallback(const aerial_interfaces::msg::GimbalFb::SharedPtr fb_ptr);
     void timerCallback();
     rcl_interfaces::msg::SetParametersResult onSetParameters(
         const std::vector<rclcpp::Parameter> &parameters);
@@ -67,9 +67,10 @@ class ArmorSolverNode : public rclcpp::Node {
     double last_pitch_{0.0};
     std::unique_ptr<Solver> solver_;
 
-    // Current gimbal feedback angles
-    double current_gimbal_yaw_{0.0};
-    double current_gimbal_pitch_{0.0};
+    // TF history for querying the gimbal pose at image capture time
+    tf2_ros::Buffer tf_buffer_;
+    std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
+    double tf_lookup_timeout_{0.005};
 
     // Prediction delay to compensate system latency (s)
     double prediction_delay_{0.0};
@@ -77,6 +78,7 @@ class ArmorSolverNode : public rclcpp::Node {
     // Max angular rate (deg/s) as safety ceiling
     double max_rate_{400.0};
     double error_gain_{0.3};  // per-frame error reduction ratio (0~1)
+    bool rate_limit_enabled_{true};
     bool tracking_first_frame_{true};
 
     // EKF parameters (hot-reloadable)
@@ -88,7 +90,6 @@ class ArmorSolverNode : public rclcpp::Node {
 
     // Subscriptions
     rclcpp::Subscription<aerial_interfaces::msg::Armor>::SharedPtr armor_sub_;
-    rclcpp::Subscription<aerial_interfaces::msg::GimbalFb>::SharedPtr gimbal_fb_sub_;
 
     // Publishers
     rclcpp::Publisher<aerial_interfaces::msg::Measurement>::SharedPtr measure_pub_;

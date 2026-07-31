@@ -56,19 +56,23 @@ private:
     this->declare_parameter("game_robot_hp.ally_2_robot_hp", 400);
     this->declare_parameter("game_robot_hp.ally_3_robot_hp", 400);
     this->declare_parameter("game_robot_hp.ally_4_robot_hp", 400);
-    this->declare_parameter("game_robot_hp.reserved", 0);
+    this->declare_parameter("game_robot_hp.damage_difference", 0);
     this->declare_parameter("game_robot_hp.ally_7_robot_hp", 400);
     this->declare_parameter("game_robot_hp.ally_outpost_hp", 1500);
     this->declare_parameter("game_robot_hp.ally_base_hp", 5000);
+    this->declare_parameter("game_robot_hp.enemy_outpost_hp", 1500);
+    this->declare_parameter("game_robot_hp.enemy_base_hp", 5000);
 
     game_robot_hp_msg_.ally_1_robot_hp = this->get_parameter("game_robot_hp.ally_1_robot_hp").as_int();
     game_robot_hp_msg_.ally_2_robot_hp = this->get_parameter("game_robot_hp.ally_2_robot_hp").as_int();
     game_robot_hp_msg_.ally_3_robot_hp = this->get_parameter("game_robot_hp.ally_3_robot_hp").as_int();
     game_robot_hp_msg_.ally_4_robot_hp = this->get_parameter("game_robot_hp.ally_4_robot_hp").as_int();
-    game_robot_hp_msg_.reserved = this->get_parameter("game_robot_hp.reserved").as_int();
+    game_robot_hp_msg_.damage_difference = this->get_parameter("game_robot_hp.damage_difference").as_int();
     game_robot_hp_msg_.ally_7_robot_hp = this->get_parameter("game_robot_hp.ally_7_robot_hp").as_int();
     game_robot_hp_msg_.ally_outpost_hp = this->get_parameter("game_robot_hp.ally_outpost_hp").as_int();
     game_robot_hp_msg_.ally_base_hp = this->get_parameter("game_robot_hp.ally_base_hp").as_int();
+    game_robot_hp_msg_.enemy_outpost_hp = this->get_parameter("game_robot_hp.enemy_outpost_hp").as_int();
+    game_robot_hp_msg_.enemy_base_hp = this->get_parameter("game_robot_hp.enemy_base_hp").as_int();
 
     // GameStatus
     this->declare_parameter("game_status.game_type", 1);

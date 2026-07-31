@@ -90,10 +90,12 @@ void game_robot_hp_cb(RefereeCommNode* node, void* data) {
     msg.ally_2_robot_hp = game_robot_hp->ally_2_robot_HP;
     msg.ally_3_robot_hp = game_robot_hp->ally_3_robot_HP;
     msg.ally_4_robot_hp = game_robot_hp->ally_4_robot_HP;
-    msg.reserved = game_robot_hp->reserved;
+    msg.damage_difference = game_robot_hp->damage_difference;
     msg.ally_7_robot_hp = game_robot_hp->ally_7_robot_HP;
     msg.ally_outpost_hp = game_robot_hp->ally_outpost_HP;
     msg.ally_base_hp = game_robot_hp->ally_base_HP;
+    msg.enemy_outpost_hp = game_robot_hp->enemy_outpost_HP;
+    msg.enemy_base_hp = game_robot_hp->enemy_base_HP;
     node->game_robot_hp_pub()->publish(msg);
 
     node->on_game_robot_hp_update(game_robot_hp->ally_base_HP);

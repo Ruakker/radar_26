@@ -10,43 +10,44 @@
     aim_x: 1124.0
     aim_y: 916.0
 
-    # 传统CV参数
-    detect_color: ["BLUE"]
-    binary_thres: 60
+    # 传统 CV 参数 (detector_mode == "traditional" 时使用)
+    traditional:
+      detect_color: ["BLUE"]
+      binary_thres: 60
 
-    use_subpix: true
-    subpix:
-      win_size: 3
-      zero_zone: -1
-      max_iters: 20
-      epsilon: 0.01
+      use_subpix: true
+      subpix:
+        win_size: 3
+        zero_zone: -1
+        max_iters: 20
+        epsilon: 0.01
 
-    light:
-      min_ratio: 0.25
-      max_ratio: 2.5
-      max_angle: 40.0
-      min_area: 35.0
-      max_area: 1000.0
-      min_quad_coverage: 0.5
-      max_quad_coverage: 1.5
-      max_opposite_length_ratio_diff: 0.55
-      max_opposite_angle_diff_deg: 35.0
-      poly_epsilon_ratio: 0.10
-      max_lights: 50
-      color_diff_thresh: 100
-      purple_intensity_thresh: 0
+      light:
+        min_ratio: 0.25
+        max_ratio: 2.5
+        max_angle: 40.0
+        min_area: 35.0
+        max_area: 1000.0
+        min_quad_coverage: 0.5
+        max_quad_coverage: 1.5
+        max_opposite_length_ratio_diff: 0.55
+        max_opposite_angle_diff_deg: 35.0
+        poly_epsilon_ratio: 0.10
+        max_lights: 50
+        color_diff_thresh: 100
+        purple_intensity_thresh: 0
 
-    armor:
-      min_light_ratio: 0.5
-      min_center_distance: 3.0
-      max_center_distance: 8.0
-      max_angle: 35.0
-      max_horizontal_offset: 1.8
-      max_parallel_angle_diff: 30.0
-      min_width_ratio: 0.4
-      max_collinear_dev: 1.5
-      max_spacing_ratio_diff: 0.5
-      max_adjacent_ratio_diff: 0.5
+      armor:
+        min_light_ratio: 0.5
+        min_center_distance: 3.0
+        max_center_distance: 8.0
+        max_angle: 35.0
+        max_horizontal_offset: 1.8
+        max_parallel_angle_diff: 30.0
+        min_width_ratio: 0.4
+        max_collinear_dev: 1.5
+        max_spacing_ratio_diff: 0.5
+        max_adjacent_ratio_diff: 0.5
 
     # Pose 神经网络参数 (detector_mode == "pose_net" 时使用)
     pose_net:
@@ -57,3 +58,19 @@
       max_det: 1
       input_rgb: true
       letterbox: true
+
+    # 激光标定: 修正激光轴与光轴不平行导致的瞄准点偏移
+    # 距离 ∝ 1/√area，因此用 1/√area 作为插值自变量:
+    #   t = (1/√area - 1/√area_a) / (1/√area_b - 1/√area_a)
+    #   aim = A + t * (B - A)
+    # area 超出 [min_area, max_area] 时 clamp 到边界后再计算
+    laser_calibration:
+      enabled: true           # 是否启用 (false=使用固定aim_x/aim_y)
+      min_area: 3000.0        # 最小有效面积 (小于此值用min_area)
+      max_area: 12000.0       # 最大有效面积 (大于此值用max_area)
+      area_a: 4000.0          # 标定点A的检测框面积
+      aim_x_a: 1098.0         # 标定点A的激光落点x
+      aim_y_a: 903.0          # 标定点A的激光落点y
+      area_b: 10000.0         # 标定点B的检测框面积
+      aim_x_b: 1130.0         # 标定点B的激光落点x
+      aim_y_b: 923.0          # 标定点B的激光落点y
