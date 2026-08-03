@@ -26,7 +26,7 @@ TOPICS=(
     "/referee/fire_cmd"
     "/referee/radar_map_data"
     "/referee/radar_custom_cmd"
-    "/livox/lidar"
+    # "/livox/lidar"
     "/tf"
     "/tf_static"
 )

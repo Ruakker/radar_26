@@ -4,7 +4,7 @@
 
     ekf:
       sigma2_q: 10.0
-      r: 1e-7
+      r: 1e-6
       # sigma2_q: 1.0
       # r: 1e-3
 

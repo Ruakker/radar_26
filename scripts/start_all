@@ -12,7 +12,7 @@ set -e
 
 # ---------- 配置区 ----------
 # SDR 方向: RED 或 BLUE
-SDR_SIDE="RED"
+SDR_SIDE="BLUE"
 
 # 是否启动各模块 (1=启动, 0=不启动)
 ENABLE_AERIAL_LOCKER=1
@@ -90,8 +90,8 @@ tmux set-option -t "$SESSION" -g history-limit 50000      # 增大日志缓冲�
 if [ "$ENABLE_AERIAL_LOCKER" = "1" ]; then
     add_window "robot_desc"    ros2 launch robot_description robot_description.launch.py
     add_window "serial_ec"     ros2 launch serial_ec serial_ec.launch.py
-    add_window "livox_driver"  ros2 launch livox_ros2_driver livox_lidar_launch.py
-    add_window "lidar"         ros2 launch dynamic_cloud lidar.launch.py
+    # add_window "livox_driver"  ros2 launch livox_ros2_driver livox_lidar_launch.py
+    # add_window "lidar"         ros2 launch dynamic_cloud lidar.launch.py
     add_window "solver"        ros2 launch armor_solver armor_solver.launch.py
 fi
 

@@ -7,14 +7,14 @@
     # CameraName: base_camera
 
     # Recording parameters
-    Record: false
+    Record: true
     Path: /home/hero/projects/record/aerial_locker
     MaxFrames: 2500
     FrameSkipInterval: 5
     FPS: 20
 
-    # ExposureTime: 1300.0
+    ExposureTime: 6000.0
     # ExposureTime: 50000.0
     Gain: 12.02
-    ExposureTime: 10000.0
+    # ExposureTime: 6000.0
     # Gain: 23.0

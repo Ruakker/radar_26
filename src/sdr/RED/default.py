@@ -102,10 +102,10 @@ class default(gr.top_block):
         self.samp_rate_one = samp_rate_one = 1000000
         self.samp_rate_Three = samp_rate_Three = 1000000
         self.samp_rate = samp_rate = 1000000
-        self.Symbol_rate_two = Symbol_rate_two = 1/0.000052
-        self.Symbol_rate_one = Symbol_rate_one = 1/0.000052
-        self.Symbol_rate_Three = Symbol_rate_Three = 1/0.000052
-        self.Symbol_rate = Symbol_rate = 1/0.000052
+        self.Symbol_rate_two = Symbol_rate_two = 1/0.000047
+        self.Symbol_rate_one = Symbol_rate_one = 1/0.000047
+        self.Symbol_rate_Three = Symbol_rate_Three = 1/0.000047
+        self.Symbol_rate = Symbol_rate = 1/0.000047
         self.SPS_two = SPS_two = samp_rate_two/Symbol_rate_two
         self.SPS_one = SPS_one = samp_rate_one/Symbol_rate_one
         self.SPS_Three = SPS_Three = samp_rate_Three/Symbol_rate_Three
@@ -119,9 +119,9 @@ class default(gr.top_block):
         self.f_delta_Three = f_delta_Three = (Bandwidth_Three/2)-(samp_rate_Three/SPS_Three)
         self.f_delta = f_delta = (Bandwidth/2)-(samp_rate/SPS)
         self.samp_rate_low_two = samp_rate_low_two = 1000000/13
-        self.samp_rate_low_one = samp_rate_low_one = 1000000/13
+        self.samp_rate_low_one = samp_rate_low_one = 4000000/47
         self.samp_rate_low_Three = samp_rate_low_Three = 1000000/13
-        self.samp_rate_low = samp_rate_low = 1000000/13
+        self.samp_rate_low = samp_rate_low = 4000000/47
         self.path_select = path_select = 3
         self.center_frequency_two = center_frequency_two = 432500000
         self.center_frequency_one = center_frequency_one = 432200000
@@ -150,13 +150,13 @@ class default(gr.top_block):
         self.zeromq_push_sink_0_0_0_0_0_0 = zeromq.push_sink(gr.sizeof_char, 1, 'tcp://127.0.0.1:5556', 100, False, -1)
         self.zeromq_push_sink_0_0_0_0_0 = zeromq.push_sink(gr.sizeof_char, 1, 'tcp://127.0.0.1:5557', 100, False, -1)
         self.rational_resampler_xxx_0_0_1 = filter.rational_resampler_fff(
-                interpolation=1,
-                decimation=13,
+                interpolation=4,
+                decimation=47,
                 taps=[],
                 fractional_bw=0)
         self.rational_resampler_xxx_0_0_0 = filter.rational_resampler_fff(
-                interpolation=1,
-                decimation=13,
+                interpolation=4,
+                decimation=47,
                 taps=[],
                 fractional_bw=0)
         self.iio_pluto_source_0 = iio.fmcomms2_source_fc32('ip:192.168.2.1' if 'ip:192.168.2.1' else iio.get_pluto_uri(), [True, True], 32768)

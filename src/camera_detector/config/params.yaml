@@ -89,4 +89,4 @@ debug:
   inference_ros_image: false          # 是否启用ROS图像推理
   ros_image_topic: "/radar_camera/image_raw"   # ROS图像话题名称
 
-  streaming_video: false                  # 是否录制视频（仅在海康相机模式下会启动录制）
+  streaming_video: true                  # 是否录制视频（仅在海康相机模式下会启动录制）

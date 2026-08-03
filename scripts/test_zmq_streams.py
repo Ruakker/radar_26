@@ -236,12 +236,12 @@ def main():
 
             # 发送 0x0A06 干扰波密钥
             frame_0a06 = build_0x0a06(
-                key1=ord('D'),
-                key2=ord('l'),
-                key3=ord('E'),
-                key4=ord('E'),
-                key5=ord('J'),
-                key6=ord('Q'),
+                key1=ord('q'),
+                key2=ord('g'),
+                key3=ord('J'),
+                key4=ord('L'),
+                key5=ord('P'),
+                key6=ord('F'),
             )
             intf_sock.send(frame_0a06)
             key_chars = ''.join(chr(ord('A') + seq % 26 + i) for i in range(6))

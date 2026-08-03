@@ -186,7 +186,7 @@ blocks:
     bus_sink: false
     bus_source: false
     bus_structure: null
-    coordinate: [520, 20.0]
+    coordinate: [512, 20.0]
     rotation: 0
     state: enabled
 - name: SPS_Three
@@ -325,7 +325,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 1/0.000052
+    value: 1/0.000047
   states:
     bus_sink: false
     bus_source: false
@@ -337,7 +337,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 1/0.000052
+    value: 1/0.000047
   states:
     bus_sink: false
     bus_source: false
@@ -349,7 +349,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 1/0.000052
+    value: 1/0.000047
   states:
     bus_sink: false
     bus_source: false
@@ -361,7 +361,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 1/0.000052
+    value: 1/0.000047
   states:
     bus_sink: false
     bus_source: false
@@ -505,7 +505,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 1000000/13
+    value: 4000000/47
   states:
     bus_sink: false
     bus_source: false
@@ -529,7 +529,7 @@ blocks:
   id: variable
   parameters:
     comment: ''
-    value: 1000000/13
+    value: 4000000/47
   states:
     bus_sink: false
     bus_source: false
@@ -2030,9 +2030,9 @@ blocks:
     affinity: ''
     alias: ''
     comment: ''
-    decim: '13'
+    decim: '47'
     fbw: '0'
-    interp: '1'
+    interp: '4'
     maxoutbuf: '0'
     minoutbuf: '0'
     taps: '[]'
@@ -2050,9 +2050,9 @@ blocks:
     affinity: ''
     alias: ''
     comment: ''
-    decim: '13'
+    decim: '47'
     fbw: '0'
-    interp: '1'
+    interp: '4'
     maxoutbuf: '0'
     minoutbuf: '0'
     taps: '[]'
