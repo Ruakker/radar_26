@@ -21,8 +21,8 @@
 
 | 模式 | `detector_mode` | 说明 |
 |:---:|:---:|:---|
-| **传统视觉模式** | `traditional` | 对全图运行完整的传统 CV 管线（默认） |
-| **神经网络 Pose 模式** | `pose_net` | 使用 YOLO-pose 神经网络直接输出目标中心坐标，GPU CUDA kernel 预处理 |
+| **传统视觉模式** | `traditional` | 对全图运行完整的传统 CV 管线 |
+| **神经网络 Pose 模式** | `pose_net` | YOLO-pose 直接输出目标中心坐标，融合 CUDA kernel 预处理（随附配置默认） |
 
 ### 识别管线总览
 
@@ -231,7 +231,7 @@ flowchart TD
 
 | 参数组 | 关键参数 | 默认值 | 说明 |
 |:---|:---|:---:|:---|
-| **通用** | `detector_mode` | `traditional` | 检测模式: `traditional` 传统CV / `pose_net` 神经网络 |
+| **通用** | `detector_mode` | `pose_net` | 检测模式: `traditional` 传统CV / `pose_net` 神经网络 |
 | | `debug` | true | 是否发布调试图像 |
 | | `aim_x` / `aim_y` | -1 | 瞄准点 (像素)，-1 = 光心 |
 | **传统CV** | `binary_thres` | 60 | 灰度二值化阈值 |
